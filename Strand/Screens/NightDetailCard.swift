@@ -17,6 +17,25 @@ import WhoopStore
 /// rendered from the shared [SleepModel].
 struct NightDetailCard: View {
     let model: SleepModel
+    /// The Sleep carousel supplies its resolved night. Today omits it and keeps the
+    /// existing latest-series glance, so a historical reading is never shown there.
+    var selectedNight: Night? = nil
+
+    struct SelectedVitals: Equatable {
+        let restingHr: Int?
+        let avgHrv: Double?
+    }
+
+    /// Resolve stored vitals from the same main-night group as the Sleep hero. A
+    /// later nap must not be mistaken for the selected night's resting HR or HRV.
+    static func selectedVitals(for night: Night) -> SelectedVitals {
+        let mainBlocks = SleepView.mainNightGroup(
+            night.sourceBlocks,
+            habitualMidsleepSec: night.habitualMidsleepSec)
+        return SelectedVitals(
+            restingHr: mainBlocks.last(where: { $0.restingHr != nil })?.restingHr,
+            avgHrv: mainBlocks.last(where: { $0.avgHrv != nil })?.avgHrv)
+    }
 
     private let tileColumns = [GridItem(.adaptive(minimum: 168), spacing: NoopMetrics.gap)]
 
@@ -33,6 +52,23 @@ struct NightDetailCard: View {
         let debt  = model.sleepDebt
 
         VStack(alignment: .leading, spacing: NoopMetrics.gap) {
+            if let selectedNight {
+                let vitals = Self.selectedVitals(for: selectedNight)
+                SectionHeader("Sleep", overline: "Night detail", trailing: selectedNight.spanLabel)
+                LazyVGrid(columns: tileColumns, alignment: .leading, spacing: NoopMetrics.gap) {
+                    StatTile(
+                        label: "Resting HR",
+                        value: vitals.restingHr.map { "\($0) bpm" } ?? "—",
+                        caption: vitals.restingHr == nil ? String(localized: "Not available") : nil,
+                        accent: StrandPalette.metricRose)
+                    StatTile(
+                        label: "HRV",
+                        value: vitals.avgHrv.map { "\(Int($0.rounded())) ms" } ?? "—",
+                        caption: vitals.avgHrv == nil ? String(localized: "Not available") : nil,
+                        accent: StrandPalette.metricCyan)
+                }
+            }
+
             // These memoized series carry their latest value even while the carousel
             // is showing an older night. Label the scope rather than attributing the
             // latest measurements to the selected historical record.

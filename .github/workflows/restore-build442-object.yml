@@ -1,0 +1,45 @@
+name: Restore exact build 442 checkpoint
+on:
+  push:
+    branches:
+      - recovery/build442-object-transport-20261128
+permissions:
+  contents: write
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Reconstruct and publish the original Git object
+        shell: bash
+        run: |
+          set -euo pipefail
+          PARENT=9d271e218d65462733659dd9f5dffa4f713e00e0
+          TARGET=rebuild/ryanbr-noop12-selective-release-candidate-20261128
+          EXPECTED=4a1b80235a63931732b4b1c82c9f78d59c3a1e47
+          test "$(git rev-parse HEAD^)" = "$PARENT"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("Strand/Resources/Localizable.xcstrings")
+          data=p.read_bytes().splitlines(keepends=True)
+          line='    "Continuous heart-rate broadcasting can use more strap battery.": {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Die kontinuierliche Herzfrequenzübertragung kann mehr Bandakku verbrauchen."}},"es":{"stringUnit":{"state":"translated","value":"La transmisión continua de frecuencia cardíaca puede consumir más batería de la pulsera."}},"fr":{"stringUnit":{"state":"translated","value":"La diffusion continue de la fréquence cardiaque peut consommer davantage la batterie du bracelet."}},"pt-PT":{"stringUnit":{"state":"translated","value":"A transmissão contínua da frequência cardíaca pode consumir mais bateria da bracelete."}},"it":{"stringUnit":{"state":"translated","value":"La trasmissione continua della frequenza cardiaca può consumare più batteria della fascia."}},"pl":{"stringUnit":{"state":"translated","value":"Ciągłe nadawanie tętna może zwiększać zużycie baterii opaski."}},"ru":{"stringUnit":{"state":"translated","value":"Непрерывная трансляция пульса может быстрее расходовать заряд браслета."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"持续广播心率可能会消耗更多手环电量。"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"持續廣播心率可能會消耗更多手環電量。"}}}},\n'
+          data.insert(3,line.encode("utf-8"))
+          p.write_bytes(b"".join(data))
+          PY
+          test "$(git hash-object Strand/Resources/Localizable.xcstrings)" = e22d9a2fdc0fbffa3b94ac1ed181c2a233703d6a
+          git add Strand/Resources/Localizable.xcstrings
+          git rm --cached .github/workflows/restore-build442-object.yml
+          TREE=$(git write-tree)
+          test "$TREE" = f42578863166c51777e206061002aa79fc522aa9
+          export GIT_AUTHOR_NAME=Billytheking954 GIT_COMMITTER_NAME=Billytheking954
+          export GIT_AUTHOR_EMAIL=joshuapayne2010@icloud.com GIT_COMMITTER_EMAIL=joshuapayne2010@icloud.com
+          export GIT_AUTHOR_DATE="1795889785 +0000" GIT_COMMITTER_DATE="1795889785 +0000"
+          COMMIT=$(printf '%s\n' 'Checkpoint sleep vitals and broadcast safety for build 442' | git commit-tree "$TREE" -p "$PARENT")
+          test "$COMMIT" = "$EXPECTED"
+          EXISTING=$(git ls-remote --heads origin "refs/heads/$TARGET" | cut -f1)
+          if [ -n "$EXISTING" ]; then test "$EXISTING" = "$EXPECTED"; else git push origin "$COMMIT:refs/heads/$TARGET"; fi
+          test "$(git ls-remote --heads origin "refs/heads/$TARGET" | cut -f1)" = "$EXPECTED"
+          printf 'Verified restored checkpoint: %s\n' "$COMMIT"

@@ -330,6 +330,16 @@ final class DeviceConfigWriteGateTests: XCTestCase {
         XCTAssertEqual(refused.verdict, .refused)
     }
 
+    func testBroadcastHrReconnectNeverUndoesAnInterruptedStop() {
+        XCTAssertTrue(BroadcastHrRestorePolicy.shouldRestore(
+            savedEnabled: true, stopUnverified: false))
+        XCTAssertFalse(BroadcastHrRestorePolicy.shouldRestore(
+            savedEnabled: true, stopUnverified: true),
+            "an interrupted Stop must suppress the older saved-On preference")
+        XCTAssertFalse(BroadcastHrRestorePolicy.shouldRestore(
+            savedEnabled: false, stopUnverified: false))
+    }
+
     func testRefusedSilentNotClaimedAndUndecodableAreNeverSuccess() {
         // FAILURE for the key.
         var refused = EcgRawDataGateReport(on: true)

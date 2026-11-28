@@ -8,6 +8,24 @@ import StrandDesign
 #endif
 
 final class SleepImportedTimelineTests: XCTestCase {
+    func testSelectedNightVitalsIgnoreLaterNap() {
+        let start = 1_700_000_000
+        let main = CachedSleepSession(startTs: start, endTs: start + 28_800,
+                                      efficiency: 0.9, restingHr: 52, avgHrv: 64,
+                                      stagesJSON: #"{"light":240,"deep":90,"rem":90,"awake":60}"#)
+        let nap = CachedSleepSession(startTs: start + 50_400, endTs: start + 54_000,
+                                     efficiency: 0.8, restingHr: 99, avgHrv: 1,
+                                     stagesJSON: #"{"light":45,"deep":10,"rem":0,"awake":5}"#)
+        let night = Night(session: main,
+                          stages: Stages(awake: 60, light: 240, deep: 90, rem: 90),
+                          sourceBlocks: [main, nap])
+
+        let vitals = NightDetailCard.selectedVitals(for: night)
+
+        XCTAssertEqual(vitals.restingHr, 52)
+        XCTAssertEqual(vitals.avgHrv, 64)
+    }
+
     func testImportedTotalsCannotImplyWhenStagesOccurred() {
         let session = CachedSleepSession(startTs: 1_700_000_000, endTs: 1_700_028_800,
                                          efficiency: 0.9, restingHr: nil, avgHrv: nil,
