@@ -277,12 +277,15 @@ private struct DevicesContent: View {
             // Only send WHOOP-specific commands when the registry identifies the active device as WHOOP.
             if activeDevices.contains(where: { $0.status == .active && SourceCoordinator.isWhoop($0) }) {
                 DeviceStrapControls()
-                broadcastHrControl
                 NavigationLink(destination: PowerSavingView()) {
                     Label("Power saving", systemImage: "battery.25")
                 }
                 .buttonStyle(NoopButtonStyle(.secondary, fullWidth: true))
             }
+            // Keep the control discoverable even without an active or connected WHOOP. Its status text
+            // explains what is unavailable, and the command remains disabled until compatibility,
+            // connection and encrypted pairing are all positively known.
+            broadcastHrControl
             NavigationLink(destination: DataSourcesView()) {
                 Label("Data Sources", systemImage: "dot.radiowaves.up.forward")
             }
@@ -477,6 +480,9 @@ private struct DevicesContent: View {
                           || (phoneBroadcastHrEnabled && !strapBroadcastHrEnabled))
                 Text("WHOOP 5/MG checks the saved strap setting; WHOOP 4 cannot confirm it. A receiver must support standard Bluetooth HR. Check the strap log and receiver before relying on it.")
                     .font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Continuous heart-rate broadcasting can use more strap battery.")
+                    .font(StrandFont.caption).foregroundStyle(StrandPalette.statusWarning)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

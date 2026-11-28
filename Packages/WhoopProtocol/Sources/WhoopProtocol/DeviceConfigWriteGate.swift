@@ -383,6 +383,14 @@ public struct EcgRawDataGateReport: Equatable, Sendable {
 /// Same order-dependent, pure verdict machinery as `EcgRawDataGateReport` (`noteWriteAck` → `noteReadBack`/
 /// `noteReadBackTimeout` → `render`), so `swift test` covers the whole table without a strap. Kotlin twin:
 /// `BroadcastHrGateReport`; the rendered text is byte-identical across platforms.
+/// Reconnect policy for direct strap broadcasting. An interrupted Stop deliberately wins over the
+/// older saved-On preference, so reconnect cannot silently undo the user's request.
+public enum BroadcastHrRestorePolicy {
+    public static func shouldRestore(savedEnabled: Bool, stopUnverified: Bool) -> Bool {
+        savedEnabled && !stopUnverified
+    }
+}
+
 public struct BroadcastHrGateReport: Equatable, Sendable {
 
     /// What the run established — identical semantics to `EcgRawDataGateReport.Verdict`: a write whose ack
