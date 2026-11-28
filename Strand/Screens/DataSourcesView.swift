@@ -830,7 +830,7 @@ struct DataSourcesView: View {
         return card(title: String(localized: "Broadcast HR from this phone"), icon: "dot.radiowaves.up.forward",
              tint: DomainTheme.effort.color,
              status: status ?? StatePill("Off", tone: .neutral, showsDot: false),
-             subtitle: String(localized: "Re-share your live strap heart rate over Bluetooth as a standard heart-rate sensor, so a gym treadmill, bike, Zwift, Peloton or any fitness app nearby can read it. Local Bluetooth only. Nothing leaves \(Platform.deviceNounPhrase). Off by default.")) {
+             subtitle: String(localized: "Share live strap heart rate over Bluetooth with compatible BLE Heart Rate receivers and apps. Local Bluetooth only; off by default.", table: "Reliability")) {
             Toggle(isOn: $broadcastHrEnabled) {
                 Text("Broadcast HR from this phone")
                     .font(StrandFont.subhead)

@@ -67,6 +67,12 @@ struct NightDetailCard: View {
                         caption: vitals.avgHrv == nil ? String(localized: "Not available") : nil,
                         accent: StrandPalette.metricCyan)
                 }
+                if vitals.restingHr != nil || vitals.avgHrv != nil {
+                    Text("Values from stored sleep sessions; they may be derived estimates.", tableName: "Reliability")
+                        .font(StrandFont.caption)
+                        .foregroundStyle(StrandPalette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             // These memoized series carry their latest value even while the carousel

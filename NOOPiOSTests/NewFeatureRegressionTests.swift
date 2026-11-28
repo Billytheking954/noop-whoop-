@@ -5,6 +5,29 @@ import StrandAnalytics
 
 @MainActor
 final class NewFeatureRegressionTests: XCTestCase {
+    func testRootTabSwipeLeavesTodayAndTrendsGesturesToTheirScreens() {
+        for tab in 0...4 {
+            XCTAssertFalse(RootTabView.allowsRootTabSwipe(tab: tab, atRoot: false))
+            XCTAssertEqual(RootTabView.allowsRootTabSwipe(tab: tab, atRoot: true), tab >= 2)
+        }
+    }
+
+    func testDevicesProjectionIgnoresBiometricsButTracksCommandSafety() {
+        let live = LiveState()
+        let initial = DevicesLiveFields(live: live)
+        live.heartRate = 120
+        live.rr = [500]
+        XCTAssertEqual(DevicesLiveFields(live: live), initial)
+        live.connected = true
+        let connected = DevicesLiveFields(live: live)
+        XCTAssertNotEqual(connected, initial)
+        live.encryptedBond = true
+        let paired = DevicesLiveFields(live: live)
+        XCTAssertNotEqual(paired, connected)
+        live.strapBroadcastStatus = .requesting
+        XCTAssertNotEqual(DevicesLiveFields(live: live), paired)
+    }
+
     private func history() -> [DailyMetric] {
         (1...28).map { index in
             DailyMetric(day: String(format: "2026-11-%02d", index), totalSleepMin: 480,

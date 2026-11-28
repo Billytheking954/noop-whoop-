@@ -106,13 +106,16 @@ struct RootTabView: View {
     /// rebuild the tab roots underneath it. The same class of rebuild is what #197 caused with an
     /// `.id()` reset and #198 had to undo — it lost scroll position and re-ran `.task`.
     ///
-    /// Only a decisive horizontal flick switches tabs, and Today is carved out because it uses
-    /// horizontal swipe to change DAYS. Both thresholds are unchanged from the original gesture.
+    /// Today owns horizontal day gestures, and Trends owns horizontal chart scrubbing. Keep the
+    /// ancestor recognizer out of both roots; native tab taps remain available on every screen.
+    nonisolated static func allowsRootTabSwipe(tab: Int, atRoot: Bool) -> Bool {
+        atRoot && (2...4).contains(tab)
+    }
+
     private var tabSwipeGesture: some Gesture {
         DragGesture(minimumDistance: 24)
             .onEnded { v in
-                // Today (tab 0) uses horizontal swipe to change DAYS, so tab-swipe is off there.
-                guard selectedTab != 0 else { return }
+                guard Self.allowsRootTabSwipe(tab: selectedTab, atRoot: tabPaths[selectedTab].isEmpty) else { return }
                 let dx = v.translation.width, dy = v.translation.height
                 guard abs(dx) > 60, abs(dx) > abs(dy) * 1.6 else { return }
                 let next = min(4, max(0, selectedTab + (dx < 0 ? 1 : -1)))
@@ -175,7 +178,7 @@ struct RootTabView: View {
             // the subview hierarchy TOO, which on a pushed screen would take out scrolling, taps and the
             // interactive-pop itself: far worse than the bug being fixed.
             .simultaneousGesture(tabSwipeGesture,
-                                 including: selectedTab != 0 && tabPaths[selectedTab].isEmpty ? .all : .subviews)
+                                 including: Self.allowsRootTabSwipe(tab: selectedTab, atRoot: tabPaths[selectedTab].isEmpty) ? .all : .subviews)
         .alert(Text("Workout save pending", tableName: "Reliability"),
                isPresented: Binding(get: { model.activeWorkout == nil && model.workoutSaveError != nil },
                                     set: { if !$0 { model.workoutSaveError = nil } })) {

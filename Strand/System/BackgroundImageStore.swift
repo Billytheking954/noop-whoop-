@@ -238,3 +238,17 @@ struct BackgroundImageBackdrop: View {
         }
     }
 }
+
+/// A custom photo takes precedence over a screen's built-in scene without changing its scroll layout.
+struct CustomBackgroundOverride<Scene: View>: View {
+    @ObservedObject private var store = BackgroundImageStore.shared
+    @ViewBuilder var scene: () -> Scene
+
+    var body: some View {
+        if store.isActive {
+            BackgroundImageBackdrop()
+        } else {
+            scene()
+        }
+    }
+}

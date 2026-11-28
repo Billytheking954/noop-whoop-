@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import StrandDesign
 import StrandAnalytics   // ConnectionReadout - the #987 clock-latch / RTC-epoch readout parsers
 import WhoopStore
@@ -14,11 +15,8 @@ import WhoopProtocol   // Whoop5Ecg.WristSelection — the MG ECG wrist-selectio
 // active-device change — so this view never touches BLEManager or the WHOOP path directly.
 struct DevicesView: View {
     @EnvironmentObject var model: AppModel
-    // PERF: this OUTER view does NOT observe `LiveState`. It only branches on `model.deviceRegistry`
-    // becoming non-nil and hands off to `DevicesContent`, which owns its own `@EnvironmentObject live`
-    // (the live battery / "Active · Live" badge live there). Observing `live` here would re-render the
-    // whole screen on every ~1 Hz strap tick for no visible change — `live` is still in the environment
-    // for `DevicesContent` and the Add-device wizard, so nothing downstream loses its live readout.
+    // The environment model also publishes smoothed HR. The resolved content compares stable
+    // model/registry identities and observes only the device-facing fields below.
 
     var body: some View {
         ScreenScaffold(title: "Devices",
@@ -27,7 +25,7 @@ struct DevicesView: View {
                        // full-bleed time-of-day sky behind the scroll content (it does not scroll).
                        topBackground: liquidScaffoldSky()) {
             if let registry = model.deviceRegistry {
-                DevicesContent(registry: registry)
+                DevicesContent(registry: registry, model: model).equatable()
             } else {
                 // The registry is built once the on-device store opens (a beat after launch). Show a
                 // calm pending note rather than an empty screen in that brief window.
@@ -42,13 +40,102 @@ struct DevicesView: View {
 
 // MARK: - Content (registry resolved)
 
+/// The device-list fields that can change its content. HR, RR, raw logs and sync counters
+/// are deliberately absent: their dedicated leaves can still observe the live source directly.
+struct DevicesLiveFields: Equatable {
+    let connected: Bool
+    let encryptedBond: Bool
+    let strapBroadcastStatus: LiveState.StrapBroadcastStatus
+    let reconnectGuide: String?
+    let pairingHint: String?
+    let rebootInProgress: Bool
+    let batteryPct: Double?
+    let ouraBatteryPct: Int?
+    let batteryMv: Int?
+    let strapFirmware: String?
+    let strapRange: LiveState.StrapRange?
+    let backfilling: Bool
+    let extendedBatteryProbe: String?
+
+    @MainActor init(live: LiveState) {
+        connected = live.connected
+        encryptedBond = live.encryptedBond
+        strapBroadcastStatus = live.strapBroadcastStatus
+        reconnectGuide = live.reconnectGuide
+        pairingHint = live.pairingHint
+        rebootInProgress = live.rebootInProgress
+        batteryPct = live.batteryPct
+        ouraBatteryPct = live.ouraBatteryPct
+        batteryMv = live.batteryMv
+        strapFirmware = live.strapFirmware
+        strapRange = live.strapRange
+        backfilling = live.backfilling
+        extendedBatteryProbe = live.extendedBatteryProbe
+    }
+}
+
+@MainActor
+private final class DevicesLiveObservation: ObservableObject {
+    struct Snapshot: Equatable {
+        let live: DevicesLiveFields
+        let isWhoop4: Bool
+        let isWhoop5: Bool
+        let isWhoop5MG: Bool
+        let ecgMayBeRunning: Bool
+        let broadcastHrStopUnverified: Bool
+
+        @MainActor init(model: AppModel) {
+            live = DevicesLiveFields(live: model.live)
+            isWhoop4 = model.ble.isWhoop4
+            isWhoop5 = model.ble.isWhoop5
+            isWhoop5MG = model.isWhoop5MG
+            ecgMayBeRunning = model.ecgMayBeRunning
+            broadcastHrStopUnverified = model.ble.broadcastHrStopUnverified
+        }
+    }
+
+    @Published private(set) var snapshot: Snapshot
+    private var subscription: AnyCancellable?
+
+    init(model: AppModel) {
+        snapshot = Snapshot(model: model)
+        // objectWillChange fires BEFORE @Published values are set. Deliver on the main queue
+        // afterwards, then compare the small projection; biometric-only ticks publish nothing.
+        subscription = Publishers.Merge(model.live.objectWillChange, model.ble.objectWillChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self, weak model] _ in
+                guard let self, let model else { return }
+                let next = Snapshot(model: model)
+                if next != self.snapshot { self.snapshot = next }
+            }
+    }
+}
+
 /// The screen body once `DeviceRegistry` exists. Split out so it can observe the registry's
 /// `@Published devices` / `activeDeviceId` directly — the parent only observes `model.deviceRegistry`
 /// becoming non-nil.
-private struct DevicesContent: View {
+private struct DevicesContent: View, Equatable {
     @ObservedObject var registry: DeviceRegistry
-    @EnvironmentObject var model: AppModel
-    @EnvironmentObject var live: LiveState
+    let model: AppModel
+    @StateObject private var observation: DevicesLiveObservation
+    private let modelIdentity: ObjectIdentifier
+    private let registryIdentity: ObjectIdentifier
+
+    init(registry: DeviceRegistry, model: AppModel) {
+        self.registry = registry
+        self.model = model
+        modelIdentity = ObjectIdentifier(model)
+        registryIdentity = ObjectIdentifier(registry)
+        _observation = StateObject(wrappedValue: DevicesLiveObservation(model: model))
+    }
+
+    // Parent-driven HR publications do not replace the content. Registry, local state and the
+    // projected device observation still invalidate it independently.
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.modelIdentity == rhs.modelIdentity && lhs.registryIdentity == rhs.registryIdentity
+    }
+
+    private var live: DevicesLiveFields { observation.snapshot.live }
 
     // Sheets / alerts
     @State private var showAddWizard = false
@@ -87,32 +174,6 @@ private struct DevicesContent: View {
     /// "make active". An import source is a data partition, not a live device; offering it here would let
     /// activating it demote the live WHOOP driving BLE routing + day-owner priority 0.
     private var activatableDevices: [PairedDevice] { activeDevices.filter { !$0.isImportSource } }
-
-    /// #987: the active+connected strap's clock state, from the SAME pure ConnectionReadout parsers the
-    /// Test Centre Connection panel binds (one source of truth). nil (no row at all) until the WHOOP path
-    /// has produced any clock signal - a routed frame, a clock correlation, or a data-range reply - so a
-    /// generic HR strap or an idle card never shows a fabricated "waiting" state. One computation for
-    /// both the line and the warning (the log scan is the cost worth paying once, not twice).
-    ///
-    /// #1818: the battery term reads `batterySamples.last`, NOT `batteryPct`. `batteryPct` deliberately
-    /// outlives the link (`clearBiometrics` leaves it) so Today/the widget can show a last-known charge,
-    /// and a 21 h old reading is indistinguishable from a fresh one there (#530). Withdrawing the "charge
-    /// it" advice on a stale 100% would suppress it in exactly the case it is right - a strap that ran
-    /// flat, which is what reset the RTC, reconnecting before its first battery event. `batterySamples`
-    /// is cleared on disconnect, so `.last` is a reading from THIS link or nothing.
-    private var strapClockState: (line: String, warning: String?)? {
-        guard live.connected else { return nil }
-        let deviceClock = ConnectionReadout.clockCorrelatedDevice(logLines: live.log)
-        guard deviceClock != nil || live.strapRange != nil || live.lastFrameAtUnix != nil else { return nil }
-        let latched = ConnectionReadout.clockLatchedLabel(deviceClockUnix: deviceClock,
-                                                          strapNewestUnix: live.strapRange?.newestUnix)
-        let frame = ConnectionReadout.lastFrameLabel(lastFrameUnix: live.lastFrameAtUnix,
-                                                     nowUnix: Int(Date().timeIntervalSince1970))
-        let warning = ConnectionReadout.rtcWarning(deviceClockUnix: deviceClock,
-                                                   strapNewestUnix: live.strapRange?.newestUnix,
-                                                   batteryPct: live.batterySamples.last?.soc)
-        return (String(localized: "Clock latched: \(latched) · last frame \(frame)"), warning)
-    }
 
     /// #802: same shape and copy as `LiveView.reconnectGuideBanner`. Duplicated rather than hoisted
     /// because the two live in different view files with no shared banner container today; the STRING is
@@ -173,7 +234,8 @@ private struct DevicesContent: View {
                 // `|| model.ecgMayBeRunning` keeps the entry — and therefore Stop — reachable after the
                 // opt-in has been switched off mid-session. Turning a feature off must not remove the
                 // only control that turns the STRAP off; the MG gate still applies either way.
-                let ecgGate = probeGate && (ecgEnabled || model.ecgMayBeRunning) && model.isWhoop5MG
+                let ecgGate = probeGate && (ecgEnabled || observation.snapshot.ecgMayBeRunning)
+                    && observation.snapshot.isWhoop5MG
                 DeviceCard(
                     device: device,
                     isActive: device.status == .active,
@@ -226,8 +288,7 @@ private struct DevicesContent: View {
                     // backfill. Distinct from the strap firmware build shown as FW.
                     liveHistoryLayout: (device.status == .active && live.connected) ? live.strapRange?.firmwareLayout : nil,
                     // #987: clock latch + frame freshness + the 1970/71 RTC warning, active card only.
-                    liveClockLine: device.status == .active ? strapClockState?.line : nil,
-                    liveClockWarning: device.status == .active ? strapClockState?.warning : nil,
+                    clockSource: device.status == .active ? model.live : nil,
                     onMakeActive: { switchTarget = device },
                     onRename: { renameDraft = device.nickname ?? device.displayName; renameTarget = device },
                     onRemove: { removeTarget = device },
@@ -237,12 +298,12 @@ private struct DevicesContent: View {
                     // button could never work. 5.0/MG reboot on the production frame. nil otherwise.
                     onReboot: (device.status == .active && live.connected
                                && SourceCoordinator.isWhoop(device)
-                               && !model.ble.isWhoop4) ? { rebootTarget = device } : nil,
+                               && !observation.snapshot.isWhoop4) ? { rebootTarget = device } : nil,
                     // 4.0 reboot probe: only offered when Test Centre → Connection is on AND the live
                     // strap is a WHOOP 4.0 (a 5.0 already reboots on the production frame). nil otherwise.
                     onRebootProbe: (device.status == .active && live.connected
                                     && SourceCoordinator.isWhoop(device)
-                                    && model.ble.isWhoop4
+                                    && observation.snapshot.isWhoop4
                                     && TestCentre.active(.connection)) ? { probeTarget = device } : nil,
                     // #592 extended-battery probe: read-only, BOTH families (the 4.0 is discriminating).
                     // Same Test Centre → Connection gate as the reboot probe, minus the 4.0-only clause.
@@ -443,7 +504,7 @@ private struct DevicesContent: View {
     /// Operates the existing WHOOP command directly from Devices. A requested setting is not
     /// evidence of radio advertising; the 5/MG read-back is recorded in the strap log.
     private var broadcastHrControl: some View {
-        let compatible = model.ble.isWhoop4 || model.ble.isWhoop5
+        let compatible = observation.snapshot.isWhoop4 || observation.snapshot.isWhoop5
         let status: String
         if !live.connected || !live.encryptedBond || !compatible {
             status = "Unavailable: connect and pair a compatible WHOOP strap. The saved strap setting is unknown while disconnected."
@@ -456,7 +517,7 @@ private struct DevicesContent: View {
             case .storedOff: status = "Strap setting disabled (read back)."
             case .unverified: status = "Command sent; this strap cannot confirm the result. Check a receiver."
             case .failed: status = "Command failed or could not be verified. Check the strap log and retry."
-            case .off: status = model.ble.broadcastHrStopUnverified
+            case .off: status = observation.snapshot.broadcastHrStopUnverified
                 ? "Stop was not confirmed. NOOP will not restart broadcasting; reconnect and retry Stop."
                 : strapBroadcastHrEnabled
                 ? "Previously requested; current strap state is unverified."
@@ -471,7 +532,13 @@ private struct DevicesContent: View {
                     .font(StrandFont.footnote).foregroundStyle(StrandPalette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button(strapBroadcastHrEnabled ? "Stop strap broadcast" : "Start strap broadcast") {
+                    // The observation is delivered on the main queue. Recheck the real link
+                    // and command gate at tap time rather than relying on a rendered snapshot.
+                    guard model.live.connected, model.live.encryptedBond,
+                          model.ble.isWhoop4 || model.ble.isWhoop5,
+                          model.live.strapBroadcastStatus != .requesting else { return }
                     let enable = !strapBroadcastHrEnabled
+                    guard !enable || !phoneBroadcastHrEnabled else { return }
                     _ = model.ble.setBroadcastHr(enable)
                 }
                 .buttonStyle(.bordered)
@@ -792,6 +859,53 @@ struct DevicePillState: Equatable {
     }
 }
 
+/// Clock freshness can change even when the device-list snapshot stays identical.
+private struct DeviceClockReadout: View {
+    @ObservedObject var live: LiveState
+
+    /// #987: the active+connected strap's clock state, from the SAME pure ConnectionReadout parsers the
+    /// Test Centre Connection panel binds (one source of truth). nil (no row at all) until the WHOOP path
+    /// has produced any clock signal - a routed frame, a clock correlation, or a data-range reply - so a
+    /// generic HR strap or an idle card never shows a fabricated "waiting" state. One computation for
+    /// both the line and the warning (the log scan is the cost worth paying once, not twice).
+    ///
+    /// #1818: the battery term reads `batterySamples.last`, NOT `batteryPct`. `batteryPct` deliberately
+    /// outlives the link (`clearBiometrics` leaves it) so Today/the widget can show a last-known charge,
+    /// and a 21 h old reading is indistinguishable from a fresh one there (#530). Withdrawing the "charge
+    /// it" advice on a stale 100% would suppress it in exactly the case it is right - a strap that ran
+    /// flat, which is what reset the RTC, reconnecting before its first battery event. `batterySamples`
+    /// is cleared on disconnect, so `.last` is a reading from THIS link or nothing.
+    private var strapClockState: (line: String, warning: String?)? {
+        guard live.connected else { return nil }
+        let deviceClock = ConnectionReadout.clockCorrelatedDevice(logLines: live.log)
+        guard deviceClock != nil || live.strapRange != nil || live.lastFrameAtUnix != nil else { return nil }
+        let latched = ConnectionReadout.clockLatchedLabel(deviceClockUnix: deviceClock,
+                                                          strapNewestUnix: live.strapRange?.newestUnix)
+        let frame = ConnectionReadout.lastFrameLabel(lastFrameUnix: live.lastFrameAtUnix,
+                                                     nowUnix: Int(Date().timeIntervalSince1970))
+        let warning = ConnectionReadout.rtcWarning(deviceClockUnix: deviceClock,
+                                                   strapNewestUnix: live.strapRange?.newestUnix,
+                                                   batteryPct: live.batterySamples.last?.soc)
+        return (String(localized: "Clock latched: \(latched) · last frame \(frame)"), warning)
+    }
+
+    var body: some View {
+        if let state = strapClockState {
+            Text(state.line)
+                .font(StrandFont.footnote)
+                .foregroundStyle(StrandPalette.textTertiary)
+                .accessibilityLabel(state.line)
+            if let warning = state.warning {
+                Text(warning)
+                    .font(StrandFont.footnote)
+                    .foregroundStyle(StrandPalette.statusWarning)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(warning)
+            }
+        }
+    }
+}
+
 // MARK: - Device card
 
 /// One paired device as a card: name, brand/model, capabilities line, a state pill, last-seen, and a
@@ -822,13 +936,8 @@ private struct DeviceCard: View {
     var liveFirmware: String? = nil
     /// The active+connected strap's observed banked-history record layout (`hist_version`).
     var liveHistoryLayout: Int? = nil
-    /// #987: the active+connected strap's clock-state line ("Clock latched: yes · last frame 12s ago"),
-    /// nil for every other card. Built by the parent off the same pure ConnectionReadout parsers the
-    /// Test Centre Connection panel binds, so the two readouts can never disagree.
-    var liveClockLine: String? = nil
-    /// #987: the plain-words warning when the strap RTC reads ~1970/71 (never set, so it banks no
-    /// history) - the single most common "no history" root cause, surfaced where the user looks first.
-    var liveClockWarning: String? = nil
+    /// Only the active card receives the live clock source; its freshness readout is a small leaf.
+    var clockSource: LiveState? = nil
     var dimmed: Bool = false
     var onMakeActive: () -> Void
     var onRename: () -> Void
@@ -928,18 +1037,8 @@ private struct DeviceCard: View {
                 // #987: strap clock state for the active+connected strap - "clock latched" + frame
                 // freshness, with the plain amber 1970/71 warning when the RTC was never set (the strap
                 // banks no history in that state, which otherwise looks like a NOOP sync bug).
-                if let clockLine = liveClockLine {
-                    Text(clockLine)
-                        .font(StrandFont.footnote)
-                        .foregroundStyle(StrandPalette.textTertiary)
-                        .accessibilityLabel(clockLine)
-                }
-                if let warning = liveClockWarning {
-                    Text(warning)
-                        .font(StrandFont.footnote)
-                        .foregroundStyle(StrandPalette.statusWarning)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityLabel(warning)
+                if let clockSource {
+                    DeviceClockReadout(live: clockSource)
                 }
 
                 HStack(spacing: 6) {
