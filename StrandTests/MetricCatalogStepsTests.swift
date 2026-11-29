@@ -2,6 +2,16 @@ import XCTest
 @testable import Strand
 
 final class MetricCatalogStepsTests: XCTestCase {
+    func testExploreSearchPreservesOrderAndSourceIdentity() {
+        XCTAssertEqual(MetricCatalog.matching("  ").map(\.id), MetricCatalog.all.map(\.id))
+        XCTAssertEqual(MetricCatalog.matching("steps apple health").map(\.id), ["apple-health:steps"])
+        XCTAssertTrue(MetricCatalog.matching("steps").contains { $0.id == "my-whoop:steps" })
+        XCTAssertTrue(MetricCatalog.matching("sleep duration").contains { $0.key == "sleep_total_min" })
+        XCTAssertTrue(MetricCatalog.matching("HRV").contains { $0.key == "hrv" })
+        XCTAssertTrue(MetricCatalog.matching("vo2 max").contains { $0.key == "vo2max_est" })
+        XCTAssertTrue(MetricCatalog.matching("not-a-real-metric").isEmpty)
+    }
+
     func testTodayStepsUsesMeasuredWhoopSeriesWhenAvailable() {
         let metric = MetricCatalog.todayStepsMetric(hasMeasuredSteps: true)
 

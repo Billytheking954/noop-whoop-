@@ -212,6 +212,39 @@ enum MetricCatalog {
 
     static func inCategory(_ c: String) -> [MetricDescriptor] { all.filter { $0.category == c } }
 
+    // Search the local catalog, not the database. Preserve descriptor identity and source order.
+    static func matching(_ query: String) -> [MetricDescriptor] {
+        func normalized(_ value: String) -> String {
+            value.replacingOccurrences(of: "₂", with: "2")
+                .replacingOccurrences(of: "_", with: " ")
+                .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        }
+        let words = normalized(query).split(whereSeparator: { $0.isWhitespace })
+        guard !words.isEmpty else { return all }
+        let aliases: [String: String] = [
+            "Charge": "recovery",
+            "Rest": "sleep",
+            "Effort": "strain activity",
+            "hrv": "HRV",
+            "rhr": "RHR resting HR",
+            "spo2": "SpO2 oxygen saturation",
+            "resp_rate": "breathing respiratory rate",
+            "sleep_total_min": "sleep duration hours asleep",
+            "sleep_deep_min": "slow wave SWS",
+            "sleep_performance": "sleep score performance",
+            "vo2max": "VO2 max",
+            "vo2max_est": "VO2 max estimated"
+        ]
+        return all.filter { metric in
+            let haystack = normalized([
+                metric.title, metric.key, metric.category, categoryDisplayName(metric.category),
+                metric.sourceLabel, metric.unit, metric.description ?? "",
+                aliases[metric.category] ?? "", aliases[metric.key] ?? ""
+            ].joined(separator: " "))
+            return words.allSatisfy { haystack.contains(String($0)) }
+        }
+    }
+
     /// Explicit fused view for the rolling-average tile, not a replacement for source-specific entries.
     static let combinedStepsSource = "noop-combined-steps"
 

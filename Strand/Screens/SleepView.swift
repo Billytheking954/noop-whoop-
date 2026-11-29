@@ -121,6 +121,12 @@ struct SleepView: View {
     /// Sleeping heart-rate for the displayed night (1-min buckets), for the WHOOP-style HR chart above
     /// the stage rows. Loaded once per night via `.task(id:)` on the stage card. (ryanAtriumAi #988)
     @State private var nightHR: [HRBucket] = []
+    @State private var loadedNightHRKey: NightHRLoadKey?
+
+    private func nightHRKey(_ night: Night) -> NightHRLoadKey {
+        NightHRLoadKey(deviceID: repo.deviceId, start: night.session.effectiveStartTs,
+                       end: night.session.endTs, refreshSeq: repo.refreshSeq)
+    }
 
     /// The transient UNDO banner shown after a suppressing delete (#65). Non-nil for ~7 seconds: carries
     /// the snapshot needed to restore the deleted night into its ORIGINAL namespace and the window text
@@ -836,6 +842,7 @@ struct SleepView: View {
     @ViewBuilder
     private func stageCard(_ night: Night, intervals: [SleepInterval]) -> some View {
         let s = night.stages
+        let hrKey = nightHRKey(night)
         let isPersisted = (night.realSegments?.count ?? 0) >= 2
         // An Oura night's stages are the ring's RAW on-device SleepNet classification (decoded off the 0x49
         // phase stream), NOT a NOOP approximation — so it gets its own honest caption instead of the
@@ -911,12 +918,13 @@ struct SleepView: View {
                 ouraRawStagesNote
             }
         }
-        // WHOOP top-chart data (ryanAtriumAi #988): 1-min sleeping-HR buckets for THIS night, reloaded
-        // only when the displayed night changes (same `.task(id:)` pattern the other per-night loads use).
-        .task(id: night.session.startTs) {
-            nightHR = await repo.hrBuckets(from: night.session.startTs,
-                                           to: night.session.endTs,
-                                           bucketSeconds: 60)
+        // Reload after edits, device switches and syncs, not just a new detected start.
+        .task(id: hrKey) {
+            let buckets = await repo.hrBuckets(from: hrKey.start, to: hrKey.end, bucketSeconds: 60)
+            guard !Task.isCancelled, hrKey.deviceID == repo.deviceId,
+                  hrKey.refreshSeq == repo.refreshSeq else { return }
+            nightHR = buckets
+            loadedNightHRKey = hrKey
         }
     }
 
@@ -1482,11 +1490,11 @@ struct SleepView: View {
             stageTimelineRow(.deep,  minutes: s.deep,  percent: stageSharePercent(.deep, s), intervals: smoothed, origin: origin, span: span)
             // onset · midpoint · wake clock labels, aligned with the rows' inner strips.
             HStack {
-                Text(Self.stageAxisFormatter.string(from: night.onsetDate))
+                Text(Self.stageAxisFormatter.string(from: night.onsetDate.addingTimeInterval(origin)))
                 Spacer()
-                Text(Self.stageAxisFormatter.string(from: night.onsetDate.addingTimeInterval(span / 2)))
+                Text(Self.stageAxisFormatter.string(from: night.onsetDate.addingTimeInterval(origin + span / 2)))
                 Spacer()
-                Text(Self.stageAxisFormatter.string(from: night.onsetDate.addingTimeInterval(span)))
+                Text(Self.stageAxisFormatter.string(from: night.onsetDate.addingTimeInterval(origin + span)))
             }
             .font(StrandFont.footnote)
             .foregroundStyle(StrandPalette.textTertiary)
@@ -1686,11 +1694,16 @@ struct SleepView: View {
     @ViewBuilder
     private func sleepHRChart(intervals: [SleepInterval], origin: TimeInterval, span: TimeInterval, night: Night) -> some View {
         let nightStartTs = night.onsetDate.timeIntervalSince1970
-        let buckets = nightHR.filter {
+        let key = nightHRKey(night)
+        let buckets = loadedNightHRKey == key ? nightHR.filter {
             let rel = TimeInterval($0.ts) - nightStartTs
-            return rel >= origin - 60 && rel <= origin + span + 60
-        }
-        if buckets.count >= 2 {
+            return $0.bpm.isFinite && $0.bpm > 0 && rel >= origin && rel <= origin + span
+        }.sorted { $0.ts < $1.ts } : []
+        if loadedNightHRKey != key {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityLabel("Sleeping heart rate through the night")
+        } else if buckets.count >= 2 {
             Canvas { ctx, size in
                 let bpms = buckets.map(\.bpm)
                 let lo = (bpms.min() ?? 40) - 5
@@ -2761,6 +2774,13 @@ private struct SleepFreshnessNote: View {
 }
 
 // MARK: - Local value types
+
+private struct NightHRLoadKey: Equatable {
+    let deviceID: String
+    let start: Int
+    let end: Int
+    let refreshSeq: Int
+}
 
 /// Cheap, Equatable fingerprint of the repo inputs SleepView derives from. Two snapshots are
 /// equal iff the data the screen reads is unchanged, so the heavy `SleepModel` rebuild is

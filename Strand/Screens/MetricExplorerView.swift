@@ -477,6 +477,12 @@ struct MetricExplorerView: View {
     /// absent from the map simply has no empty-dot yet (rows never wait on it — see `MetricRow`).
     @State private var emptyByID: [String: Bool] = [:]
     @State private var probedRefreshSeq: Int?
+    @State private var searchQuery = ""
+
+    private var matchingMetrics: [MetricDescriptor] { MetricCatalog.matching(searchQuery) }
+    private var isSearching: Bool {
+        !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
     /// True while the empty-dot probe is still running its first pass. Drives a small inline progress
     /// hint in the header, never gating the rows: the catalog is static, so every row's label/icon/unit
     /// must paint immediately even before any series read returns (#199).
@@ -505,6 +511,31 @@ struct MetricExplorerView: View {
         ScreenScaffold(title: "Explore", subtitle: "Every signal, one tap deep.",
                        onRefresh: { await repo.refresh() }, lazy: true,
                        topBackground: liquidScaffoldSky()) {
+            NoopCard {
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(StrandPalette.textTertiary)
+                        .accessibilityHidden(true)
+                    TextField("Search", text: $searchQuery)
+                        .textFieldStyle(.plain)
+                    if !searchQuery.isEmpty {
+                        Button {
+                            searchQuery = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(StrandPalette.textTertiary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Clear")
+                    }
+                }
+            }
+            if isSearching && matchingMetrics.isEmpty {
+                Text("No results")
+                    .font(StrandFont.body)
+                    .foregroundStyle(StrandPalette.textTertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             // A quiet, non-blocking hint while the empty-dot probe runs its first pass. The rows below
             // render in full immediately regardless — this only reassures during the scan, and never
             // leaves the screen reading as a bare/empty list before the probe lands (#199).
@@ -520,21 +551,23 @@ struct MetricExplorerView: View {
             // The headline tap-through (#575): a full-day, full-resolution, zoomable timeline. Sits above
             // the per-metric catalog because it's a different kind of view — every second of one day rather
             // than one number per day. Closure-based NavigationLink, matching the metric rows below (#38/#199).
-            NavigationLink {
-                FullDayChartView()
-            } label: {
-                deepTimelineRow
+            if !isSearching {
+                NavigationLink {
+                    FullDayChartView()
+                } label: {
+                    deepTimelineRow
+                }
+                // Liquid press language: the settle-inward LiquidPressStyle (the same physical response the
+                // Today / batch-1 cards use), replacing the classic StrandPressableButtonStyle.
+                .buttonStyle(LiquidPressStyle())
+                #if os(iOS)
+                .simultaneousGesture(TapGesture().onEnded { StrandHaptic.selection.play() })
+                #endif
+                .padding(.bottom, NoopMetrics.sectionGap - 20)
             }
-            // Liquid press language: the settle-inward LiquidPressStyle (the same physical response the
-            // Today / batch-1 cards use), replacing the classic StrandPressableButtonStyle.
-            .buttonStyle(LiquidPressStyle())
-            #if os(iOS)
-            .simultaneousGesture(TapGesture().onEnded { StrandHaptic.selection.play() })
-            #endif
-            .padding(.bottom, NoopMetrics.sectionGap - 20)
 
             ForEach(MetricCatalog.categories, id: \.self) { category in
-                let metrics = MetricCatalog.inCategory(category)
+                let metrics = matchingMetrics.filter { $0.category == category }
                 if !metrics.isEmpty {
                     VStack(alignment: .leading, spacing: NoopMetrics.gap) {
                         // Localized at the render site only; `category` itself stays the raw
