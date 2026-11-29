@@ -7,6 +7,11 @@ rules, add-a-metric/screen/command recipes), [`docs/BUILD.md`](docs/BUILD.md) co
 specific WHOOP-app features that stay out of scope (and their local equivalents). Read this first;
 follow the links for depth.
 
+
+## Fork-specific NOOP V2 foundations (proposed)
+
+Before non-trivial fork work, read [Product principles](PRODUCT_PRINCIPLES.md), [Design system](DESIGN_SYSTEM.md), [Health science standards](HEALTH_SCIENCE_STANDARDS.md), [Development standards](DEVELOPMENT_STANDARDS.md) and [Release criteria](RELEASE_CRITERIA.md). These proposed additions require maintainer adoption and do not replace or relax upstream scope, privacy, BLE safety, licensing, validation or parity rules. Treat owner approval, measured evidence and physical-device verification as separate gates. Until adoption, use the documents as review guidance; resolve conflicts explicitly rather than silently overriding upstream rules.
+
 ## What NOOP is (and the hard scope limits)
 
 NOOP is an **offline-by-default, on-device** companion app for WHOOP 4.0 and 5.0/MG straps (with
