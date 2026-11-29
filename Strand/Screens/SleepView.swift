@@ -878,6 +878,8 @@ struct SleepView: View {
                     footer: { stageBreakdownRows(s) }
                 )
             }
+            nightHRDetail(night, intervals: intervals,
+                          includesGraph: intervals.count < 2 || SleepChartStyle.resolve(sleepChartStyleRaw) != .classic)
             // #407 — subordinate movement/restlessness trace UNDER the hypnogram, on the SAME timeline, for
             // the SAME main-night GROUP blocks the hero resolved (mergeDay's group). Shown only for a real
             // (≥2-segment) hypnogram so the strip aligns with a genuine timeline; the proportional stage-bar
@@ -1691,19 +1693,65 @@ struct SleepView: View {
     /// stage's intervals and those time columns get a faint stage-tinted wash — WHOOP's "what did
     /// my heart do during REM" read. Canvas-drawn (~550 one-minute buckets), gaps in the data
     /// break the line honestly rather than interpolating across them.
+    private func nightHRDetail(_ night: Night, intervals: [SleepInterval], includesGraph: Bool) -> some View {
+        let key = nightHRKey(night)
+        let duration = max(1, TimeInterval(key.end - key.start))
+        let readings = loadedNightHRKey == key ? nightHR.filter {
+            $0.ts >= key.start && $0.ts < key.end && $0.conf >= 0.3
+        }.map(\.bpm) : []
+        let summary = NightHRStats(readings)
+        return NoopCard {
+            VStack(alignment: .leading, spacing: NoopMetrics.space2) {
+                Text("Heart Rate")
+                    .font(StrandFont.headline)
+                    .foregroundStyle(StrandPalette.textPrimary)
+                Text("Sleeping heart rate through the night")
+                    .font(StrandFont.footnote)
+                    .foregroundStyle(StrandPalette.textTertiary)
+                if includesGraph {
+                    sleepHRChart(intervals: intervals, origin: 0, span: duration, night: night)
+                        .frame(height: 124)
+                    HStack {
+                        Text(night.onsetText)
+                        Spacer()
+                        Text(night.wakeText)
+                    }
+                    .font(StrandFont.footnote)
+                    .foregroundStyle(StrandPalette.textTertiary)
+                }
+                if loadedNightHRKey == key {
+                    if let summary {
+                        ChartFooter([
+                            ("Average", summary.formatted(summary.mean)),
+                            ("Min", summary.formatted(summary.minimum)),
+                            ("Max", summary.formatted(summary.maximum)),
+                            ("Points", String(summary.count))
+                        ])
+                    } else if !includesGraph {
+                        Text("No heart-rate detail for this night")
+                            .font(StrandFont.footnote)
+                            .foregroundStyle(StrandPalette.textTertiary)
+                    }
+                } else if !includesGraph {
+                    ProgressView().controlSize(.small)
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     private func sleepHRChart(intervals: [SleepInterval], origin: TimeInterval, span: TimeInterval, night: Night) -> some View {
         let nightStartTs = night.onsetDate.timeIntervalSince1970
         let key = nightHRKey(night)
         let buckets = loadedNightHRKey == key ? nightHR.filter {
             let rel = TimeInterval($0.ts) - nightStartTs
-            return $0.bpm.isFinite && $0.bpm > 0 && rel >= origin && rel <= origin + span
+            return NightHRStats.isValid($0.bpm) && rel >= origin && rel < origin + span
         }.sorted { $0.ts < $1.ts } : []
         if loadedNightHRKey != key {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityLabel("Sleeping heart rate through the night")
-        } else if buckets.count >= 2 {
+        } else if !buckets.isEmpty {
             Canvas { ctx, size in
                 let bpms = buckets.map(\.bpm)
                 let lo = (bpms.min() ?? 40) - 5
@@ -1768,19 +1816,33 @@ struct SleepView: View {
                 ctx.stroke(strong, with: .color(baseColor), style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
                 ctx.stroke(weakPath, with: .color(baseColor.opacity(0.55)),
                            style: StrokeStyle(lineWidth: 1, lineJoin: .round, dash: [2, 3]))
+                // Draw isolated readings as dots rather than silently losing them at gaps.
+                for (index, bucket) in buckets.enumerated() {
+                    let before = index > 0 && bucket.ts - buckets[index - 1].ts <= 300
+                    let after = index + 1 < buckets.count && buckets[index + 1].ts - bucket.ts <= 300
+                    if !before && !after {
+                        let p = point(bucket)
+                        ctx.fill(Path(ellipseIn: CGRect(x: p.x - 1.5, y: p.y - 1.5, width: 3, height: 3)),
+                                 with: .color(baseColor.opacity(bucket.conf >= 0.3 ? 1 : 0.55)))
+                    }
+                }
                 // Selected-stage trace overlay: the HR line re-drawn in the stage colour, only
                 // inside that stage's intervals.
                 if let sel = selectedStage {
                     let ranges = intervals.filter { $0.stage == sel }.map { ($0.start, $0.end) }
                     var overlay = Path()
-                    var lastIn: Int? = nil
+                    var lastIn: (ts: Int, range: Int)? = nil
                     for b in buckets {
                         let rel = TimeInterval(b.ts) - nightStartTs
-                        let inside = ranges.contains { rel >= $0.0 && rel <= $0.1 }
-                        if inside {
+                        if b.conf >= 0.3,
+                           let index = ranges.firstIndex(where: { rel >= $0.0 && rel < $0.1 }) {
                             let p = point(b)
-                            if let last = lastIn, b.ts - last <= 300 { overlay.addLine(to: p) } else { overlay.move(to: p) }
-                            lastIn = b.ts
+                            if let last = lastIn, last.range == index, b.ts - last.ts <= 300 {
+                                overlay.addLine(to: p)
+                            } else {
+                                overlay.move(to: p)
+                            }
+                            lastIn = (b.ts, index)
                         } else {
                             lastIn = nil
                         }
@@ -2774,6 +2836,27 @@ private struct SleepFreshnessNote: View {
 }
 
 // MARK: - Local value types
+
+// Statistics describe observed one-minute bucket means, never inferred missing minutes.
+struct NightHRStats {
+    let mean: Double
+    let minimum: Double
+    let maximum: Double
+    let count: Int
+
+    static func isValid(_ bpm: Double) -> Bool { bpm.isFinite && bpm > 0 && bpm <= 300 }
+
+    init?(_ readings: [Double]) {
+        let values = readings.filter(Self.isValid)
+        guard let minimum = values.min(), let maximum = values.max() else { return nil }
+        self.minimum = minimum
+        self.maximum = maximum
+        self.count = values.count
+        self.mean = values.reduce(0, +) / Double(values.count)
+    }
+
+    func formatted(_ value: Double) -> String { "\(Int(value.rounded())) bpm" }
+}
 
 private struct NightHRLoadKey: Equatable {
     let deviceID: String

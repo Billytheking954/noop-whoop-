@@ -8,6 +8,22 @@ import StrandDesign
 #endif
 
 final class SleepImportedTimelineTests: XCTestCase {
+    func testNightHRStatsIgnoreInvalidValuesWithoutFillingGaps() throws {
+        let stats = try XCTUnwrap(NightHRStats([48, 60, 72, 0, -1, .nan, .infinity, 400]))
+        XCTAssertEqual(stats.mean, 60)
+        XCTAssertEqual(stats.minimum, 48)
+        XCTAssertEqual(stats.maximum, 72)
+        XCTAssertEqual(stats.count, 3)
+        XCTAssertNil(NightHRStats([]))
+        XCTAssertNil(NightHRStats([0, .nan]))
+    }
+
+    func testSingleNightHRReadingIsNotLost() throws {
+        let stats = try XCTUnwrap(NightHRStats([57]))
+        XCTAssertEqual(stats.mean, 57)
+        XCTAssertEqual(stats.count, 1)
+    }
+
     func testSelectedNightVitalsIgnoreLaterNap() {
         let start = 1_700_000_000
         let main = CachedSleepSession(startTs: start, endTs: start + 28_800,

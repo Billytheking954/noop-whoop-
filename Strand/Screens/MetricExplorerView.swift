@@ -531,10 +531,14 @@ struct MetricExplorerView: View {
                 }
             }
             if isSearching && matchingMetrics.isEmpty {
-                Text("No results")
-                    .font(StrandFont.body)
-                    .foregroundStyle(StrandPalette.textTertiary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if #available(iOS 17.0, macOS 14.0, *) {
+                    ContentUnavailableView.search(text: searchQuery)
+                } else {
+                    Text("No data")
+                        .font(StrandFont.body)
+                        .foregroundStyle(StrandPalette.textTertiary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             // A quiet, non-blocking hint while the empty-dot probe runs its first pass. The rows below
             // render in full immediately regardless — this only reassures during the scan, and never
