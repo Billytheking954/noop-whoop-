@@ -200,28 +200,8 @@ private struct DevicesContent: View, Equatable {
         .accessibilityLabel("Reconnect help: \(guide)")
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: NoopMetrics.sectionSpacing) {
-            // #802: the re-pair guide belongs HERE too, not only on Live. A strap that connects but never
-            // finishes bonding leaves the user on this screen — it is where you go to fix a device — while
-            // the four steps that resolve it were rendered one tab away. The reporter in #802 filed an issue
-            // with the guide already armed, because nothing on Devices said so. Same state and same string
-            // as LiveView's banner; no new copy.
-            if let guide = live.reconnectGuide { repairGuideBanner(guide) }
-            DeviceSyncStatusCard()
-                // #1300 tier 2: compute the two-strap comparison off the giant body-modifier chain (attaching
-                // .task to the whole `body` tips the iOS type-check budget on this already-heavy view).
-                .task(id: activeDevices.count) { await loadStrapCompare() }
-            // UPPERCASE overline section header, matching the liquid Today. Counts the paired bands so the
-            // multi-WHOOP reality reads at a glance.
-            sectionHead("YOUR BANDS", trailing: activeDevices.count == 1
-                        ? String(localized: "1 paired")
-                        : String(localized: "\(activeDevices.count) paired"))
-            // #1300: a prominent switcher to flip which strap is active — the "switch, don't combine"
-            // option for a user with two straps (e.g. a 4.0 + a 5/MG). Shown only with 2+ straps, so it
-            // auto-collapses when one is forgotten. Reuses the existing active-strap confirmation.
-            if activeDevices.count > 1 { strapSwitcher }
-            ForEach(Array(activeDevices.enumerated()), id: \.element.id) { idx, device in
+    // Isolate the many card actions from the parent view and its alert modifiers.
+    private func deviceRow(_ device: PairedDevice, index: Int) -> some View {
                 // Shared read-only probe gate (Test Centre → Connection + a live WHOOP), hoisted so the two
                 // probe closures below don't each re-inline a 4-term && chain — which tips the iOS Swift
                 // type-checker over its budget ("unable to type-check this expression in reasonable time").
@@ -236,7 +216,7 @@ private struct DevicesContent: View, Equatable {
                 // only control that turns the STRAP off; the MG gate still applies either way.
                 let ecgGate = probeGate && (ecgEnabled || observation.snapshot.ecgMayBeRunning)
                     && observation.snapshot.isWhoop5MG
-                DeviceCard(
+                return DeviceCard(
                     device: device,
                     isActive: device.status == .active,
                     isLiveConnected: device.status == .active && live.connected,
@@ -288,7 +268,7 @@ private struct DevicesContent: View, Equatable {
                     // backfill. Distinct from the strap firmware build shown as FW.
                     liveHistoryLayout: (device.status == .active && live.connected) ? live.strapRange?.firmwareLayout : nil,
                     // #987: clock latch + frame freshness + the 1970/71 RTC warning, active card only.
-                    clockSource: device.status == .active ? model.live : nil,
+                    clockSource: (device.status == .active && SourceCoordinator.isWhoop(device)) ? model.live : nil,
                     onMakeActive: { switchTarget = device },
                     onRename: { renameDraft = device.nickname ?? device.displayName; renameTarget = device },
                     onRemove: { removeTarget = device },
@@ -328,7 +308,32 @@ private struct DevicesContent: View, Equatable {
                     // #103 device-config READ probe: read-only (asks for VALUES, writes none), both
                     // families. Same Test Centre → Connection gate.
                     onDeviceConfigProbe: probeGate ? { deviceConfigProbeTarget = device } : nil)
-                    .staggeredAppear(index: idx)
+                    .staggeredAppear(index: index)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: NoopMetrics.sectionSpacing) {
+            // #802: the re-pair guide belongs HERE too, not only on Live. A strap that connects but never
+            // finishes bonding leaves the user on this screen — it is where you go to fix a device — while
+            // the four steps that resolve it were rendered one tab away. The reporter in #802 filed an issue
+            // with the guide already armed, because nothing on Devices said so. Same state and same string
+            // as LiveView's banner; no new copy.
+            if let guide = live.reconnectGuide { repairGuideBanner(guide) }
+            DeviceSyncStatusCard()
+                // #1300 tier 2: compute the two-strap comparison off the giant body-modifier chain (attaching
+                // .task to the whole `body` tips the iOS type-check budget on this already-heavy view).
+                .task(id: activeDevices.count) { await loadStrapCompare() }
+            // UPPERCASE overline section header, matching the liquid Today. Counts the paired bands so the
+            // multi-WHOOP reality reads at a glance.
+            sectionHead("YOUR BANDS", trailing: activeDevices.count == 1
+                        ? String(localized: "1 paired")
+                        : String(localized: "\(activeDevices.count) paired"))
+            // #1300: a prominent switcher to flip which strap is active — the "switch, don't combine"
+            // option for a user with two straps (e.g. a 4.0 + a 5/MG). Shown only with 2+ straps, so it
+            // auto-collapses when one is forgotten. Reuses the existing active-strap confirmation.
+            if activeDevices.count > 1 { strapSwitcher }
+            ForEach(Array(activeDevices.enumerated()), id: \.element.id) { idx, device in
+                deviceRow(device, index: idx)
             }
 
             addButton
