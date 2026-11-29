@@ -369,7 +369,7 @@ private struct DevicesContent: View, Equatable {
         }
     }
 
-    private var standardDialogs: some View {
+    private var pairingDialogs: some View {
         deviceList
         // Add a device — guided, branching wizard (asks the device TYPE first, then runs the right
         // scan/register path: WHOOP present-scan for WHOOP families, StandardHRSource for HR straps).
@@ -405,6 +405,10 @@ private struct DevicesContent: View, Equatable {
         } message: { device in
             Text("Give \(device.brand) \(device.model) a name you'll recognise.")
         }
+    }
+
+    private var deviceActionDialogs: some View {
+        pairingDialogs
         // Remove confirm
         .alert("Remove this device?",
                isPresented: Binding(get: { removeTarget != nil },
@@ -425,6 +429,10 @@ private struct DevicesContent: View, Equatable {
         } message: { device in
             Text("Restart \(device.displayName)? It disconnects for about 30 seconds while it reboots, then reconnects on its own. Your recorded data is kept.")
         }
+    }
+
+    private var probeDialogs: some View {
+        deviceActionDialogs
         // WHOOP 4.0 reboot probe (#235): only reachable with Test Centre → Connection on and a 4.0 connected.
         // Tries each candidate frame one at a time so the strap log shows which one actually reboots.
         .confirmationDialog("WHOOP 4.0 reboot probe",
@@ -461,7 +469,7 @@ private struct DevicesContent: View, Equatable {
     }
 
     var body: some View {
-        standardDialogs
+        probeDialogs
         // #690 body-location probe (confirm + result), isolated into a ViewModifier so its two heavy
         // dialog modifiers type-check in their OWN scope — the DevicesView dialog chain is already near the
         // iOS Swift type-checker's budget, and inlining a 6th/7th modifier here tips it over ("unable to
