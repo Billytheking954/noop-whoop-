@@ -414,11 +414,12 @@ extension SleepModel {
     /// Consistency: prefer the imported sleep_consistency series when it covers the latest night;
     /// else the APPROXIMATE rolling bedtime-spread score.
     static func consistencySeries(days: [DailyMetric], sleeps: [CachedSleepSession],
-                                  importedSleep: [String: ImportedSleepFigures]) -> Metric {
+                                  importedSleep: [String: ImportedSleepFigures], now: Date = Date()) -> Metric {
         let imported = importedSleep
-        if let lastDay = days.last?.day, imported[lastDay]?.consistencyPct != nil {
-            let series = days.compactMap { imported[$0.day]?.consistencyPct }
-            return (series.last, nil, mean(series), series)
+        if let lastDay = days.last?.day, let value = imported[lastDay]?.consistencyPct, value.isFinite {
+            // Import coverage alone does not establish freshness. Preserve historical values,
+            // but apply the same finite-value, carry-window and source-day policy as other tiles.
+            return metric(days: days, now: now) { imported[$0.day]?.consistencyPct }
         }
         let cal = Calendar.current
         func bedMinutes(_ s: CachedSleepSession) -> Double {

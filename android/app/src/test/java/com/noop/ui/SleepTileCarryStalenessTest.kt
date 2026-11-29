@@ -46,4 +46,25 @@ class SleepTileCarryStalenessTest {
         val m = buildSleepModel(days, session = null, todayKey = "2026-08-13")!!
         assertEquals(14.1, m.respiratory.latest!!, 1e-9)
     }
+
+    @Test
+    fun importedConsistencyUsesSharedFreshnessAndSourceDate() {
+        val days = listOf(day("2026-07-29"), day("2026-07-30"))
+        val imported = ImportedSleepSeries(consistency = mapOf(
+            "2026-07-29" to 70.0, "2026-07-30" to 74.0,
+        ))
+        val current = buildSleepModel(days, null, imported, todayKey = "2026-07-30")!!.consistency
+        assertEquals(74.0, current.latest!!, 1e-9)
+        assertNull(current.latestDay)
+
+        val carried = buildSleepModel(days, null, imported, todayKey = "2026-07-31")!!.consistency
+        assertEquals(74.0, carried.latest!!, 1e-9)
+        assertEquals("2026-07-30", carried.latestDay)
+
+        val stale = buildSleepModel(days, null, imported, todayKey = "2026-08-13")!!.consistency
+        assertNull(stale.latest)
+        assertNull(stale.latestDay)
+        assertEquals(listOf(70.0, 74.0), stale.series)
+        assertEquals(72.0, stale.typical!!, 1e-9)
+    }
 }

@@ -215,9 +215,9 @@ internal fun buildSleepModel(
         // Prefer the imported sleep_consistency series, but only when it covers the latest
         // night — otherwise "latest" would silently be a months-old import-era value.
         val lastDay = days.lastOrNull()?.day
-        if (lastDay != null && imported.consistency[lastDay] != null) {
-            val series = days.mapNotNull { imported.consistency[it.day] }
-            Metric(series.lastOrNull(), null, mean(series), series)
+        if (lastDay != null && imported.consistency[lastDay]?.isFinite() == true) {
+            // Import coverage is not freshness; retain history and apply the common carry/stamp policy.
+            metric(days, todayKey) { imported.consistency[it.day] }
         } else {
             consistencySeries(sessions)
         }

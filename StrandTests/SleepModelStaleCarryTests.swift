@@ -53,4 +53,28 @@ final class SleepModelStaleCarryTests: XCTestCase {
         let resp = SleepModel.metric(days: days, now: noon("2026-08-13")) { $0.respRateBpm }
         XCTAssertEqual(resp.latest ?? 0, 14.1, accuracy: 1e-9)
     }
+
+    func testImportedConsistencyUsesSharedFreshnessAndSourceDate() {
+        let days = [day("2026-07-29"), day("2026-07-30")]
+        let imported = [
+            "2026-07-29": ImportedSleepFigures(performancePct: nil, consistencyPct: 70, needMin: nil, debtMin: nil),
+            "2026-07-30": ImportedSleepFigures(performancePct: nil, consistencyPct: 74, needMin: nil, debtMin: nil)
+        ]
+        let current = SleepModel.consistencySeries(days: days, sleeps: [], importedSleep: imported,
+                                                   now: noon("2026-07-30"))
+        XCTAssertEqual(current.latest, 74)
+        XCTAssertNil(current.latestDay)
+
+        let carried = SleepModel.consistencySeries(days: days, sleeps: [], importedSleep: imported,
+                                                   now: noon("2026-07-31"))
+        XCTAssertEqual(carried.latest, 74)
+        XCTAssertEqual(carried.latestDay, "2026-07-30")
+
+        let stale = SleepModel.consistencySeries(days: days, sleeps: [], importedSleep: imported,
+                                                 now: noon("2026-08-13"))
+        XCTAssertNil(stale.latest)
+        XCTAssertNil(stale.latestDay)
+        XCTAssertEqual(stale.series, [70, 74])
+        XCTAssertEqual(stale.typical, 72)
+    }
 }
