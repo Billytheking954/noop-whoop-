@@ -374,9 +374,9 @@ private struct DevicesContent: View, Equatable {
         // Add a device — guided, branching wizard (asks the device TYPE first, then runs the right
         // scan/register path: WHOOP present-scan for WHOOP families, StandardHRSource for HR straps).
         .sheet(isPresented: $showAddWizard) {
-            AddDeviceWizard(live: live) { showAddWizard = false }
+            AddDeviceWizard(live: model.live) { showAddWizard = false }
                 .environmentObject(model)
-                .environmentObject(live)
+                .environmentObject(model.live)
         }
         // Switch confirm
         .alert("Make this your active strap?",
