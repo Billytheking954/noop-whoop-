@@ -311,7 +311,7 @@ private struct DevicesContent: View, Equatable {
                     .staggeredAppear(index: index)
     }
 
-    var body: some View {
+    private var deviceList: some View {
         VStack(alignment: .leading, spacing: NoopMetrics.sectionSpacing) {
             // #802: the re-pair guide belongs HERE too, not only on Live. A strap that connects but never
             // finishes bonding leaves the user on this screen — it is where you go to fix a device — while
@@ -367,6 +367,10 @@ private struct DevicesContent: View, Equatable {
 
             whoopFirstFooter
         }
+    }
+
+    private var standardDialogs: some View {
+        deviceList
         // Add a device — guided, branching wizard (asks the device TYPE first, then runs the right
         // scan/register path: WHOOP present-scan for WHOOP families, StandardHRSource for HR straps).
         .sheet(isPresented: $showAddWizard) {
@@ -454,6 +458,10 @@ private struct DevicesContent: View, Equatable {
                 text: live.extendedBatteryProbe ?? "",
                 onClose: { model.clearExtendedBatteryProbe() })
         }
+    }
+
+    var body: some View {
+        standardDialogs
         // #690 body-location probe (confirm + result), isolated into a ViewModifier so its two heavy
         // dialog modifiers type-check in their OWN scope — the DevicesView dialog chain is already near the
         // iOS Swift type-checker's budget, and inlining a 6th/7th modifier here tips it over ("unable to
