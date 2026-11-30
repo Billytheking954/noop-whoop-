@@ -1724,9 +1724,6 @@ struct SleepView: View {
                             ("Max", summary.formatted(summary.maximum)),
                             ("Points", String(summary.count))
                         ])
-                        Text("Minute averages from available heart-rate readings; gaps are not estimated.")
-                            .font(StrandFont.footnote)
-                            .foregroundStyle(StrandPalette.textTertiary)
                     } else if !includesGraph {
                         Text("No heart-rate detail for this night")
                             .font(StrandFont.footnote)
