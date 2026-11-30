@@ -51,6 +51,19 @@ final class ChartDownsampleTests: XCTestCase {
         XCTAssertTrue(out.contains { $0.value == -999 }, "trough must survive bucketing")
     }
 
+    func testDownsampleKeepsBothSidesOfEveryGapAndShortSegment() {
+        let pts = (0..<1000).map { index in
+            TrendPoint(date: day(index), value: Double(index % 19),
+                       segment: index < 301 ? "first" : (index == 301 ? "short" : "last"))
+        }
+        let out = ChartDownsample.minMaxBucketed(pts, threshold: 120, targetCount: 400)
+        for boundary in [300, 301, 302] {
+            XCTAssertTrue(out.contains { $0.date == day(boundary) }, "Missing segment boundary \(boundary)")
+        }
+        XCTAssertLessThan(out.count, pts.count)
+        XCTAssertEqual(out.map(\.date), out.map(\.date).sorted())
+    }
+
     func testOutputStaysSortedByDate() {
         let pts = points(1000) { Double($0 % 7) } // noisy, non-monotone values
         let out = ChartDownsample.minMaxBucketed(pts, threshold: 120, targetCount: 400,

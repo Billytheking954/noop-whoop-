@@ -26,7 +26,7 @@ final class SleepImportedTimelineTests: XCTestCase {
 
     func testNightHRChartAndSummaryUseTheSameAcceptedMinutes() throws {
         let buckets = [
-            HRBucket(ts: 99, bpm: 41, minBpm: 41, maxBpm: 41),
+            HRBucket(ts: 0, bpm: 41, minBpm: 41, maxBpm: 41),
             HRBucket(ts: 100, bpm: 54, minBpm: 54, maxBpm: 54),
             HRBucket(ts: 160, bpm: 95, minBpm: 95, maxBpm: 95, conf: 0.2),
             HRBucket(ts: 220, bpm: .nan, minBpm: 0, maxBpm: 0),
@@ -40,6 +40,15 @@ final class SleepImportedTimelineTests: XCTestCase {
         XCTAssertEqual(summary.count, 2)
         XCTAssertFalse(NightHRStats.areAdjacent(100, 280), "A rejected bucket must leave a gap")
         XCTAssertTrue(NightHRStats.areAdjacent(100, 160))
+    }
+
+    func testEditedOnsetRetainsFirstPartialMinuteWithoutIncludingEarlierSamples() {
+        // The SQL read starts at 100, but its minute bucket is timestamped 60.
+        // The partial minute belongs on the chart and in the summary.
+        let buckets = [HRBucket(ts: 60, bpm: 54, minBpm: 54, maxBpm: 54),
+                       HRBucket(ts: 120, bpm: 57, minBpm: 57, maxBpm: 57)]
+        XCTAssertEqual(NightHRStats.acceptedBuckets(buckets, from: 100, to: 160).map(\.ts), [60, 120])
+        XCTAssertEqual(NightHRStats.acceptedBuckets(buckets, from: 120, to: 160).map(\.ts), [120])
     }
 
     func testSelectedNightVitalsIgnoreLaterNap() {

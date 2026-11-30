@@ -568,8 +568,22 @@ public enum ChartDownsample {
     /// Min/max-bucketed copy of `points` when it exceeds `threshold`, else `points` unchanged.
     /// Assumes `points` is already sorted by date (both chart callers sort in their init).
     public static func minMaxBucketed(_ points: [TrendPoint], threshold: Int, targetCount: Int) -> [TrendPoint] {
-        minMaxBucketed(points, threshold: threshold, targetCount: targetCount,
-                       date: { $0.date }, value: { $0.value })
+        let sampled = minMaxBucketed(points, threshold: threshold, targetCount: targetCount,
+                                    date: { $0.date }, value: { $0.value })
+        guard sampled.count < points.count else { return sampled }
+        // Charts uses `segment` to keep missing data disconnected. A min/max bucket can
+        // otherwise discard both ends of a short segment, hiding it or its gap entirely.
+        var retained = Set(sampled.map(\.date))
+        for index in points.indices where index > 0 && points[index].segment != points[index - 1].segment {
+            retained.insert(points[index - 1].date)
+            retained.insert(points[index].date)
+        }
+        var lastDate = Date.distantPast
+        return points.filter { point in
+            guard retained.contains(point.date), point.date > lastDate else { return false }
+            lastDate = point.date
+            return true
+        }
     }
 
     /// Generic form of the same algorithm, keyed by caller-supplied `date`/`value` accessors instead of

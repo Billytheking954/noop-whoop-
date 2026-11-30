@@ -1705,9 +1705,6 @@ struct SleepView: View {
                 Text("Heart Rate")
                     .font(StrandFont.headline)
                     .foregroundStyle(StrandPalette.textPrimary)
-                Text("Sleeping heart rate through the night")
-                    .font(StrandFont.footnote)
-                    .foregroundStyle(StrandPalette.textTertiary)
                 if includesGraph {
                     sleepHRChart(intervals: intervals, origin: 0, span: duration, night: night)
                         .frame(height: 124)
@@ -1727,7 +1724,7 @@ struct SleepView: View {
                             ("Max", summary.formatted(summary.maximum)),
                             ("Points", String(summary.count))
                         ])
-                        Text("\(1)-minute average")
+                        Text("Minute averages from available heart-rate readings; gaps are not estimated.")
                             .font(StrandFont.footnote)
                             .foregroundStyle(StrandPalette.textTertiary)
                     } else if !includesGraph {
@@ -1748,12 +1745,14 @@ struct SleepView: View {
         let key = nightHRKey(night)
         let buckets = loadedNightHRKey == key ? NightHRStats.acceptedBuckets(nightHR, from: key.start, to: key.end).filter {
             let rel = TimeInterval($0.ts) - nightStartTs
-            return rel >= origin && rel < origin + span
+            // SQL buckets are UTC minute-aligned. The first bucket can start before an
+            // edited onset even though its samples were read only from that onset onward.
+            return rel + 60 > origin && rel < origin + span
         }.sorted { $0.ts < $1.ts } : []
         if loadedNightHRKey != key {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityLabel("Sleeping heart rate through the night")
+                .accessibilityLabel("Heart Rate")
         } else if !buckets.isEmpty {
             Canvas { ctx, size in
                 let bpms = buckets.map(\.bpm)
@@ -1761,7 +1760,7 @@ struct SleepView: View {
                 let hi = (bpms.max() ?? 90) + 5
                 func point(_ b: HRBucket) -> CGPoint {
                     let rel = TimeInterval(b.ts) - nightStartTs
-                    let x = CGFloat((rel - origin) / span) * size.width
+                    let x = CGFloat(min(1, max(0, (rel - origin) / span))) * size.width
                     let y = size.height * (1 - CGFloat((b.bpm - lo) / max(1, hi - lo)))
                     return CGPoint(x: x, y: y)
                 }
@@ -1859,7 +1858,7 @@ struct SleepView: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .accessibilityLabel(Text("Sleeping heart rate through the night"))
+            .accessibilityLabel(Text("Heart Rate"))
         } else {
             Text("No heart-rate detail for this night")
                 .font(StrandFont.footnote)
@@ -2848,7 +2847,7 @@ struct NightHRStats {
 
     /// Keep the chart and its summary on the same observed, accepted one-minute buckets.
     static func acceptedBuckets(_ buckets: [HRBucket], from start: Int, to end: Int) -> [HRBucket] {
-        buckets.filter { $0.ts >= start && $0.ts < end && $0.conf >= 0.3 && isValid($0.bpm) }
+        buckets.filter { $0.ts < end && $0.ts + 60 > start && $0.conf >= 0.3 && isValid($0.bpm) }
     }
 
     /// The reader groups on a fixed 60-second grid; a missing minute must stay a visible gap.
