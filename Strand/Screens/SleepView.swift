@@ -1696,9 +1696,9 @@ struct SleepView: View {
     private func nightHRDetail(_ night: Night, intervals: [SleepInterval], includesGraph: Bool) -> some View {
         let key = nightHRKey(night)
         let duration = max(1, TimeInterval(key.end - key.start))
-        let readings = loadedNightHRKey == key ? nightHR.filter {
-            $0.ts >= key.start && $0.ts < key.end && $0.conf >= 0.3
-        }.map(\.bpm) : []
+        let readings = loadedNightHRKey == key
+            ? NightHRStats.acceptedBuckets(nightHR, from: key.start, to: key.end).map(\.bpm)
+            : []
         let summary = NightHRStats(readings)
         return NoopCard {
             VStack(alignment: .leading, spacing: NoopMetrics.space2) {
@@ -1727,6 +1727,9 @@ struct SleepView: View {
                             ("Max", summary.formatted(summary.maximum)),
                             ("Points", String(summary.count))
                         ])
+                        Text("\(1)-minute average")
+                            .font(StrandFont.footnote)
+                            .foregroundStyle(StrandPalette.textTertiary)
                     } else if !includesGraph {
                         Text("No heart-rate detail for this night")
                             .font(StrandFont.footnote)
@@ -1743,9 +1746,9 @@ struct SleepView: View {
     private func sleepHRChart(intervals: [SleepInterval], origin: TimeInterval, span: TimeInterval, night: Night) -> some View {
         let nightStartTs = night.onsetDate.timeIntervalSince1970
         let key = nightHRKey(night)
-        let buckets = loadedNightHRKey == key ? nightHR.filter {
+        let buckets = loadedNightHRKey == key ? NightHRStats.acceptedBuckets(nightHR, from: key.start, to: key.end).filter {
             let rel = TimeInterval($0.ts) - nightStartTs
-            return NightHRStats.isValid($0.bpm) && rel >= origin && rel < origin + span
+            return rel >= origin && rel < origin + span
         }.sorted { $0.ts < $1.ts } : []
         if loadedNightHRKey != key {
             ProgressView()
@@ -1783,12 +1786,9 @@ struct SleepView: View {
                              at: CGPoint(x: 10, y: y - 7))
                     grid += step
                 }
-                // Base trace across the whole night; the line BREAKS across >5-min data gaps.
-                // Split by signal confidence: clean/measured HR draws solid, weak-optical stretches
-                // (PPG conf < 0.3) draw lighter + dashed, so a weak estimate is never presented as a
-                // clean measured beat. NOTE: with the default acceptance floor (0.3) no stored PPG
-                // sample carries conf < 0.3, so this weak branch is inert unless a future opt-in
-                // weak-signal mode (which needs a faithfulness eval first) lowers the floor.
+                // Base trace across the whole night; missing or rejected minutes break the line.
+                // The chart and footer share the same confidence floor; unaccepted optical estimates
+                // must never appear in the trace or contribute to its summary.
                 let baseColor = selectedStage == nil
                     ? StrandPalette.restColor.opacity(0.9)
                     : StrandPalette.textTertiary.opacity(0.45)
@@ -1798,7 +1798,7 @@ struct SleepView: View {
                 for b in buckets {
                     let p = point(b)
                     let isStrong = b.conf >= 0.3
-                    if let pr = prev, b.ts - pr.ts <= 300 {
+                    if let pr = prev, NightHRStats.areAdjacent(pr.ts, b.ts) {
                         // Bridge class transitions from the previous point so the trace stays
                         // continuous — the weak segment owns the bridging stroke.
                         if isStrong {
@@ -1818,8 +1818,8 @@ struct SleepView: View {
                            style: StrokeStyle(lineWidth: 1, lineJoin: .round, dash: [2, 3]))
                 // Draw isolated readings as dots rather than silently losing them at gaps.
                 for (index, bucket) in buckets.enumerated() {
-                    let before = index > 0 && bucket.ts - buckets[index - 1].ts <= 300
-                    let after = index + 1 < buckets.count && buckets[index + 1].ts - bucket.ts <= 300
+                    let before = index > 0 && NightHRStats.areAdjacent(buckets[index - 1].ts, bucket.ts)
+                    let after = index + 1 < buckets.count && NightHRStats.areAdjacent(bucket.ts, buckets[index + 1].ts)
                     if !before && !after {
                         let p = point(bucket)
                         ctx.fill(Path(ellipseIn: CGRect(x: p.x - 1.5, y: p.y - 1.5, width: 3, height: 3)),
@@ -1837,7 +1837,7 @@ struct SleepView: View {
                         if b.conf >= 0.3,
                            let index = ranges.firstIndex(where: { rel >= $0.0 && rel < $0.1 }) {
                             let p = point(b)
-                            if let last = lastIn, last.range == index, b.ts - last.ts <= 300 {
+                            if let last = lastIn, last.range == index, NightHRStats.areAdjacent(last.ts, b.ts) {
                                 overlay.addLine(to: p)
                             } else {
                                 overlay.move(to: p)
@@ -2845,6 +2845,16 @@ struct NightHRStats {
     let count: Int
 
     static func isValid(_ bpm: Double) -> Bool { bpm.isFinite && bpm > 0 && bpm <= 300 }
+
+    /// Keep the chart and its summary on the same observed, accepted one-minute buckets.
+    static func acceptedBuckets(_ buckets: [HRBucket], from start: Int, to end: Int) -> [HRBucket] {
+        buckets.filter { $0.ts >= start && $0.ts < end && $0.conf >= 0.3 && isValid($0.bpm) }
+    }
+
+    /// The reader groups on a fixed 60-second grid; a missing minute must stay a visible gap.
+    static func areAdjacent(_ earlier: Int, _ later: Int) -> Bool {
+        later > earlier && later - earlier == 60
+    }
 
     init?(_ readings: [Double]) {
         let values = readings.filter(Self.isValid)

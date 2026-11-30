@@ -24,6 +24,24 @@ final class SleepImportedTimelineTests: XCTestCase {
         XCTAssertEqual(stats.count, 1)
     }
 
+    func testNightHRChartAndSummaryUseTheSameAcceptedMinutes() throws {
+        let buckets = [
+            HRBucket(ts: 99, bpm: 41, minBpm: 41, maxBpm: 41),
+            HRBucket(ts: 100, bpm: 54, minBpm: 54, maxBpm: 54),
+            HRBucket(ts: 160, bpm: 95, minBpm: 95, maxBpm: 95, conf: 0.2),
+            HRBucket(ts: 220, bpm: .nan, minBpm: 0, maxBpm: 0),
+            HRBucket(ts: 280, bpm: 62, minBpm: 62, maxBpm: 62, conf: 0.3),
+            HRBucket(ts: 340, bpm: 42, minBpm: 42, maxBpm: 42)
+        ]
+        let accepted = NightHRStats.acceptedBuckets(buckets, from: 100, to: 340)
+        XCTAssertEqual(accepted.map(\.ts), [100, 280])
+        let summary = try XCTUnwrap(NightHRStats(accepted.map(\.bpm)))
+        XCTAssertEqual(summary.mean, 58)
+        XCTAssertEqual(summary.count, 2)
+        XCTAssertFalse(NightHRStats.areAdjacent(100, 280), "A rejected bucket must leave a gap")
+        XCTAssertTrue(NightHRStats.areAdjacent(100, 160))
+    }
+
     func testSelectedNightVitalsIgnoreLaterNap() {
         let start = 1_700_000_000
         let main = CachedSleepSession(startTs: start, endTs: start + 28_800,
