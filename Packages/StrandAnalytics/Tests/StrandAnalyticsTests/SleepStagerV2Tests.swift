@@ -90,11 +90,14 @@ final class SleepStagerV2Tests: XCTestCase {
                 grav: grav, hr: shuffled ? oddEven(hr) : hr, rr: shuffled ? oddEven(rr) : rr, resp: [])
             return segments.map { "\($0.start - start):\($0.end - start):\($0.stage)" }
         }
+        // Keep the wall-clock epoch phase identical across cache-isolated windows.
+        // The partial boundary is covered separately below.
         let base = 1_752_513_600
+        let shift = 10_000_020
         let cancelledSorted = stagedShape(start: base, signalLast: false, shuffled: false)
-        let cancelledShuffled = stagedShape(start: base + 10_000_000, signalLast: false, shuffled: true)
-        let retainedSorted = stagedShape(start: base + 20_000_000, signalLast: true, shuffled: false)
-        let retainedShuffled = stagedShape(start: base + 30_000_000, signalLast: true, shuffled: true)
+        let cancelledShuffled = stagedShape(start: base + shift, signalLast: false, shuffled: true)
+        let retainedSorted = stagedShape(start: base + 2 * shift, signalLast: true, shuffled: false)
+        let retainedShuffled = stagedShape(start: base + 3 * shift, signalLast: true, shuffled: true)
         let cancelledOracle = ["0:5400:light"]
         let retainedOracle = ["0:5400:wake"]
         XCTAssertEqual(cancelledSorted, cancelledOracle)
@@ -139,26 +142,85 @@ final class SleepStagerV2Tests: XCTestCase {
         }
     }
 
-    /// Degenerate input (too little gravity to grid) must fall back to a single "light" block spanning the
-    /// window — exactly the shape V1's `stageSession` returns in the same case, so callers/encoders are safe.
-    func testDegenerateInputFallsBackToSingleLightBlock() {
+    func testSingleSampleDoesNotFillAnHour() {
         let start = 1_700_000_000
-        let end = start + 3_600
-        let segs = SleepStagerV2.stageSession(
-            start: start, end: end,
-            grav: [GravitySample(ts: start, x: 0, y: 0, z: 1.0)],  // one sample → no epochs
-            hr: [], rr: [], resp: [])
-        XCTAssertEqual(segs.count, 1)
-        XCTAssertEqual(segs.first?.stage, "light")
-        XCTAssertEqual(segs.first?.start, start)
-        XCTAssertEqual(segs.first?.end, end)
+        let segments = SleepStagerV2.stageSession(start: start, end: start + 3600,
+            grav: [GravitySample(ts: start, x: 0, y: 0, z: 1)], hr: [], rr: [], resp: [])
+        XCTAssertLessThanOrEqual(segments.reduce(0) { $0 + $1.end - $1.start }, 30)
+        XCTAssertFalse(segments.isEmpty)
     }
 
-    func testEmptyWindowReturnsLightFallback() {
-        // end <= start → features() is empty → the single-segment fallback.
-        let segs = SleepStagerV2.stageSession(start: 100, end: 100, grav: [], hr: [], rr: [], resp: [])
-        XCTAssertEqual(segs.count, 1)
-        XCTAssertEqual(segs.first?.stage, "light")
+    func testNoInputAndInvalidWindowsDoNotInventLightSleep() {
+        for end in [90, 100, 3700] {
+            XCTAssertTrue(SleepStagerV2.stageSession(start: 100, end: end,
+                grav: [], hr: [], rr: [], resp: []).isEmpty)
+        }
+    }
+
+    func testTwoHourSignalGapRemainsUnknown() {
+        let start = 1_700_000_010 // aligned to 30 s
+        let duration = 4 * 3600
+        let hr = sleepHR(start: start, durationS: duration).filter {
+            $0.ts < start + 3600 || $0.ts >= start + 10800
+        }
+        let segments = SleepStagerV2.stageSession(start: start, end: start + duration,
+            grav: [], hr: hr, rr: [], resp: [])
+        let summary = SleepEvidenceSummary(start: start, end: start + duration, stages: segments)
+        XCTAssertEqual(summary.unknownSeconds, 7200)
+        XCTAssertEqual(summary.classifiedSeconds, 7200)
+        XCTAssertNil(summary.efficiency)
+        XCTAssertFalse(segments.contains { $0.start < start + 10800 && $0.end > start + 3600 })
+    }
+
+    func testDisconnectedGravitySamplesDoNotCreateWakeEvidence() throws {
+        let start = 1_700_000_010
+        let samples = [
+            GravitySample(ts: start, x: 0, y: 0, z: 1),
+            GravitySample(ts: start + 10, x: 1, y: 0, z: 0),
+            GravitySample(ts: start + 20, x: -1, y: 0, z: 0)
+        ]
+        let epoch = try XCTUnwrap(SleepStagerV2.features(
+            start: start, end: start + 30, grav: samples, hr: [], rr: []).first)
+        XCTAssertFalse(epoch.hasMotionEvidence)
+        XCTAssertFalse(SleepStagerV2.motionQuiescent(epoch), "unknown is not observed stillness")
+        XCTAssertEqual(epoch.jerkMax, 0)
+        XCTAssertEqual(epoch.moveFrac, 0)
+    }
+
+    func testMissingGravityDoesNotDiluteObservedAdjacentMotion() throws {
+        let start = 1_700_000_010
+        let samples = [
+            GravitySample(ts: start, x: 0, y: 0, z: 1),
+            GravitySample(ts: start + 1, x: 0, y: 0, z: 1),
+            GravitySample(ts: start + 2, x: 0, y: 0, z: 1),
+            GravitySample(ts: start + 3, x: 1, y: 0, z: 0),
+            GravitySample(ts: start + 20, x: -1, y: 0, z: 0)
+        ]
+        let epoch = try XCTUnwrap(SleepStagerV2.features(
+            start: start, end: start + 30, grav: samples, hr: [], rr: []).first)
+        XCTAssertTrue(epoch.hasMotionEvidence)
+        XCTAssertFalse(SleepStagerV2.motionQuiescent(epoch))
+        XCTAssertEqual(epoch.jerkMax, 2.0.squareRoot(), accuracy: 0.0001)
+        XCTAssertEqual(epoch.moveFrac, 1.0 / 3.0, accuracy: 0.0001)
+    }
+
+    func testPartialEpochsKeepOnlyInWindowCoverage() {
+        let start = 1_700_000_020 // 10 seconds into an epoch
+        let end = start + 35
+        let hr = (start..<end).map { HRSample(ts: $0, bpm: 60) }
+        let segments = SleepStagerV2.stageSession(start: start, end: end, grav: [], hr: hr, rr: [], resp: [])
+        XCTAssertEqual(segments.first?.start, start)
+        XCTAssertEqual(segments.last?.end, end)
+        XCTAssertEqual(segments.reduce(0) { $0 + $1.end - $1.start }, 35)
+        let features = SleepStagerV2.features(start: start, end: end, grav: [], hr: hr, rr: [])
+        XCTAssertEqual(features.count, 2)
+        XCTAssertTrue(features.allSatisfy { (0...1).contains($0.clock) })
+    }
+
+    func testSamplesOutsideWindowCannotCreateCoverage() {
+        XCTAssertTrue(SleepStagerV2.stageSession(start: 100, end: 110,
+            grav: [], hr: [HRSample(ts: 99, bpm: 60), HRSample(ts: 110, bpm: 60)],
+            rr: [], resp: []).isEmpty)
     }
 
     // MARK: - recipe invariants
@@ -275,6 +337,22 @@ final class SleepStagerV2Tests: XCTestCase {
     func testViterbiSingleEpochPicksMaxEmission() {
         let path = SleepStagerV2.viterbi([["deep": 0.1, "rem": 0.1, "light": 5.0, "awake": 0.1]])
         XCTAssertEqual(path, ["light"])
+    }
+
+    func testCoverageGapBreaksSustainedSleepOnset() {
+        let labels = Array(repeating: "light", count: 10)
+        let starts = (0..<5).map { $0 * 30 } + (0..<5).map { 3600 + $0 * 30 }
+        XCTAssertNil(SleepStagerV2.sustainedSleepOnset(labels, epochStarts: starts))
+        XCTAssertEqual(SleepStagerV2.sustainedSleepOnset(labels, epochStarts: (0..<10).map { $0 * 30 }), 0)
+    }
+
+    func testViterbiDoesNotTreatAnHourGapAsOneTransition() {
+        let emissions = [["awake": 10.0, "light": 0.0, "deep": 0.0, "rem": 0.0],
+                         ["awake": 0.0, "light": 0.0, "deep": 0.0, "rem": 10.0]]
+        XCTAssertEqual(SleepStagerV2.viterbiAcrossCoverage(emissions, epochStarts: [0, 30]),
+                       SleepStagerV2.viterbi(emissions))
+        XCTAssertEqual(SleepStagerV2.viterbiAcrossCoverage(emissions, epochStarts: [0, 3600]), ["awake", "rem"])
+        XCTAssertNotEqual(SleepStagerV2.viterbi(emissions), ["awake", "rem"])
     }
 
     // MARK: - 7.0.0: the V2 flag drives the NORMAL detected-night staging path

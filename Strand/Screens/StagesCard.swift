@@ -74,9 +74,19 @@ struct StageDetailView: View {
         let stageCaption = repo.activeDeviceIsOura
             ? String(localized: "raw on-device stages")
             : String(localized: "stages approximate (on-device)")
-        let subtitle = isPersisted
+        let standardSubtitle = isPersisted
             ? String(localized: "\(durationText(night.timeInBed)) in bed · \(efficiencyText(night)) efficiency · \(stageCaption)")
             : String(localized: "\(durationText(night.timeInBed)) in bed · \(efficiencyText(night)) efficiency")
+        #if os(iOS)
+        // The elapsed window and the sum of classified stage records can differ. In that case
+        // don't present a score computed over stage totals as efficiency over the whole night.
+        let windowLabel = String(localized: "Sleep window", table: "SleepV3") + ": " + durationText(night.sleepWindowMinutes)
+        let subtitle = night.stageTotalsMatchSleepWindow || night.sleepWindowMinutes <= 0
+            ? standardSubtitle
+            : (isPersisted ? windowLabel + " · " + stageCaption : windowLabel)
+        #else
+        let subtitle = standardSubtitle
+        #endif
         VStack(alignment: .leading, spacing: NoopMetrics.space2) {
             if intervals.count >= 2 {
                 // #sleep-chart-style: Classic keeps the per-stage timeline ROWS (ryanAtriumAi #988);

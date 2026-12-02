@@ -678,6 +678,7 @@ CATALOGS = [
     ([], ROOT / "Strand/Resources/Estimates.xcstrings"),
     ([], ROOT / "Strand/Resources/WorkoutExport.xcstrings"),
     ([], ROOT / "Strand/Resources/Reliability.xcstrings"),
+    ([], ROOT / "StrandiOS/App/SleepV3.xcstrings"),
 ]
 SWIFT_CATALOG_TABLE = re.compile(r',\s*(?:table|tableName)\s*:\s*"([^"]+)"')
 
@@ -1234,8 +1235,15 @@ def scan_ios(read: Reader | None = None) -> tuple[list[tuple[str, int, str]], di
                         continue
                     literal_end = _skip_swift_string_literal(text, offset)
                     table = SWIFT_CATALOG_TABLE.match(text, literal_end)
-                    resolved_catalog = (catalog_path.with_name(f"{table[1]}.xcstrings")
-                                        if table else catalog_path)
+                    resolved_catalog = catalog_path
+                    if table:
+                        table_name = f"{table[1]}.xcstrings"
+                        resolved_catalog = catalog_path.with_name(table_name)
+                        if resolved_catalog not in catalogs:
+                            # Platform-specific secondary tables can live with their target.
+                            registered = [candidate for candidate in catalogs if candidate.name == table_name]
+                            if len(registered) == 1:
+                                resolved_catalog = registered[0]
                     entry = swift_catalog_lookup(catalogs.get(resolved_catalog, {}), literal)
                     line_no = text.count("\n", 0, offset) + 1
                     rel = path.relative_to(ROOT).as_posix()

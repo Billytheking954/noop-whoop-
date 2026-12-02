@@ -6,6 +6,8 @@ import SwiftUI
 // the uniform, instrument-grade look from the reference. Do not invent ad-hoc cards.
 
 public enum NoopMetrics {
+    /// Minimum tappable frame for standalone navigation controls.
+    public static let minimumTouchTarget: CGFloat = 44
     public static let cardRadius: CGFloat = NoopVisualStyle.cardRadius
     public static let cardPadding: CGFloat = NoopVisualStyle.cardPadding
     public static let gap: CGFloat = NoopVisualStyle.itemGap

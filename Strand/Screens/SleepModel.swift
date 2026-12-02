@@ -18,7 +18,7 @@ struct Stages {
     var light: Double
     var deep: Double
     var rem: Double
-    /// All stages (includes awake) — total time-in-bed minutes.
+    /// Minutes accounted for by the stored stage totals, including awake.
     var total: Double { awake + light + deep + rem }
     /// Asleep time = total minus awake.
     var asleep: Double { light + deep + rem }
@@ -65,8 +65,16 @@ struct Night {
         Set(SleepView.mainNightGroup(sourceBlocks, habitualMidsleepSec: habitualMidsleepSec).map { $0.startTs })
     }
 
-    /// Total time in bed in minutes (from reconstructed stages).
+    /// Legacy denominator for efficiency and totals-based consumers, not the elapsed window.
     var timeInBed: Double { stages.total }
+
+    /// Elapsed minutes represented by the night’s start and end timestamps.
+    var sleepWindowMinutes: Double { Double(max(0, session.endTs - session.effectiveStartTs)) / 60 }
+
+    /// Compare at the same whole-minute precision as the duration labels.
+    var stageTotalsMatchSleepWindow: Bool {
+        sleepWindowMinutes > 0 && sleepWindowMinutes.rounded() == stages.total.rounded()
+    }
 
     /// The wall-clock start of the night (for the Hypnogram's clock labels).
     var onsetDate: Date { Date(timeIntervalSince1970: TimeInterval(session.effectiveStartTs)) }

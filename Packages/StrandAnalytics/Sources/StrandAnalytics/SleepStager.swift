@@ -1632,13 +1632,13 @@ public enum SleepStager {
         return sessions
     }
 
-    /// asleep / in-bed in [0, 1]; asleep = in-bed − wake.
+    /// Conservative lower bound for legacy non-optional efficiency consumers. The scoring pipeline
+    /// weights by full window duration, so dividing by classified time would inflate partial nights.
+    /// Sleep v3 reports whole-window efficiency as unavailable if coverage is incomplete.
     static func efficiency(start: Int, end: Int, stages: [StageSegment]) -> Double {
-        let inBed = Double(end - start)
-        if inBed <= 0 { return 0 }
-        let wake = stages.filter { SleepStageVocabulary.isWake($0.stage) }.reduce(0.0) { $0 + Double($1.end - $1.start) }
-        let asleep = max(0.0, inBed - wake)
-        return min(1.0, asleep / inBed)
+        let evidence = SleepEvidenceSummary(start: start, end: end, stages: stages)
+        guard evidence.windowSeconds > 0 else { return 0 }
+        return Double(evidence.asleepSeconds) / Double(evidence.windowSeconds)
     }
 
     // MARK: - Stage 1–3: staging over a 30 s epoch grid

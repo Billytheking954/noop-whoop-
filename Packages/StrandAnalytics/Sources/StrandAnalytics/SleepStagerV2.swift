@@ -32,7 +32,7 @@ import WhoopProtocol
 
 public enum SleepStagerV2 {
 
-    /// Build a 30 s hypnogram for `[start, end]` with this recipe and return `StageSegment`s tiling the
+    /// Build a 30 s hypnogram for `[start, end]` with this recipe and return `StageSegment`s for covered epochs in the
     /// span. DROP-IN: same signature + return type as `SleepStager.stageSession`, so a caller can switch
     /// V1↔V2 on a flag with no other change. `resp` (raw resp ADC) is accepted for signature-parity but not
     /// consumed — respiration regularity is recovered from the R-R stream (RSA), the path available on both
@@ -97,7 +97,7 @@ public enum SleepStagerV2 {
     /// (`stdOfSeconds(e - 330, e + 30 + 360)` reads `[e-330, e+390)`); the 5-min window (`[e-150, e+180)`) and
     /// the RSA beat window (`[e-90, e+120)`) are strictly inside it. Epochs tile `[start, end)`, so no feature
     /// can read before `start - padLo` or at/after `end + padHi`. MUST match the Android twin (R1).
-    static let padLo = 330   // backward reach: 11-min window's `e - 330`
+    static let padLo = 359   // 330 s feature window + up to 29 s to the first partial epoch
     static let padHi = 390   // forward reach: 11-min window's `e + 30 + 360`
 
     /// Slice a ts-sorted stream to `[lo, hi)` with a lower/upper-bound pair (O(log n) bounds + one copy of the
@@ -133,18 +133,17 @@ public enum SleepStagerV2 {
                                              hr: [HRSample], rr: [RRInterval], resp: [RespSample]) -> [StageSegment] {
         // The public veneer has already established stable timestamp order before clipping.
         let feats = features(start: start, end: end, grav: grav, hr: hr, rr: rr)
-        if feats.isEmpty { return [StageSegment(start: start, end: end, stage: "light")] }
+        if feats.isEmpty { return [] }
         let labels = stageEpochs(feats)
 
-        // Tile [start, end] with one segment per staged epoch. The first segment back-fills [start, firstEpoch)
-        // and the last extends to `end`; an interior coverage gap is carried by the preceding label. "awake"
-        // is renamed to the canonical "wake" used by V1 / StageSegment.
+        // Keep only epochs with input evidence. Never extend a label across an unobserved
+        // leading, interior or trailing gap. Missing data is neither sleep nor wake.
         var segments: [StageSegment] = []
         for (i, f) in feats.enumerated() {
             let stage = labels[i] == "awake" ? "wake" : labels[i]
-            let segStart = i == 0 ? start : f.start
-            let segEnd = i == feats.count - 1 ? end : feats[i + 1].start
-            if let last = segments.last, last.stage == stage {
+            let segStart = max(start, f.start)
+            let segEnd = min(end, f.start + 30)
+            if let last = segments.last, last.stage == stage, last.end == segStart {
                 segments[segments.count - 1].end = segEnd
             } else {
                 segments.append(StageSegment(start: segStart, end: segEnd, stage: stage))
@@ -183,18 +182,10 @@ public enum SleepStagerV2 {
     static let jerkFloorGateMult = 55.0  // wake-boost when an epoch's peak jerk exceeds floor × this
     static let motionGateBoost = 2.0
 
-    /// Motion-corroborated wake (elevated-but-flat-HR nights). An epoch is MOTION-QUIESCENT when it shows no
-    /// observed movement (`moveFrac == 0`) AND its peak per-second jerk sits at/below the night's own quiescent
-    /// floor × `jerkFloorGateMult` — i.e. the wrist did not move this epoch, on the same night-relative scale
-    /// the wake jerk-gate uses. On such epochs the AWAKE emission keeps any wake-SUPPRESSING cardiac evidence
-    /// (a low, flat HR) but discards the wake-PROMOTING half: a raised HR / HR-variability with the wrist
-    /// motionless is a supplement / fever / hot-room / alcohol artefact, not wakefulness, and must not vote the
-    /// epoch awake on its own. This never invents wake and never removes negative (pro-sleep) cardiac evidence,
-    /// so a genuinely still low-HR sleep epoch is byte-identical; only a still epoch whose ELEVATED HR was about
-    /// to push it awake is held. Motion (`zmvv`) and the jerk gate — which by construction cannot fire on a
-    /// quiescent epoch (`jerkMax ≤ floor × gateMult`) — still drive wake on any epoch that actually moved.
+    /// Confirm quiescence only when adjacent gravity observations exist. Unavailable motion is
+    /// neutral in the model and never independently corroborates a cardiac wake signal.
     static func motionQuiescent(_ f: Epoch) -> Bool {
-        f.moveFrac <= 0.0 && f.jerkMax <= f.jerkScale * jerkFloorGateMult
+        f.hasMotionEvidence && f.moveFrac <= 0.0 && f.jerkMax <= f.jerkScale * jerkFloorGateMult
     }
 
     /// Weight of the RSA respiration-regularity term (regular → deep, irregular → REM).
@@ -236,6 +227,7 @@ public enum SleepStagerV2 {
         let hr: Double?         // epoch-mean HR (bpm)
         let hrVar: Double?      // std of per-second HR over a centred 5-min window
         let hrFlat11: Double?   // std of per-second HR over a centred 11-min window (deep/light separator)
+        let hasMotionEvidence: Bool // at least one valid adjacent-second gravity pair
         let moveFrac: Double    // fraction of in-epoch per-second jerks above the night-relative move threshold
         let jerkMax: Double     // peak in-epoch per-second jerk (g) — wake is bursty
         let respReg: Double?    // RSA spectral peakedness in the 0.15–0.40 Hz band (breathing regularity)
@@ -333,21 +325,23 @@ public enum SleepStagerV2 {
         var allJerks: [Double] = []
         // The RSA transform's twiddle factors, per grid length, for this night only (see `RespDFT`).
         var respDFT: [Int: RespDFT] = [:]
-        let firstE = ((start + 29) / 30) * 30
+        let firstE = (start / 30) * 30
         var e = firstE
         while e < end {
             var hrs: [Double] = []
-            var gseq: [(Double, Double, Double)] = []
-            for s in e..<(e + 30) {
+            var gseq: [(Int, (Double, Double, Double))] = []
+            for s in max(start, e)..<min(end, e + 30) {
                 if let h = secHR[s] { hrs.append(h) }
-                if let g = secG[s] { gseq.append(g) }
+                if let g = secG[s] { gseq.append((s, g)) }
             }
             if hrs.isEmpty && gseq.isEmpty { e += 30; continue }   // no coverage → skip the epoch
 
             // Movement: consecutive per-second gravity jerks within the epoch.
             var jerks: [Double] = []
             for i in 1..<max(1, gseq.count) {
-                let a = gseq[i - 1], b = gseq[i]
+                let previous = gseq[i - 1], current = gseq[i]
+                guard current.0 - previous.0 == 1 else { continue }
+                let a = previous.1, b = current.1
                 let dx = a.0 - b.0, dy = a.1 - b.1, dz = a.2 - b.2
                 jerks.append((dx * dx + dy * dy + dz * dz).squareRoot())
             }
@@ -366,10 +360,12 @@ public enum SleepStagerV2 {
             beats.sort { $0.0 != $1.0 ? $0.0 < $1.0 : $0.1 < $1.1 }
             let respReg = respRegularity(beats, dft: &respDFT)
 
+            // The centre of a clipped boundary epoch must be inside the requested window.
+            let elapsed = (Double(max(start, e) - start) + Double(min(end, e + 30) - start)) / 2
             raws.append(Raw(start: e, hr: hrMean, hrVar: hrVar, hrFlat11: hrFlat11,
-                            jerks: jerks, gapSec: max(1, gseq.count - 1), jerkMax: jerkMax,
-                            respReg: respReg, clock: Double(e + 15 - start) / span,
-                            minutes: Double(e + 15 - start) / 60.0))
+                            jerks: jerks, gapSec: max(1, jerks.count), jerkMax: jerkMax,
+                            respReg: respReg, clock: elapsed / span,
+                            minutes: elapsed / 60.0))
             e += 30
         }
 
@@ -391,7 +387,7 @@ public enum SleepStagerV2 {
             let moves = r.jerks.reduce(0) { $0 + ($1 > moveThr ? 1 : 0) }
             feats.append(Epoch(
                 start: r.start, hr: r.hr, hrVar: r.hrVar, hrFlat11: r.hrFlat11,
-                moveFrac: Double(moves) / Double(r.gapSec), jerkMax: r.jerkMax, respReg: r.respReg,
+                hasMotionEvidence: !r.jerks.isEmpty, moveFrac: Double(moves) / Double(r.gapSec), jerkMax: r.jerkMax, respReg: r.respReg,
                 clock: r.clock, jerkScale: jerkScale, minutesSinceOnset: r.minutes))
         }
         return feats
@@ -532,12 +528,13 @@ public enum SleepStagerV2 {
     static let onsetSustainedEpochs = 10
 
     /// Index of the first epoch that begins a run of `onsetSustainedEpochs` consecutive non-"awake" labels,
-    /// or nil when the hypnogram never sustains sleep that long (a nap shorter than the rule, or an all-wake
-    /// window). Runs are counted in epochs, not wall clock, so a coverage gap that drops an epoch cannot
-    /// silently satisfy the rule with less evidence.
-    static func sustainedSleepOnset(_ labels: [String]) -> Int? {
+    /// or nil when the hypnogram never sustains sleep that long. When timestamps are provided, a missing
+    /// epoch breaks the run; two disconnected sleep fragments cannot jointly establish onset.
+    static func sustainedSleepOnset(_ labels: [String], epochStarts: [Int]? = nil) -> Int? {
+        if let epochStarts, epochStarts.count != labels.count { return nil }
         var run = 0
         for i in labels.indices {
+            if i > 0, let epochStarts, epochStarts[i] - epochStarts[i - 1] != 30 { run = 0 }
             if labels[i] == "awake" { run = 0; continue }
             run += 1
             if run >= onsetSustainedEpochs { return i - onsetSustainedEpochs + 1 }
@@ -578,6 +575,20 @@ public enum SleepStagerV2 {
         return path.reversed()
     }
 
+    /// Do not apply a 30-second transition probability across an unobserved interval. Each contiguous
+    /// run starts with the existing uniform prior; the emission coefficients and transition matrix are unchanged.
+    static func viterbiAcrossCoverage(_ emissions: [[String: Double]], epochStarts: [Int]) -> [String] {
+        guard !emissions.isEmpty, emissions.count == epochStarts.count else { return [] }
+        var labels: [String] = []
+        var first = 0
+        for i in 1..<epochStarts.count where epochStarts[i] - epochStarts[i - 1] != 30 {
+            labels += viterbi(Array(emissions[first..<i]))
+            first = i
+        }
+        labels += viterbi(Array(emissions[first...]))
+        return labels
+    }
+
     /// Run the full recipe over a night's epochs and return one stage label per epoch (incl. "awake").
     /// All normalisation (z-scores, the HR-flatness percentile) is WITHIN the night.
     ///
@@ -603,7 +614,7 @@ public enum SleepStagerV2 {
         }
         let zhr = zfun(feats.map { $0.hr })
         let zhv = zfun(feats.map { $0.hrVar })
-        let zmv = zfun(feats.map { Optional($0.moveFrac) })
+        let zmv = zfun(feats.map { $0.hasMotionEvidence ? $0.moveFrac : nil })
         let zrg = zfun(feats.map { $0.respReg })
 
         // HR-flatness percentile rank within the night (bisect_right / n), neutral 0.5 when missing.
@@ -618,15 +629,12 @@ public enum SleepStagerV2 {
         var seq: [[String: Double]] = []
         seq.reserveCapacity(feats.count)
         for f in feats {
-            let zhrv = zhr(f.hr), zhvv = zhv(f.hrVar), zmvv = zmv(f.moveFrac)
+            let zhrv = zhr(f.hr), zhvv = zhv(f.hrVar), zmvv = zmv(f.hasMotionEvidence ? f.moveFrac : nil)
             let gate = deepGateSlope * max(0.0, fpct(f.hrFlat11) - deepGateThresh)
-            // Cardiac contribution to the AWAKE emission. On a motion-quiescent epoch the wrist did not move,
-            // so a raised HR / HR-variability alone must NOT promote wake — clamp the cardiac term to ≤ 0,
-            // keeping only its wake-SUPPRESSING (pro-sleep) half. Non-quiescent epochs are unchanged and use
-            // upstream's restored (post-#437) cardiac coefficients verbatim, so a night with any motion stages
-            // byte-identical to upstream; the correction only ever holds a still, elevated-HR epoch.
+            // Elevated or variable HR can also occur in sleep, so positive cardiac wake evidence
+            // still needs observed motion. Treat missing motion as unknown, not as measured stillness.
             let awakeCardiac0 = 0.8 * zhvv + 0.4 * zhrv
-            let awakeCardiac = motionQuiescent(f) ? min(0.0, awakeCardiac0) : awakeCardiac0
+            let awakeCardiac = !f.hasMotionEvidence || motionQuiescent(f) ? min(0.0, awakeCardiac0) : awakeCardiac0
             var em: [String: Double] = [
                 "deep": -1.1 * zhvv - 0.5 * zmvv - gate + baseLogPrior["deep"]!,
                 "rem": 0.6 * zhvv - 0.6 * zmvv + 0.4 * zhrv + baseLogPrior["rem"]!,
@@ -642,15 +650,16 @@ public enum SleepStagerV2 {
         }
 
         // PASS 1 — stage without the REM-latency guard purely to locate sleep onset.
-        let provisional = viterbi(seq)
+        let epochStarts = feats.map(\.start)
+        let provisional = viterbiAcrossCoverage(seq, epochStarts: epochStarts)
         // Origin for the guard: the centre of the first sustained-sleep epoch, in the same window-relative
         // minutes `features()` stamped on every epoch. No sustained run → 0.0, i.e. the window start.
-        let originMin = sustainedSleepOnset(provisional).map { feats[$0].minutesSinceOnset } ?? 0.0
+        let originMin = sustainedSleepOnset(provisional, epochStarts: epochStarts).map { feats[$0].minutesSinceOnset } ?? 0.0
 
         // PASS 2 — apply the guard against minutes since THAT onset and re-run the lattice.
         for i in feats.indices {
             seq[i]["rem"]! -= remLatencyGuard(feats[i].minutesSinceOnset - originMin)
         }
-        return viterbi(seq)
+        return viterbiAcrossCoverage(seq, epochStarts: epochStarts)
     }
 }

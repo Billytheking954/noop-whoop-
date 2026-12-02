@@ -1,6 +1,10 @@
 import XCTest
 import WhoopStore
+#if os(iOS)
+@testable import NOOPiOS
+#else
 @testable import Strand
+#endif
 
 /// #2199: the night caption repeated a date. @bartmuskala reported it three times, on Android.
 ///
@@ -24,6 +28,16 @@ import WhoopStore
 ///
 /// Pure: builds `Night` values directly, no store and no view mounting.
 final class SleepNightSpanLabelTests: XCTestCase {
+
+    func testElapsedWindowDoesNotUseStageDuration() {
+        let onset = 1_700_000_000
+        let night = Night(session: CachedSleepSession(startTs: onset, endTs: onset + 540 * 60,
+                                                       efficiency: 0.9, restingHr: nil, avgHrv: nil, stagesJSON: nil),
+                          stages: Stages(awake: 48, light: 240, deep: 72, rem: 120))
+        XCTAssertEqual(night.sleepWindowMinutes, 540)
+        XCTAssertEqual(night.timeInBed, 480)
+        XCTAssertFalse(night.stageTotalsMatchSleepWindow)
+    }
 
     private let calendar = Calendar.current
 

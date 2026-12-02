@@ -388,6 +388,8 @@ targets:
       - StrandTests/ActiveWorkoutPersistenceTests.swift
       - StrandTests/WidgetSnapshotTests.swift
       - StrandTests/SleepImportedTimelineTests.swift
+      - StrandTests/SleepV3SnapshotTests.swift
+      - StrandTests/SleepNightSpanLabelTests.swift
     dependencies:
       - target: NOOPiOS
       - package: GRDB

@@ -141,6 +141,11 @@ struct SleepView: View {
     @AppStorage(SleepLayoutPrefs.orderKey) private var sleepSectionOrderRaw = ""
     @AppStorage(SleepLayoutPrefs.hiddenKey) private var sleepHiddenSectionsRaw = ""
     @State private var showSleepCustomize = false
+#if os(iOS)
+    @State private var showSleepV3 = false
+    @State private var sleepV3Nights: [Night] = []
+    @State private var sleepV3InitialIndex = 0
+#endif
 
     /// The analytical cards to render, in saved order minus the hidden set.
     private var sleepVisibleSections: [SleepSection] {
@@ -178,6 +183,7 @@ struct SleepView: View {
                     VStack(alignment: .leading, spacing: NoopMetrics.sectionSpacing) {
                         if let sleepUndo { sleepUndoBanner(sleepUndo) }
                         SleepFreshnessNote(latestWakeTs: resolved.night.session.endTs)
+
                         if resultNoticeVisible {
                             DataPendingNote(title: "Sleep result updated",
                                             message: "This night's sleep times or total asleep changed by at least five minutes.",
@@ -190,6 +196,30 @@ struct SleepView: View {
                             .padding(.horizontal, -16)
                             .padding(.top, -24)
                             .staggeredAppear(index: 0)
+#if os(iOS)
+                        Button {
+                            let current = heroNight(resolved)
+                            let recent = (0..<min(navDays.count, 30)).compactMap { decodedNight(at: $0) }
+                            sleepV3Nights = ([current] + recent.filter {
+                                $0.session.effectiveStartTs != current.session.effectiveStartTs
+                            }).sorted { $0.session.endTs > $1.session.endTs }
+                            sleepV3InitialIndex = sleepV3Nights.firstIndex {
+                                $0.session.effectiveStartTs == current.session.effectiveStartTs
+                            } ?? 0
+                            showSleepV3 = true
+                        } label: {
+                            Label {
+                                Text("Sleep v3", tableName: "SleepV3")
+                            } icon: {
+                                Image(systemName: "chart.bar.xaxis")
+                            }
+                                .font(StrandFont.headline)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.vertical, NoopMetrics.space2)
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(StrandPalette.textPrimary)
+#endif
                         alarmsEntry
                         // #sleep-layout: the analytical cards render in the user's saved order minus the
                         // hidden set, below the pinned Rest hero. Reordered via the Arrange sheet.
@@ -264,6 +294,12 @@ struct SleepView: View {
                 loadedSleepRefresh = refresh
                 observeResultChange()
             }
+#if os(iOS)
+            .sheet(isPresented: $showSleepV3) {
+                SleepV3View(nights: sleepV3Nights, initialIndex: sleepV3InitialIndex)
+                    .environmentObject(repo)
+            }
+#endif
             .sheet(item: $wakeEdit) { edit in
                 // The night's RECORDED coverage for the #940 guards: from the immutable detected
                 // onset (where the strap actually saw the night; an earlier hand-set onset widens
@@ -850,9 +886,19 @@ struct SleepView: View {
         let stageCaption = repo.activeDeviceIsOura
             ? String(localized: "raw on-device stages")
             : String(localized: "stages approximate (on-device)")
-        let subtitle = isPersisted
+        let standardSubtitle = isPersisted
             ? String(localized: "\(durationText(night.timeInBed)) in bed · \(efficiencyText(night)) efficiency · \(stageCaption)")
             : String(localized: "\(durationText(night.timeInBed)) in bed · \(efficiencyText(night)) efficiency")
+        #if os(iOS)
+        // The elapsed window and the sum of classified stage records can differ. In that case
+        // don't present a score computed over stage totals as efficiency over the whole night.
+        let windowLabel = String(localized: "Sleep window", table: "SleepV3") + ": " + durationText(night.sleepWindowMinutes)
+        let subtitle = night.stageTotalsMatchSleepWindow || night.sleepWindowMinutes <= 0
+            ? standardSubtitle
+            : (isPersisted ? windowLabel + " · " + stageCaption : windowLabel)
+        #else
+        let subtitle = standardSubtitle
+        #endif
         VStack(alignment: .leading, spacing: NoopMetrics.space2) {
             if intervals.count >= 2 {
                 // #sleep-chart-style (Settings → Appearance): Classic keeps the per-stage timeline ROWS
