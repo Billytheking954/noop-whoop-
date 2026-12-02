@@ -45,12 +45,27 @@ final class PortValidationTests: XCTestCase {
             let labels = epochLabels(segs, start: n.start, end: n.end)
             XCTAssertGreaterThan(labels.count, 0, "\(n.name) produced no epochs")
         }
-        // The no-coverage night is the one that MUST collapse to the single-segment fallback.
+        // No coverage must remain unclassified in both implementations.
         let empty = PortValidation.degenerateNights().first { $0.name == "degenerate-no-coverage" }!
         let segs = SleepStagerV2.stageSession(start: empty.start, end: empty.end, grav: [],
                                               hr: [], rr: [], resp: [])
-        XCTAssertEqual(segs.count, 1)
-        XCTAssertEqual(segs.first?.stage, "light")
+        let port = V2Recipe.stageSession(start: empty.start, end: empty.end,
+                                         grav: [], hr: [], rr: [], resp: [])
+        XCTAssertTrue(segs.isEmpty)
+        XCTAssertTrue(port.isEmpty)
+    }
+
+    func testPortPreservesPartialBoundsAndADataGap() {
+        let start = 1_700_000_021
+        let end = start + 125
+        let hr = [HRSample(ts: start, bpm: 61), HRSample(ts: end - 1, bpm: 65)]
+        let shipped = SleepStagerV2.stageSession(start: start, end: end, grav: [], hr: hr, rr: [], resp: [])
+        let port = V2Recipe.stageSession(start: start, end: end, grav: [], hr: hr, rr: [], resp: [])
+        XCTAssertEqual(shipped, port)
+        XCTAssertEqual(port.count, 2)
+        XCTAssertEqual(port.first?.start, start)
+        XCTAssertEqual(port.last?.end, end)
+        if port.count == 2 { XCTAssertGreaterThan(port[1].start - port[0].end, 0) }
     }
 
     /// The corpus is regenerated from a fixed seed, so a divergence is always a code change and never a

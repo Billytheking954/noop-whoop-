@@ -121,7 +121,7 @@ enum V2Recipe {
 
     /// Farthest seconds, relative to an epoch, that `features` reads any input. Same values the shipped
     /// stager clips with; they are a property of the feature windows, not a tunable.
-    static let padLo = 330
+    static let padLo = 359
     static let padHi = 390
 
     /// One 30 s epoch's recipe features. Public within the harness because the REM ablation (clock vs
@@ -132,6 +132,7 @@ enum V2Recipe {
         let hr: Double?
         let hrVar: Double?
         let hrFlat11: Double?
+        let hasMotionEvidence: Bool
         let moveFrac: Double
         let jerkMax: Double
         let respReg: Double?
@@ -142,29 +143,21 @@ enum V2Recipe {
 
     // MARK: - Entry point
 
-    /// Stage `[start, end]` with `cfg` and return `StageSegment`s tiling the span — the same contract as
+    /// Stage `[start, end]` with `cfg` and return `StageSegment`s for covered epochs — the same contract as
     /// `SleepStagerV2.stageSession`, minus the memo cache.
     static func stageSession(start: Int, end: Int, grav: [GravitySample], hr: [HRSample],
                              rr: [RRInterval], resp: [RespSample],
                              cfg: RecipeConfig = .shipped) -> [StageSegment] {
-        let gravW = clipToWindow(grav, lo: start - padLo, hi: end + padHi, ts: { $0.ts })
-        let hrW = clipToWindow(hr, lo: start - padLo, hi: end + padHi, ts: { $0.ts })
-        let rrW = clipToWindow(rr, lo: start - padLo, hi: end + padHi, ts: { $0.ts })
-
-        let gravS = gravW.sorted { $0.ts < $1.ts }
-        let hrS = hrW.sorted { $0.ts < $1.ts }
-        let rrS = rrW.sortedByTsStable()
-
-        let feats = features(start: start, end: end, grav: gravS, hr: hrS, rr: rrS, cfg: cfg)
-        if feats.isEmpty { return [StageSegment(start: start, end: end, stage: "light")] }
-        let labels = stageEpochs(feats, cfg: cfg)
+        let (feats, labels) = stageEpochsDetailed(start: start, end: end, grav: grav, hr: hr,
+                                                  rr: rr, resp: resp, cfg: cfg)
+        if feats.isEmpty { return [] }
 
         var segments: [StageSegment] = []
         for (i, f) in feats.enumerated() {
             let stage = labels[i] == "awake" ? "wake" : labels[i]
-            let segStart = i == 0 ? start : f.start
-            let segEnd = i == feats.count - 1 ? end : feats[i + 1].start
-            if let last = segments.last, last.stage == stage {
+            let segStart = max(start, f.start)
+            let segEnd = min(end, f.start + 30)
+            if let last = segments.last, last.stage == stage, last.end == segStart {
                 segments[segments.count - 1].end = segEnd
             } else {
                 segments.append(StageSegment(start: segStart, end: segEnd, stage: stage))
@@ -179,13 +172,10 @@ enum V2Recipe {
     static func stageEpochsDetailed(start: Int, end: Int, grav: [GravitySample], hr: [HRSample],
                                     rr: [RRInterval], resp: [RespSample],
                                     cfg: RecipeConfig = .shipped) -> (epochs: [Epoch], labels: [String]) {
-        let gravW = clipToWindow(grav, lo: start - padLo, hi: end + padHi, ts: { $0.ts })
-        let hrW = clipToWindow(hr, lo: start - padLo, hi: end + padHi, ts: { $0.ts })
-        let rrW = clipToWindow(rr, lo: start - padLo, hi: end + padHi, ts: { $0.ts })
-        let feats = features(start: start, end: end,
-                             grav: gravW.sorted { $0.ts < $1.ts },
-                             hr: hrW.sorted { $0.ts < $1.ts },
-                             rr: rrW.sortedByTsStable(), cfg: cfg)
+        let gravW = clipToWindow(grav.sorted { $0.ts < $1.ts }, lo: start - padLo, hi: end + padHi, ts: { $0.ts })
+        let hrW = clipToWindow(hr.sorted { $0.ts < $1.ts }, lo: start - padLo, hi: end + padHi, ts: { $0.ts })
+        let rrW = clipToWindow(rr.sortedByTsStable(), lo: start - padLo, hi: end + padHi, ts: { $0.ts })
+        let feats = features(start: start, end: end, grav: gravW, hr: hrW, rr: rrW, cfg: cfg)
         return (feats, stageEpochs(feats, cfg: cfg))
     }
 
@@ -261,20 +251,22 @@ enum V2Recipe {
         }
         var raws: [Raw] = []
         var allJerks: [Double] = []
-        let firstE = ((start + 29) / 30) * 30
+        let firstE = (start / 30) * 30
         var e = firstE
         while e < end {
             var hrs: [Double] = []
-            var gseq: [(Double, Double, Double)] = []
-            for s in e..<(e + 30) {
+            var gseq: [(Int, (Double, Double, Double))] = []
+            for s in max(start, e)..<min(end, e + 30) {
                 if let h = secHR[s] { hrs.append(h) }
-                if let g = secG[s] { gseq.append(g) }
+                if let g = secG[s] { gseq.append((s, g)) }
             }
             if hrs.isEmpty && gseq.isEmpty { e += 30; continue }
 
             var jerks: [Double] = []
             for i in 1..<max(1, gseq.count) {
-                let a = gseq[i - 1], b = gseq[i]
+                let previous = gseq[i - 1], current = gseq[i]
+                guard current.0 - previous.0 == 1 else { continue }
+                let a = previous.1, b = current.1
                 let dx = a.0 - b.0, dy = a.1 - b.1, dz = a.2 - b.2
                 jerks.append((dx * dx + dy * dy + dz * dz).squareRoot())
             }
@@ -292,10 +284,11 @@ enum V2Recipe {
             beats.sort { $0.0 != $1.0 ? $0.0 < $1.0 : $0.1 < $1.1 }
             let respReg = respRegularity(beats)
 
+            let elapsed = (Double(max(start, e) - start) + Double(min(end, e + 30) - start)) / 2
             raws.append(Raw(start: e, hr: hrMean, hrVar: hrVar, hrFlat11: hrFlat11,
-                            jerks: jerks, gapSec: max(1, gseq.count - 1), jerkMax: jerkMax,
-                            respReg: respReg, clock: Double(e + 15 - start) / span,
-                            minutes: Double(e + 15 - start) / 60.0))
+                            jerks: jerks, gapSec: max(1, jerks.count), jerkMax: jerkMax,
+                            respReg: respReg, clock: elapsed / span,
+                            minutes: elapsed / 60.0))
             e += 30
         }
 
@@ -312,7 +305,7 @@ enum V2Recipe {
             let moves = r.jerks.reduce(0) { $0 + ($1 > moveThr ? 1 : 0) }
             feats.append(Epoch(
                 start: r.start, hr: r.hr, hrVar: r.hrVar, hrFlat11: r.hrFlat11,
-                moveFrac: Double(moves) / Double(r.gapSec), jerkMax: r.jerkMax, respReg: r.respReg,
+                hasMotionEvidence: !r.jerks.isEmpty, moveFrac: Double(moves) / Double(r.gapSec), jerkMax: r.jerkMax, respReg: r.respReg,
                 clock: r.clock, jerkScale: jerkScale, minutesSinceOnset: r.minutes))
         }
         return feats
@@ -364,7 +357,7 @@ enum V2Recipe {
     }
 
     static func motionQuiescent(_ f: Epoch, _ cfg: RecipeConfig) -> Bool {
-        f.moveFrac <= 0.0 && f.jerkMax <= f.jerkScale * cfg.jerkFloorGateMult
+        f.hasMotionEvidence && f.moveFrac <= 0.0 && f.jerkMax <= f.jerkScale * cfg.jerkFloorGateMult
     }
 
     static func remLatencyGuard(_ minutesSinceOnset: Double, _ cfg: RecipeConfig) -> Double {
@@ -377,9 +370,10 @@ enum V2Recipe {
          "light": 0.0, "awake": 0.0]
     }
 
-    static func sustainedSleepOnset(_ labels: [String], _ cfg: RecipeConfig) -> Int? {
+    static func sustainedSleepOnset(_ labels: [String], epochStarts: [Int], _ cfg: RecipeConfig) -> Int? {
         var run = 0
         for i in labels.indices {
+            if i > 0 && epochStarts[i] - epochStarts[i - 1] != 30 { run = 0 }
             if labels[i] == "awake" { run = 0; continue }
             run += 1
             if run >= cfg.onsetSustainedEpochs { return i - cfg.onsetSustainedEpochs + 1 }
@@ -413,6 +407,19 @@ enum V2Recipe {
         return path.reversed()
     }
 
+    static func viterbiAcrossCoverage(_ emissions: [[String: Double]], epochStarts: [Int],
+                                      _ cfg: RecipeConfig) -> [String] {
+        guard !emissions.isEmpty, emissions.count == epochStarts.count else { return [] }
+        var labels: [String] = []
+        var first = 0
+        for i in 1..<epochStarts.count where epochStarts[i] - epochStarts[i - 1] != 30 {
+            labels += viterbi(Array(emissions[first..<i]), cfg)
+            first = i
+        }
+        labels += viterbi(Array(emissions[first...]), cfg)
+        return labels
+    }
+
     static func stageEpochs(_ feats: [Epoch], cfg: RecipeConfig = .shipped) -> [String] {
         if feats.isEmpty { return [] }
         let prior = cfg.baseLogPrior
@@ -427,7 +434,7 @@ enum V2Recipe {
         }
         let zhr = zfun(feats.map { $0.hr })
         let zhv = zfun(feats.map { $0.hrVar })
-        let zmv = zfun(feats.map { Optional($0.moveFrac) })
+        let zmv = zfun(feats.map { ($0.hasMotionEvidence ? $0.moveFrac : nil) })
         let zrg = zfun(feats.map { $0.respReg })
 
         let fsorted = feats.compactMap { $0.hrFlat11 }.sorted()
@@ -441,11 +448,11 @@ enum V2Recipe {
         var seq: [[String: Double]] = []
         seq.reserveCapacity(feats.count)
         for f in feats {
-            let zhrv = zhr(f.hr), zhvv = zhv(f.hrVar), zmvv = zmv(f.moveFrac)
+            let zhrv = zhr(f.hr), zhvv = zhv(f.hrVar), zmvv = zmv(f.hasMotionEvidence ? f.moveFrac : nil)
             let gate = cfg.deepGateSlope * max(0.0, fpct(f.hrFlat11) - cfg.deepGateThresh)
             let awakeCardiac0 = cfg.awakeZhv * dz(zhvv, cfg.awakeDeadzone)
                 + cfg.awakeZhr * dz(zhrv, cfg.awakeDeadzone)
-            let awakeCardiac = motionQuiescent(f, cfg) ? min(0.0, awakeCardiac0) : awakeCardiac0
+            let awakeCardiac = !f.hasMotionEvidence || motionQuiescent(f, cfg) ? min(0.0, awakeCardiac0) : awakeCardiac0
             var em: [String: Double] = [
                 "deep": cfg.deepZhv * zhvv + cfg.deepZhr * zhrv + cfg.deepZmv * zmvv - gate + prior["deep"]!,
                 "rem": cfg.remZhv * zhvv + cfg.remZmv * zmvv + cfg.remZhr * zhrv + prior["rem"]!,
@@ -470,13 +477,16 @@ enum V2Recipe {
             seq.append(em)
         }
 
-        if cfg.remLatencyMode == .preNine30FractionStep { return viterbi(seq, cfg) }
+        let epochStarts = feats.map(\.start)
+        if cfg.remLatencyMode == .preNine30FractionStep {
+            return viterbiAcrossCoverage(seq, epochStarts: epochStarts, cfg)
+        }
 
-        let provisional = viterbi(seq, cfg)
-        let originMin = sustainedSleepOnset(provisional, cfg).map { feats[$0].minutesSinceOnset } ?? 0.0
+        let provisional = viterbiAcrossCoverage(seq, epochStarts: epochStarts, cfg)
+        let originMin = sustainedSleepOnset(provisional, epochStarts: epochStarts, cfg).map { feats[$0].minutesSinceOnset } ?? 0.0
         for i in feats.indices {
             seq[i]["rem"]! -= remLatencyGuard(feats[i].minutesSinceOnset - originMin, cfg)
         }
-        return viterbi(seq, cfg)
+        return viterbiAcrossCoverage(seq, epochStarts: epochStarts, cfg)
     }
 }
