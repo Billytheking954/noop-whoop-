@@ -108,7 +108,7 @@ struct SleepV3View: View {
                     valueRow("Stage coverage", tableName: "SleepV3", (Double(evidence.classifiedSeconds) / Double(snapshot.windowSeconds))
                         .formatted(.percent.precision(.fractionLength(0))))
                 }
-                valueRow("Sleep efficiency", tableName: "SleepV3", (snapshot.evidence?.efficiency).map { $0.formatted(.percent.precision(.fractionLength(0))) }
+                valueRow("Sleep efficiency", tableName: "SleepV3", (snapshot.efficiency).map { $0.formatted(.percent.precision(.fractionLength(0))) }
                     ?? String(localized: "Not available"))
                 VStack(alignment: .leading, spacing: NoopMetrics.space1) {
                     if (snapshot.unknownSeconds ?? 0) > 0 {

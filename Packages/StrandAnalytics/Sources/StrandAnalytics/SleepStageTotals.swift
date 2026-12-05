@@ -20,27 +20,25 @@ public enum SleepStageTotals {
     public static func minutes(fromStagesJSON json: String?) -> Minutes? {
         guard let json, let data = json.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) else { return nil }
-        if let arr = obj as? [[String: Any]] {                 // segment array (computed)
-            var m = Minutes()
-            for seg in arr {
-                guard let s = (seg["start"] as? NSNumber)?.intValue,
-                      let e = (seg["end"] as? NSNumber)?.intValue, e > s,
-                      let name = seg["stage"] as? String else { continue }
-                let mins = Double(e - s) / 60.0
-                switch name {
-                case "wake", "awake": m.awake += mins
-                case "light": m.light += mins
-                case "deep": m.deep += mins
-                case "rem": m.rem += mins
-                default: continue
-                }
+        if let arr = obj as? [[String: Any]] {
+            let segments = arr.compactMap { row -> StageSegment? in
+                guard let start = (row["start"] as? NSNumber)?.intValue,
+                      let end = (row["end"] as? NSNumber)?.intValue, end > start,
+                      let stage = row["stage"] as? String else { return nil }
+                return StageSegment(start: start, end: end, stage: stage)
             }
+            guard let start = segments.map(\.start).min(), let end = segments.map(\.end).max() else { return nil }
+            let evidence = SleepEvidenceSummary(start: start, end: end, stages: segments)
+            let m = Minutes(awake: Double(evidence.awakeSeconds) / 60,
+                            light: Double(evidence.seconds("light")) / 60,
+                            deep: Double(evidence.seconds("deep")) / 60,
+                            rem: Double(evidence.seconds("rem")) / 60)
             return m.inBed > 0 ? m : nil
         }
         if let dict = obj as? [String: Any] {                  // minute dict (imported)
             func v(_ k: String) -> Double { (dict[k] as? NSNumber)?.doubleValue ?? 0 }
             let m = Minutes(awake: v("awake"), light: v("light"), deep: v("deep"), rem: v("rem"))
-            return m.inBed > 0 ? m : nil
+            return m.inBed > 0 && [m.awake, m.light, m.deep, m.rem].allSatisfy { $0.isFinite && $0 >= 0 } ? m : nil
         }
         return nil
     }
@@ -74,30 +72,41 @@ public enum SleepStageTotals {
         return str
     }
 
-    /// The sleep-derived daily fields for a night made of these blocks' `stagesJSON`, or nil if none
-    /// decode. `efficiency` is asleep / in-bed (TST / Σ stage minutes) in [0,1]. For the segment stages
-    /// noop stores (which TILE the window, last segment clamped to the wake), Σ stage minutes equals the
-    /// clock span, so this coincides with `AnalyticsEngine.analyzeDay`'s TST/(end−start); it is not the
-    /// literal same expression, and would diverge only for malformed non-tiling stages.
+    /// Canonical recorded totals; whole-window efficiency is nil when any time is unclassified.
     public struct DailySleep: Equatable {
-        public let totalSleepMin: Double, efficiency: Double
+        public let totalSleepMin: Double
+        public let efficiency: Double?
         public let deepMin: Double, remMin: Double, lightMin: Double
+    }
+
+    public static func accountedDaily(start: Int, end: Int,
+                                      blocks: [SleepRecordAccounting.Block]) -> DailySleep? {
+        let accounting = SleepRecordAccounting(start: start, end: end, blocks: blocks)
+        guard let m = accounting.minutes else { return nil }
+        return DailySleep(totalSleepMin: m.asleep, efficiency: accounting.efficiency,
+                          deepMin: m.deep, remMin: m.rem, lightMin: m.light)
     }
 
     public static func dailyAggregate(_ stagesJSONs: [String?]) -> DailySleep? {
         dailyAggregate(stagesJSONs, interFragmentAwakeSeconds: 0)
     }
 
-    /// As `dailyAggregate(_:)`, but folds the OUT-OF-BED time between bridged main-night fragments into the
-    /// night's AWAKE total (and therefore its in-bed denominator). #777/#705 regression fix: when a main
-    /// sleep is bridged from two fragments split by a 20-min wake gap, that gap is real time the user was
-    /// awake/out of bed - it must show as ~20 min awake, not vanish. The fragments' own stages tile only
-    /// their individual `[start,end)` spans, so the inter-fragment gap is in NO fragment; the caller computes
-    /// it once (sum of gaps between consecutive fragments' effective ends and onsets) and passes it here so
-    /// both the analytics rollup and the edit/recompute seam apply ONE consistent definition: gap → awake →
-    /// in-bed. `interFragmentAwakeSeconds` ≤ 0 reproduces the legacy sum-of-stages behaviour. (#777/#705)
+    /// Compatibility seam for callers without explicit block bounds. A gap is missing evidence,
+    /// never a detected awakening. New callers should supply exact bounds to `accountedDaily`.
     public static func dailyAggregate(_ stagesJSONs: [String?],
                                       interFragmentAwakeSeconds: Double) -> DailySleep? {
+        let timed = stagesJSONs.compactMap { json -> [StageSegment]? in
+            guard let data = json?.data(using: .utf8) else { return nil }
+            return try? JSONDecoder().decode([StageSegment].self, from: data)
+        }
+        if !stagesJSONs.isEmpty, timed.count == stagesJSONs.count {
+            let segments = timed.flatMap { $0 }
+            if let start = segments.map(\.start).min(), let end = segments.map(\.end).max(),
+               let data = try? JSONEncoder().encode(segments), let json = String(data: data, encoding: .utf8) {
+                return accountedDaily(start: start, end: end,
+                                      blocks: [.init(start: start, end: end, stagesJSON: json)])
+            }
+        }
         var total = Minutes()
         var any = false
         for j in stagesJSONs {
@@ -107,18 +116,13 @@ public enum SleepStageTotals {
                 any = true
             }
         }
-        if interFragmentAwakeSeconds > 0 { total.awake += interFragmentAwakeSeconds / 60.0 }
         guard any, total.inBed > 0 else { return nil }
-        return DailySleep(totalSleepMin: total.asleep, efficiency: total.asleep / total.inBed,
+        return DailySleep(totalSleepMin: total.asleep, efficiency: interFragmentAwakeSeconds > 0 ? nil : total.asleep / total.inBed,
                           deepMin: total.deep, remMin: total.rem, lightMin: total.light)
     }
 
-    /// The OUT-OF-BED time (seconds) BETWEEN consecutive bridged sleep fragments - the inter-fragment wake
-    /// gaps the #561 gap-bridge spans but no fragment's own `[start,end)` covers. Each fragment is one
-    /// `(start,end)` span; sorted by start, the gap after fragment i is `max(0, start[i+1] - end[i])`. Sums
-    /// only positive gaps (overlapping/abutting fragments contribute 0). This is the single shared definition
-    /// of "awake between fragments" both `analyzeDay` and the edit/recompute seam fold into AWAKE, so the two
-    /// paths agree (no seam double-count). Pure + deterministic; cross-platform identical. (#777/#705)
+    /// Legacy name for elapsed gaps between fragments. This duration alone is not evidence of wake.
+    /// Retained for compatibility; canonical accounting represents these gaps as unclassified.
     public static func interFragmentAwakeSeconds(_ spans: [(start: Int, end: Int)]) -> Double {
         guard spans.count > 1 else { return 0 }
         let sorted = spans.sorted { $0.start < $1.start }
@@ -521,7 +525,7 @@ public enum SleepStageTotals {
     /// (so the caller only overrides the day when it did), or nil when nothing decodes. This is the
     /// integration seam between the edit and the daily recompute — kept pure so it's unit-tested with
     /// synthetic data, no store or stager needed. (#518 / #508)
-    public static func dailyAggregateHonoringEdits(
+    public static func dailyAggregateHonoringEditsWithBounds(
         detected: [(startTs: Int, stagesJSON: String?)],
         edited: [Int: String?],
         manual: [(startTs: Int, stagesJSON: String?)] = [],
@@ -530,6 +534,7 @@ public enum SleepStageTotals {
         // supply onsets, leave nil and the legacy SUM-of-all-blocks behaviour is preserved (no regression
         // for older callers); the day rollup passes them so the daily total matches the Sleep tab. (#525)
         onsetByStart: [Int: Int]? = nil,
+        endByStart: [Int: Int]? = nil,
         offsetSec: Int = 0,
         // The learned habitual midsleep (local time-of-day seconds) so the scored pick aligns to the
         // user's real bedtime, not a fixed clock band. nil = cold-start (fall back to the overnight-band
@@ -573,10 +578,7 @@ public enum SleepStageTotals {
             // is one night, not the longer fragment only). Naps outside the group remain their own rows.
             let group = mainNightGroupIndicesByStages(blocks, onsetByStart: onsetByStart, offsetSec: offsetSec,
                                                       habitualMidsleepSec: habitualMidsleepSec)
-            // OUT-OF-BED time between the bridged fragments counts as AWAKE (#777/#705), using the SAME
-            // single definition `analyzeDay` applies so the seam can't double-count it. Each fragment's
-            // effective span is `[onset, onset + decoded in-bed]`; the gap between consecutive fragments is
-            // awake the fragments' own stages don't cover.
+            // Use explicit edited bounds when available. Unrecorded gaps remain unclassified.
             if let group {
                 // #259: trim each SELECTED block's stages to its EFFECTIVE onset before summing. A hand-edited
                 // or onset-trimmed bedtime that the raw was too sparse to re-stage (WHOOP 4.0) leaves pre-onset
@@ -590,13 +592,18 @@ public enum SleepStageTotals {
                     }
                     return blocks[i].stagesJSON
                 }
-                let spans: [(start: Int, end: Int)] = group.enumerated().map { (gi, i) in
+                let records: [SleepRecordAccounting.Block] = group.enumerated().map { gi, i in
                     let onset = onsetByStart[blocks[i].startTs] ?? blocks[i].startTs
-                    let inBedSec = Int((minutes(fromStagesJSON: clampedStages[gi])?.inBed ?? 0) * 60.0)
-                    return (start: onset, end: onset + inBedSec)
+                    let json = clampedStages[gi]
+                    let timedEnd = json.flatMap { $0.data(using: .utf8) }.flatMap {
+                        try? JSONDecoder().decode([StageSegment].self, from: $0)
+                    }?.map(\.end).max()
+                    let end = endByStart?[blocks[i].startTs] ?? timedEnd
+                        ?? (onset + Int((minutes(fromStagesJSON: json)?.inBed ?? 0) * 60))
+                    return .init(start: onset, end: end, stagesJSON: json)
                 }
-                let gapAwakeS = interFragmentAwakeSeconds(spans)
-                if let agg = dailyAggregate(clampedStages, interFragmentAwakeSeconds: gapAwakeS) {
+                if let start = records.map(\.start).min(), let end = records.map(\.end).max(),
+                   let agg = accountedDaily(start: start, end: end, blocks: records) {
                     return (agg, applied)
                 }
             }
@@ -604,6 +611,17 @@ public enum SleepStageTotals {
         }
         guard let agg = dailyAggregate(blocks.map(\.stagesJSON)) else { return nil }
         return (agg, applied)
+    }
+
+    // Compatibility for callers that do not have exact block ends.
+    public static func dailyAggregateHonoringEdits(
+        detected: [(startTs: Int, stagesJSON: String?)], edited: [Int: String?],
+        manual: [(startTs: Int, stagesJSON: String?)] = [], onsetByStart: [Int: Int]? = nil,
+        offsetSec: Int = 0, habitualMidsleepSec: Int? = nil
+    ) -> (sleep: DailySleep, editApplied: Bool)? {
+        dailyAggregateHonoringEditsWithBounds(detected: detected, edited: edited, manual: manual,
+            onsetByStart: onsetByStart, endByStart: nil, offsetSec: offsetSec,
+            habitualMidsleepSec: habitualMidsleepSec)
     }
 
     /// The original-index group (ascending) of the day's MAIN night on the STAGES path: the main night plus

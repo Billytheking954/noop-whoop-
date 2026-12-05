@@ -3093,7 +3093,7 @@ public enum SleepStager {
     }
 
     public static func hypnogramMetrics(_ session: SleepSession) -> HypnogramMetrics {
-        let segs = session.stages.sorted { $0.start < $1.start }
+        let segs = SleepEvidenceSummary(start: session.start, end: session.end, stages: session.stages).intervals
         let tib = max(0.0, Double(session.end - session.start))
 
         func dur(_ s: StageSegment) -> Double { Double(s.end - s.start) }

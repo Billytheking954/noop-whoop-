@@ -924,6 +924,7 @@ struct SleepView: View {
                     footer: { stageBreakdownRows(s) }
                 )
             }
+            SleepEvidenceDetails(analysis: SleepNightAnalysis(night: night))
             nightHRDetail(night, intervals: intervals,
                           includesGraph: intervals.count < 2 || SleepChartStyle.resolve(sleepChartStyleRaw) != .classic)
             // #407 — subordinate movement/restlessness trace UNDER the hypnogram, on the SAME timeline, for
@@ -2338,14 +2339,9 @@ struct SleepView: View {
         return e.map { "\(Int($0.rounded()))%" } ?? "—"
     }
 
-    /// Efficiency in percent. Prefer the stored session value, else asleep / time-in-bed.
+    /// The same whole-window calculation used by the evidence details and development comparison.
     private func efficiencyPct(_ night: Night) -> Double? {
-        if let stored = night.session.efficiency {
-            return stored <= 1.0 ? stored * 100 : stored
-        }
-        let bed = night.timeInBed
-        guard bed > 0 else { return nil }
-        return Swift.min(100, night.stages.asleep / bed * 100)
+        SleepNightAnalysis(night: night).efficiency.map { $0 * 100 }
     }
 
     private func durationText(_ minutes: Double) -> String {
@@ -2399,7 +2395,7 @@ struct SleepView: View {
     /// session start, the Hypnogram's domain). The on-device SleepStager calls awake "wake". (#77)
     /// Internal (not private) so `SleepModel.mergeDay` (SleepModel.swift) can call it.
     static func decodeSegments(
-        _ json: String?, sessionStart: Int
+        _ json: String?, sessionStart: Int, sessionEnd: Int? = nil
     ) -> (stages: Stages, intervals: [SleepInterval])? {
         guard let json, let data = json.data(using: .utf8),
               let arr = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]],
@@ -2408,12 +2404,13 @@ struct SleepView: View {
         var intervals: [SleepInterval] = []
         for seg in arr {
             guard let rawStart = (seg["start"] as? NSNumber)?.intValue,
-                  let end = (seg["end"] as? NSNumber)?.intValue,
+                  let rawEnd = (seg["end"] as? NSNumber)?.intValue,
                   let name = seg["stage"] as? String else { continue }
             // #259: trim each segment to the effective onset (`sessionStart`) so a hand-edited bedtime the
             // raw was too sparse to re-stage (WHOOP 4.0) can't sum pre-onset stages past time-in-bed — nor
             // draw bars before the onset. No-op when segments already start at/after it (the common case).
             let start = max(rawStart, sessionStart)
+            let end = min(rawEnd, sessionEnd ?? rawEnd)
             guard end > start else { continue }
             let minutes = Double(end - start) / 60.0
             let stage: SleepStage

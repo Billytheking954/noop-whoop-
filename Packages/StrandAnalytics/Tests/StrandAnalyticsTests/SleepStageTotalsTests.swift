@@ -34,7 +34,7 @@ final class SleepStageTotalsTests: XCTestCase {
         ]))
         XCTAssertEqual(agg.totalSleepMin, 370, accuracy: 0.001)   // (190 + 180)
         XCTAssertEqual(agg.deepMin, 80, accuracy: 0.001)
-        XCTAssertEqual(agg.efficiency, 370.0 / 390.0, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(agg.efficiency), 370.0 / 390.0, accuracy: 0.0001)
     }
 
     func testNilAndGarbage() {
@@ -66,7 +66,7 @@ final class SleepStageTotalsTests: XCTestCase {
         XCTAssertTrue(r.editApplied, "a startTs match must apply the edit")
         XCTAssertEqual(r.sleep.totalSleepMin, 296, accuracy: 0.001, "totals come from the EDITED stages")
         XCTAssertEqual(r.sleep.lightMin, 118, accuracy: 0.001)
-        XCTAssertEqual(r.sleep.efficiency, 296.0 / 296.0, accuracy: 0.001) // awake 0 → 100% efficient
+        XCTAssertEqual(try XCTUnwrap(r.sleep.efficiency), 296.0 / 296.0, accuracy: 0.001) // awake 0 → 100% efficient
     }
 
     func testHonoringEditsKeepsDetectedWhenEditMapsToNil() throws {
@@ -324,10 +324,8 @@ final class SleepStageTotalsTests: XCTestCase {
         XCTAssertEqual(SleepStageTotals.interFragmentAwakeSeconds(three), 100, accuracy: 0.001)
     }
 
-    /// #777/#705 regression fixture: a main night bridged from two fragments split by a 20-min OUT-OF-BED
-    /// gap must report ~20 min AWAKE on the day's rollup (it read as ~0 before). The seam folds the gap into
-    /// AWAKE via the in-bed denominator - in-bed = asleep + (fragment awake + gap) - with NO double-count.
-    func testHonoringEditsFragmentedNightCountsGapAsAwake() throws {
+    /// Bridging fragments joins their navigation window, not their missing sensor evidence.
+    func testHonoringEditsFragmentedNightKeepsGapUnknown() throws {
         // Two fragments of ONE night, each 0 staged-awake, split by a 20-min gap (< gapBridgeMaxMin → they
         // bridge into the main-night group). Fragment 1: 23:00–02:00 (180 min asleep). 20-min gap. Fragment
         // 2: 02:20–06:00 (220 min asleep). Per-fragment stages carry 0 awake, so without the fix the gap
@@ -344,12 +342,10 @@ final class SleepStageTotalsTests: XCTestCase {
             onsetByStart: [f1Start: f1Start, f2Start: f2Start],
             offsetSec: 0))
         XCTAssertFalse(r.editApplied)
-        // Asleep is the SUM of the two fragments (180 + 220 = 400 min); the gap is awake, not sleep.
+        // Asleep remains the sum of recorded sleep; the gap stays unclassified.
         XCTAssertEqual(r.sleep.totalSleepMin, 400, accuracy: 0.001, "asleep is the sum of both fragments")
-        // In-bed = 180 + 220 + 20 (gap) = 420 min. Awake = in-bed − asleep = 20 min (the gap), NOT ~0.
-        let awakeMin = r.sleep.totalSleepMin / r.sleep.efficiency - r.sleep.totalSleepMin
-        XCTAssertEqual(awakeMin, 20, accuracy: 0.01, "the 20-min out-of-bed gap reads as ~20 min awake (#777)")
-        XCTAssertEqual(r.sleep.efficiency, 400.0 / 420.0, accuracy: 0.0001, "efficiency reflects the gap")
+        // No recorded stage establishes what happened during the gap.
+        XCTAssertNil(r.sleep.efficiency, "Missing time cannot be scored as detected awake")
     }
 
     /// The seam definition and the standalone aggregate agree to the minute (no double-count): feeding the
@@ -361,12 +357,12 @@ final class SleepStageTotalsTests: XCTestCase {
         let agg = try XCTUnwrap(SleepStageTotals.dailyAggregate([f1Stages, f2Stages],
                                                                 interFragmentAwakeSeconds: Double(20 * 60)))
         XCTAssertEqual(agg.totalSleepMin, 400, accuracy: 0.001)
-        XCTAssertEqual(agg.efficiency, 400.0 / 420.0, accuracy: 0.0001)
+        XCTAssertNil(agg.efficiency)
         // A zero gap reproduces the legacy behaviour exactly (backward-compat).
         let legacy = try XCTUnwrap(SleepStageTotals.dailyAggregate([f1Stages, f2Stages]))
         let folded0 = try XCTUnwrap(SleepStageTotals.dailyAggregate([f1Stages, f2Stages],
                                                                     interFragmentAwakeSeconds: 0))
-        XCTAssertEqual(legacy.efficiency, folded0.efficiency, accuracy: 1e-12)
+        XCTAssertEqual(legacy.efficiency, folded0.efficiency)
     }
 
     // MARK: - #547 learned-timing scored selector (the gate is gone)
