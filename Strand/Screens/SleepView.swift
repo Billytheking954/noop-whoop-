@@ -2085,7 +2085,9 @@ struct SleepView: View {
         return sessions
             .filter { !mainStarts.contains($0.startTs) }
             .reduce(0) { total, nap in
-                total + decodedAsleepMinutes(nap.stagesJSON, effectiveStartTs: nap.effectiveStartTs)
+                let accounting = SleepRecordAccounting(start: nap.effectiveStartTs, end: nap.endTs,
+                    blocks: [.init(start: nap.effectiveStartTs, end: nap.endTs, stagesJSON: nap.stagesJSON)])
+                return total + (accounting.minutes?.asleep ?? 0)
             }
     }
 

@@ -395,6 +395,7 @@ targets:
       - StrandTests/SleepStagingConfidenceTests.swift
       - StrandTests/SleepResultChangeTests.swift
       - StrandTests/SleepReadWindowTests.swift
+      - StrandTests/HabitualSleepFinishedNightsTests.swift
       - StrandTests/SleepNightSpanLabelTests.swift
     dependencies:
       - target: NOOPiOS

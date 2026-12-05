@@ -155,3 +155,17 @@ shared-app build and 2,330 app tests (two intentional skips), and the native iPh
 selected simulator shut down. The capture step is now separate from test execution and explicitly
 boots the device and installs the built app. An iPhone-only dispatch repeats the affected build/test/
 capture path; unaffected package/shared-app suites do not need another run for this harness-only fix.
+
+
+The history learner also contained an independent `span × efficiency` calculation and substituted
+90% efficiency when none was stored. Its duration now uses the same record accounting when stage data
+exists and excludes incomplete records. Records with no stage JSON can retain an explicitly stored,
+finite legacy efficiency in range; missing efficiency no longer invents a history point. Longest-block
+selection and habitual timing are preserved, and an incomplete main block cannot silently become a
+nap-derived history point. This aligns duration accounting without changing the sleep-need formula or
+classifier. The existing finished-night test and two new cases are included in iPhone regression CI.
+
+Nap debt credit also used the older onset-only decoder. It now resolves each nap through the shared
+record accounting, honoring both edited bounds and deduplicating timed rows. Invalid totals cannot
+credit more sleep than the nap's window. Two regressions pin edited duplicate segments and oversized
+nap totals; the nap row's elapsed clock window remains a distinct, unchanged display value.

@@ -47,4 +47,21 @@ final class SleepNapDebtTests: XCTestCase {
 
         XCTAssertEqual(SleepView.napSleepMinutes([first, second, nap]), 48, accuracy: 1e-9)
     }
+    func testEditedNapCreditClipsBothBoundsAndDeduplicatesStages() {
+        let main = session(start: midnight, durationMin: 480, stages: #"{"light":420,"awake":60}"#)
+        let start = midnight + 14 * 3600
+        let json = """
+        [{"start":\(start - 300),"end":\(start + 5400),"stage":"light"},
+         {"start":\(start - 300),"end":\(start + 5400),"stage":"light"}]
+        """
+        let nap = session(start: start, durationMin: 30, stages: json)
+        XCTAssertEqual(SleepView.napSleepMinutes([main, nap]), 30, accuracy: 0.000001)
+    }
+
+    func testImpossibleNapTotalsCannotEarnDebtCredit() {
+        let main = session(start: midnight, durationMin: 480, stages: #"{"light":420,"awake":60}"#)
+        let nap = session(start: midnight + 14 * 3600, durationMin: 10, stages: #"{"light":40}"#)
+        XCTAssertEqual(SleepView.napSleepMinutes([main, nap]), 0)
+    }
+
 }
