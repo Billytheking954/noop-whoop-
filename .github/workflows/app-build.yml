@@ -54,6 +54,11 @@ on:
   # Leave it blank to build whatever ref you dispatched against, unchanged.
   workflow_dispatch:
     inputs:
+      iphone_only:
+        description: "Run only iPhone build, regressions and Sleep capture"
+        type: boolean
+        required: false
+        default: false
       pr:
         description: "PR number to build as merged into main (blank = build this ref as-is)"
         required: false
@@ -125,6 +130,7 @@ jobs:
         run: xcodegen generate
 
       - name: Build ${{ matrix.scheme }}
+        if: ${{ !inputs.iphone_only || matrix.scheme == 'NOOPiOS' }}
         run: >-
           xcodebuild -scheme '${{ matrix.scheme }}' -configuration Debug
           -destination '${{ matrix.destination }}' ${{ matrix.extra_args }}
@@ -137,7 +143,7 @@ jobs:
       # generic one above. This is what runs the pure app-target logic tests (backfill continuation,
       # scheduled-report / strain-target policy, etc.) that swift-packages can't reach.
       - name: Test ${{ matrix.scheme }}
-        if: matrix.scheme == 'Strand'
+        if: matrix.scheme == 'Strand' && !inputs.iphone_only
         run: >-
           xcodebuild -scheme Strand -configuration Debug
           -destination 'platform=macOS'
@@ -157,19 +163,30 @@ jobs:
           print(phones[0]['udid'])
           PYTHON
           )
+          echo "NOOP_SLEEP_PHONE_ID=$PHONE_ID" >> "$GITHUB_ENV"
           xcodebuild -scheme NOOPiOS -configuration Debug \
             -destination "platform=iOS Simulator,id=$PHONE_ID" \
             -resultBundlePath build/sleep-regression.xcresult \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test
+
+      - name: Capture consolidated Sleep
+        if: matrix.scheme == 'NOOPiOS'
+        run: |
+          set -euo pipefail
           APP=$(find "$HOME/Library/Developer/Xcode/DerivedData" -maxdepth 6 -type d -path '*/Debug-iphonesimulator/NOOP.app' -print -quit)
           test -n "$APP"
           ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
-          xcrun simctl launch --terminate-running-process "$PHONE_ID" "$ID" --demo-seed --demo-screen sleep
+          # XCTest may use a simulator clone and leave the selected device shut down.
+          xcrun simctl boot "$NOOP_SLEEP_PHONE_ID" || true
+          xcrun simctl bootstatus "$NOOP_SLEEP_PHONE_ID" -b
+          xcrun simctl install "$NOOP_SLEEP_PHONE_ID" "$APP"
           mkdir -p build/sleep-screenshots
           for APPEARANCE in dark light; do
-            xcrun simctl ui "$PHONE_ID" appearance "$APPEARANCE"
+            xcrun simctl ui "$NOOP_SLEEP_PHONE_ID" appearance "$APPEARANCE"
+            xcrun simctl launch --terminate-running-process "$NOOP_SLEEP_PHONE_ID" "$ID" \
+              --demo-seed --demo-screen sleep -theme.appearance "$APPEARANCE"
             sleep 5
-            xcrun simctl io "$PHONE_ID" screenshot "build/sleep-screenshots/sleep-$APPEARANCE.png"
+            xcrun simctl io "$NOOP_SLEEP_PHONE_ID" screenshot "build/sleep-screenshots/sleep-$APPEARANCE.png"
           done
 
       - name: Save iPhone regression results

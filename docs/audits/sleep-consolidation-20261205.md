@@ -147,3 +147,11 @@ Local checks: 342 Python repository/tool tests passed; 234 decoder tests complet
 skip; upgrade identity/migration checks, localization audit, doc-comment lint and diff checks passed.
 The derived inventory was refreshed with the guarded authority-migration flow against `f59b8b2`,
 with explicit Swift-only dispositions for the new iPhone accounting helpers.
+
+
+Revision `320171c` passed all 11 package/tool CI jobs (including 2,183 analytics tests), the native
+shared-app build and 2,330 app tests (two intentional skips), and the native iPhone build and all
+135 iPhone tests. The iPhone job then failed in the new screenshot harness because XCTest left the
+selected simulator shut down. The capture step is now separate from test execution and explicitly
+boots the device and installs the built app. An iPhone-only dispatch repeats the affected build/test/
+capture path; unaffected package/shared-app suites do not need another run for this harness-only fix.
