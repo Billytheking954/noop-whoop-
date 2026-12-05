@@ -107,9 +107,9 @@ compatibility path remains for callers without ends. Existing onset, nap, confid
 read-window regressions are also wired into the iPhone test target.
 
 The V3 comparison route is retained in Debug builds, alongside its implementation and resources.
-Release navigation uses the consolidated Sleep page. This reversible navigation change remains on the
-development branch until its native regression run passes; no experimental functionality is deleted. No staging thresholds
-have been tuned to resemble another wearable.
+Release navigation uses the consolidated Sleep page. The change remains on the development branch;
+its native regression results are recorded below. No experimental functionality is deleted, and no
+staging thresholds have been tuned to resemble another wearable.
 
 ## Wearable comparison protocol
 
@@ -134,28 +134,7 @@ commissioning another staging implementation. No PSG dataset was supplied or phy
 run in this task; passing the tool's regression suite only verifies its implementation consistency.
 
 
-## Regression execution notes
-
-The first follow-up product revision (`bf70a7a`) passed all Swift package/tool CI jobs, including
-2,182 analytics tests, 34 SleepPSG tests and 13 SleepBench tests. Its broader macOS-hosted app run
-compiled successfully and executed 2,330 tests (two skipped), but failed a pre-existing backup recovery
-path-text assertion. The assertion now parses the reported recovery path, resolves filesystem symlinks
-and compares the exact file identity; verification of the snapshot's database contents remains intact.
-The final run also includes the subsequently identified edited-night/nap selection regression.
-
-Local checks: 342 Python repository/tool tests passed; 234 decoder tests completed with one intentional
-skip; upgrade identity/migration checks, localization audit, doc-comment lint and diff checks passed.
-The derived inventory was refreshed with the guarded authority-migration flow against `f59b8b2`,
-with explicit Swift-only dispositions for the new iPhone accounting helpers.
-
-
-Revision `320171c` passed all 11 package/tool CI jobs (including 2,183 analytics tests), the native
-shared-app build and 2,330 app tests (two intentional skips), and the native iPhone build and all
-135 iPhone tests. The iPhone job then failed in the new screenshot harness because XCTest left the
-selected simulator shut down. The capture step is now separate from test execution and explicitly
-boots the device and installs the built app. An iPhone-only dispatch repeats the affected build/test/
-capture path; unaffected package/shared-app suites do not need another run for this harness-only fix.
-
+## Other duration readers aligned
 
 The history learner also contained an independent `span × efficiency` calculation and substituted
 90% efficiency when none was stored. Its duration now uses the same record accounting when stage data
@@ -169,3 +148,46 @@ Nap debt credit also used the older onset-only decoder. It now resolves each nap
 record accounting, honoring both edited bounds and deduplicating timed rows. Invalid totals cannot
 credit more sleep than the nap's window. Two regressions pin edited duplicate segments and oversized
 nap totals; the nap row's elapsed clock window remains a distinct, unchanged display value.
+
+## Final verification
+
+Product source: `56f3fd40dcf9af2ceb3de0c52aca7ba56d5d9600`, on development branch
+`work/sleep-consolidation`, also retained by remote checkpoint tag
+`sleep-consolidation-backup-20261205-56f3fd4`.
+
+| Check | Result |
+| --- | --- |
+| Native shared-app and iPhone compilation | PASS |
+| Shared-app regressions | 2,334 tests; two intentional skips; zero failures |
+| iPhone regressions | 140 tests; zero failures |
+| Swift packages/tools | All 11 CI jobs passed, including 2,183 analytics, 34 SleepPSG and 13 SleepBench tests |
+| Python repository/tool checks | 342 tests passed against final product source |
+| Decoder checks | 234 tests completed, one intentional skip, no failures |
+| Upgrade identity/migration checks | PASS |
+| Localization, doc-comment lint and diff whitespace | PASS |
+| Seeded native Sleep capture | Dark/light screenshots captured and inspected |
+
+[Final native run](https://github.com/Billytheking954/noop-whoop-/actions/runs/47583294446)
+passed against the exact product source above. The
+[package/tool run](https://github.com/Billytheking954/noop-whoop-/actions/runs/47580499898)
+passed against `320171c`; package/tool sources were unchanged by the subsequent app-only fixes.
+
+Regression verification also exposed a backup-test path comparison that depended on the spelling of
+macOS temporary-directory symlinks. It now compares the exact resolved recovery file and still verifies
+its database contents. Screenshot capture is a separate CI step that boots the selected simulator and
+installs the built app explicitly; it does not assume XCTest's simulator clone remains available.
+The derived inventory was refreshed through the guarded authority-migration flow against `f59b8b2`,
+with exact Swift-only dispositions for the new accounting helpers.
+
+The captures establish that the existing hero and navigation remain recognizable. They are Debug
+captures, so the retained V3 comparison entry is visible; Release navigation excludes that entry.
+The captures cover the initial viewport, not expanded evidence disclosures or a complete accessibility
+review. Light-hero contrast, Dynamic Type, historical-night interaction, sync refresh, actual device
+upgrades and physical strap/HealthKit behavior remain separate manual checks. No physiological accuracy
+claim follows from these tests or synthetic captures. Original records from the affected night are
+still required to investigate missed quiet waking.
+
+The experimental implementation remains available in development. No classifier rewrite, threshold
+adjustment, sensor-record migration, production HealthKit change, merge to main or release publication
+was performed. A full source/Git backup and resume instructions were saved after major checkpoints,
+with a final restore check and verification evidence retained alongside the work.
