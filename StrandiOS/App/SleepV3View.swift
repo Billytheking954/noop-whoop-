@@ -104,8 +104,8 @@ struct SleepV3View: View {
                     valueRow("Unclassified time", tableName: "SleepV3", duration(Double(unknown)))
                 }
                 valueRow("Sleep window", tableName: "SleepV3", duration(snapshot.windowSeconds > 0 ? Double(snapshot.windowSeconds) : nil))
-                if let evidence = snapshot.evidence, snapshot.windowSeconds > 0 {
-                    valueRow("Stage coverage", tableName: "SleepV3", (Double(evidence.classifiedSeconds) / Double(snapshot.windowSeconds))
+                if let coverage = snapshot.stageCoverage {
+                    valueRow("Stage coverage", tableName: "SleepV3", coverage
                         .formatted(.percent.precision(.fractionLength(0))))
                 }
                 valueRow("Sleep efficiency", tableName: "SleepV3", (snapshot.efficiency).map { $0.formatted(.percent.precision(.fractionLength(0))) }

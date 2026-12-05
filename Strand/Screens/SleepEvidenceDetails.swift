@@ -17,8 +17,8 @@ struct SleepEvidenceDetails: View {
                 DisclosureGroup {
                     VStack(alignment: .leading, spacing: NoopMetrics.gap) {
                         row(Text("Sleep window", tableName: "SleepV3"), duration(Double(analysis.windowSeconds)))
-                        if let evidence = analysis.evidence, analysis.windowSeconds > 0 {
-                            row(Text("Stage coverage", tableName: "SleepV3"), (Double(evidence.classifiedSeconds) / Double(analysis.windowSeconds))
+                        if let coverage = analysis.stageCoverage {
+                            row(Text("Stage coverage", tableName: "SleepV3"), coverage
                                 .formatted(.percent.precision(.fractionLength(0))))
                         }
                         row(Text("Detected awake", tableName: "SleepV3"), duration(analysis.seconds(for: .awake)))

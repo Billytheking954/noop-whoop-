@@ -28,7 +28,8 @@ struct SleepNightAnalysis {
         })).sorted()
     }
 
-    var asleepSeconds: Double? { accounting.minutes.map { $0.asleep * 60 } }
+    var asleepSeconds: Double? { accounting.asleepSeconds }
+    var stageCoverage: Double? { accounting.stageCoverage }
     var unknownSeconds: Int? { accounting.unknownSeconds }
     var efficiency: Double? { accounting.efficiency }
 
@@ -62,12 +63,11 @@ struct SleepNightAnalysis {
     }
 
     func seconds(for stage: SleepStage) -> Double? {
-        guard let stages else { return nil }
         switch stage {
-        case .awake: return stages.awake * 60
-        case .light: return stages.light * 60
-        case .deep: return stages.deep * 60
-        case .rem: return stages.rem * 60
+        case .awake: return accounting.seconds("wake")
+        case .light: return accounting.seconds("light")
+        case .deep: return accounting.seconds("deep")
+        case .rem: return accounting.seconds("rem")
         }
     }
 }

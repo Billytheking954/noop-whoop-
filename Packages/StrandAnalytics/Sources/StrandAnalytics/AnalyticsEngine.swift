@@ -580,7 +580,9 @@ public enum AnalyticsEngine {
         // Canonical recorded evidence, shared with Sleep's accounting. Missing intervals (including
         // gaps between fragments) are unknown, not assumed awake; duplicate/conflicting rows cannot
         // inflate totals. This changes accounting only, not the sensor classifier.
-        let windowStart = mainGroup.map(\.start).min() ?? 0
+        let windowStart = SleepRecordAccounting.nightStart(mainGroup.map {
+            .init(start: $0.start, end: $0.end, stagesJSON: encodeStages($0.stages))
+        }) ?? 0
         let windowEnd = mainGroup.map(\.end).max() ?? windowStart
         let stages = mainGroup.flatMap { session in
             session.stages.compactMap { segment -> StageSegment? in

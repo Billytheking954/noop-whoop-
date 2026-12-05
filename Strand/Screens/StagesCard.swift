@@ -110,6 +110,7 @@ struct StageDetailView: View {
                     footer: { stageBreakdownRows(s) }
                 )
             }
+            SleepEvidenceDetails(analysis: SleepNightAnalysis(night: night))
             // #407 — subordinate movement/restlessness trace UNDER the hypnogram, on the SAME timeline, for
             // the SAME main-night GROUP blocks the hero resolved (mergeDay's group). Shown only for a real
             // (≥2-segment) hypnogram so the strip aligns with a genuine timeline; the proportional stage-bar
@@ -842,14 +843,9 @@ struct StageDetailView: View {
         return e.map { "\(Int($0.rounded()))%" } ?? "—"
     }
 
-    /// Efficiency in percent. Prefer the stored session value, else asleep / time-in-bed.
+    /// Use the selected night's whole-window evidence, exactly as the Sleep page does.
     private func efficiencyPct(_ night: Night) -> Double? {
-        if let stored = night.session.efficiency ?? repo.today?.efficiency {
-            return stored <= 1.0 ? stored * 100 : stored
-        }
-        let bed = night.timeInBed
-        guard bed > 0 else { return nil }
-        return Swift.min(100, night.stages.asleep / bed * 100)
+        SleepNightAnalysis(night: night).efficiency.map { $0 * 100 }
     }
 
     private func durationText(_ minutes: Double) -> String {

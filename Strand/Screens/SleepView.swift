@@ -141,7 +141,7 @@ struct SleepView: View {
     @AppStorage(SleepLayoutPrefs.orderKey) private var sleepSectionOrderRaw = ""
     @AppStorage(SleepLayoutPrefs.hiddenKey) private var sleepHiddenSectionsRaw = ""
     @State private var showSleepCustomize = false
-#if os(iOS)
+#if os(iOS) && DEBUG
     @State private var showSleepV3 = false
     @State private var sleepV3Nights: [Night] = []
     @State private var sleepV3InitialIndex = 0
@@ -196,7 +196,7 @@ struct SleepView: View {
                             .padding(.horizontal, -16)
                             .padding(.top, -24)
                             .staggeredAppear(index: 0)
-#if os(iOS)
+#if os(iOS) && DEBUG
                         Button {
                             let current = heroNight(resolved)
                             let recent = (0..<min(navDays.count, 30)).compactMap { decodedNight(at: $0) }
@@ -294,7 +294,7 @@ struct SleepView: View {
                 loadedSleepRefresh = refresh
                 observeResultChange()
             }
-#if os(iOS)
+#if os(iOS) && DEBUG
             .sheet(isPresented: $showSleepV3) {
                 SleepV3View(nights: sleepV3Nights, initialIndex: sleepV3InitialIndex)
                     .environmentObject(repo)
@@ -2143,16 +2143,16 @@ struct SleepView: View {
     /// pre-sleep awake — so a tight cap missed it (#736). The real guard against swallowing a genuine first
     /// sleep fragment is `preOnsetStubAsleepMaxMin`: a stub must be essentially SLEEPLESS, which a real sleep
     /// block never is. The cap only stops a pathological all-day awake block from being silently dropped.
-    static let preOnsetStubMaxMin: Double = 240
+    static let preOnsetStubMaxMin: Double = SleepRecordAccounting.preOnsetStubMaxMin
     /// Most asleep minutes a fragment can carry and still count as a (sleepless) pre-onset awake stub. A real
     /// first sleep fragment of a biphasic night carries far more, so it's never mistaken for a stub. (#736)
-    static let preOnsetStubAsleepMaxMin: Double = 3
+    static let preOnsetStubAsleepMaxMin: Double = SleepRecordAccounting.preOnsetStubAsleepMaxMin
     /// A leading pre-onset fragment carrying SOME sleep is still spurious when it is minor RELATIVE to the
     /// night's main block: its asleep minutes are below this fraction of the largest fragment's. A genuine
     /// biphasic first sleep is comparable to the main block (well above this) and is kept; only a small stray
     /// lead is dropped. Extends the essentially-sleepless `preOnsetStubAsleepMaxMin` rule (#736), which missed
     /// a lead carrying a few minutes more than 3. Mirrors Android PRE_ONSET_STUB_MINOR_FRAC. (#259)
-    static let preOnsetStubMinorFrac: Double = 0.15
+    static let preOnsetStubMinorFrac: Double = SleepRecordAccounting.preOnsetStubMinorFrac
 
     /// Absolute floor (ASLEEP minutes) under the #259 relative "minor lead" test: a leading fragment that
     /// carries at least this much real sleep is a genuine first sleep — a real sleep episode — and is NEVER
@@ -2162,7 +2162,7 @@ struct SleepView: View {
     /// already spans. 20 min ≈ the shortest standalone sleep episode; below it a handful of asleep minutes
     /// beside a long night is a stray lead. Mirrors Android PRE_ONSET_STUB_MINOR_ASLEEP_FLOOR_MIN.
     /// (bridged-night headline: a real 2026-07-14 12:16 first sleep hidden behind the 1:29 main block)
-    static let preOnsetStubMinorAsleepFloorMin: Double = 20
+    static let preOnsetStubMinorAsleepFloorMin: Double = SleepRecordAccounting.preOnsetStubMinorAsleepFloorMin
 
     /// Pure stub test on a fragment's span + asleep minutes, so the rule is unit-testable without decoding
     /// JSON or building a view. Spurious when BRIEF and EITHER essentially sleepless OR minor relative to the
@@ -2170,13 +2170,7 @@ struct SleepView: View {
     /// it AND below the absolute `preOnsetStubMinorAsleepFloorMin` real-sleep-episode floor. `refAsleepMin`
     /// defaults to 0 (relative test off) so existing callers/tests are byte-identical. (#736 / #259)
     static func isPreOnsetAwakeStub(spanMin: Double, asleepMin: Double, refAsleepMin: Double = 0) -> Bool {
-        guard spanMin <= preOnsetStubMaxMin else { return false }
-        if asleepMin <= preOnsetStubAsleepMaxMin { return true }
-        // #259 relative "minor lead" test, floored: a real sleep episode (>= the floor) is never a stray
-        // lead, so a long main block can't inflate the 15% bar past a genuine short first sleep.
-        return refAsleepMin > 0
-            && asleepMin < preOnsetStubMinorFrac * refAsleepMin
-            && asleepMin < preOnsetStubMinorAsleepFloorMin
+        SleepRecordAccounting.isPreOnsetAwakeStub(spanMin: spanMin, asleepMin: asleepMin, refAsleepMin: refAsleepMin)
     }
 
     /// The index into an ascending-by-onset group whose fragment supplies the DISPLAYED bedtime: the first

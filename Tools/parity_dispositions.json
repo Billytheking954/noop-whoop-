@@ -420,6 +420,86 @@
       "identity_sha256": "8f035aac3e93cec5a67fade9427b50dfa1305d12605f9fa0de1a66164fc788ca",
       "platform": "swift",
       "rationale": "Display-only label for the iPhone review form; Android is not a release target."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-function",
+      "identity": "swift\u0000Packages/StrandAnalytics/Sources/StrandAnalytics/SleepRecordAccounting.swift::seconds/1#1",
+      "identity_sha256": "ccbcfe0b4b26475034a17acf73d1300c15a618ca632a161c8bfdc4b5818b4436",
+      "platform": "swift",
+      "rationale": "Recorded stage seconds for the iPhone Sleep and Today details avoid a minute-conversion round trip. Android is not a release target of this selective fork; this entry does not assert matching Kotlin behavior."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-function",
+      "identity": "swift\u0000Packages/StrandAnalytics/Sources/StrandAnalytics/SleepRecordAccounting.swift::nightStart/1#1",
+      "identity_sha256": "0b544f7de64c4a1ad376ff8764dd4835000ed514d7c8b48c753def3da03bdad4",
+      "platform": "swift",
+      "rationale": "The iPhone Sleep page and its daily/edit rollups share the established leading-fragment window policy. Android is not a release target of this selective fork; this entry does not assert matching Kotlin behavior."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-function",
+      "identity": "swift\u0000Packages/StrandAnalytics/Sources/StrandAnalytics/SleepRecordAccounting.swift::isPreOnsetAwakeStub/3#1",
+      "identity_sha256": "0adbfe4524f1ef56663aab530332c019491504864434c88672cf292c0e5e3623",
+      "platform": "swift",
+      "rationale": "The iPhone presentation and daily accounting share the existing pre-onset stub predicate. Android is not a release target of this selective fork; this entry does not assert matching Kotlin behavior."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-property",
+      "identity": "swift\u0000Packages/StrandAnalytics/Sources/StrandAnalytics/SleepRecordAccounting.swift::asleepSeconds@property#1",
+      "identity_sha256": "000c8130aff0866e49d5eebbfbc1bd0c5d708a4a398448791287058219757b58",
+      "platform": "swift",
+      "rationale": "Exact timed asleep seconds for the iPhone Sleep consolidation. Android is not a release target of this selective fork; this entry does not assert matching Kotlin behavior."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-property",
+      "identity": "swift\u0000Packages/StrandAnalytics/Sources/StrandAnalytics/SleepRecordAccounting.swift::classifiedSeconds@property#1",
+      "identity_sha256": "19d09c11b4aeaa5a4b3d3c87b48ede0011eb36cac5c45b21ee087d0ed663c001",
+      "platform": "swift",
+      "rationale": "Recorded coverage combines timed evidence and valid totals-only imports for iPhone readouts. Android is not a release target of this selective fork; this entry does not assert matching Kotlin behavior."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-property",
+      "identity": "swift\u0000Packages/StrandAnalytics/Sources/StrandAnalytics/SleepRecordAccounting.swift::stageCoverage@property#1",
+      "identity_sha256": "0b8d38d22ce26023efe7296aabbc25c2e9322401636d9fcfec30c51259173b83",
+      "platform": "swift",
+      "rationale": "Coverage of the selected night is shared by iPhone Sleep, Today and the development comparison. Android is not a release target of this selective fork; this entry does not assert matching Kotlin behavior."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-constant",
+      "identity": "swift\u0000Packages/StrandAnalytics/Sources/StrandAnalytics/SleepRecordAccounting.swift::preOnsetStubMaxMin",
+      "identity_sha256": "3b35ad53d2c0faa5376e2dbe13217471a73f563d1d8e7429c441900db8e509b6",
+      "platform": "swift",
+      "rationale": "Retains the existing iPhone pre-onset duration limit in the shared Swift resolver. Android is not a release target of this selective fork; this entry does not assert matching Kotlin behavior."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-constant",
+      "identity": "swift\u0000Packages/StrandAnalytics/Sources/StrandAnalytics/SleepRecordAccounting.swift::preOnsetStubAsleepMaxMin",
+      "identity_sha256": "bb18d23d9cef7cbeed5a5043ae709c7363868ce009b52ad1e509aedc5ed5af3a",
+      "platform": "swift",
+      "rationale": "Retains the existing iPhone essentially-sleepless limit in the shared Swift resolver. Android is not a release target of this selective fork; this entry does not assert matching Kotlin behavior."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-constant",
+      "identity": "swift\u0000Packages/StrandAnalytics/Sources/StrandAnalytics/SleepRecordAccounting.swift::preOnsetStubMinorFrac",
+      "identity_sha256": "1aa6bc2d5548b3f5bcf59a3d24a22aec59b47081629ba58dfa0a2f10fde004f3",
+      "platform": "swift",
+      "rationale": "Retains the existing iPhone relative minor-leading-fragment policy in the shared Swift resolver. Android is not a release target of this selective fork; this entry does not assert matching Kotlin behavior."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-constant",
+      "identity": "swift\u0000Packages/StrandAnalytics/Sources/StrandAnalytics/SleepRecordAccounting.swift::preOnsetStubMinorAsleepFloorMin",
+      "identity_sha256": "69ba0afe586e95e76d46cb3b344a1a3db98490951724a6ea6b6ac6d0db366b3f",
+      "platform": "swift",
+      "rationale": "Protects genuine first sleep episodes under the existing iPhone onset policy. Android is not a release target of this selective fork; this entry does not assert matching Kotlin behavior."
     }
   ]
 }

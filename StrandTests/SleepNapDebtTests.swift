@@ -1,6 +1,10 @@
 import XCTest
 import WhoopStore
+#if os(iOS)
+@testable import NOOPiOS
+#else
 @testable import Strand
+#endif
 
 /// Nap debt-credit wiring: the Sleep tab must credit only actual asleep minutes from blocks outside
 /// the canonical main-night group. The scalar debt arithmetic is pinned in StrandAnalytics tests;

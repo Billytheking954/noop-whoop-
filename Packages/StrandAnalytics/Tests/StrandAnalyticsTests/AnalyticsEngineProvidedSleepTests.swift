@@ -166,4 +166,27 @@ final class AnalyticsEngineProvidedSleepTests: XCTestCase {
         XCTAssertEqual(result.daily.disturbances, 1, "The missing hour is not another detected awakening")
     }
 
+    func testDailyUsesSameOnsetAsSleepWhenLeadingFragmentIsSpurious() throws {
+        let day = "2026-07-27"
+        let start = AnalyticsEngine.dayStartUtcSeconds(day)
+        let mainStart = start + 35 * 60
+        let mainEnd = mainStart + 360 * 60
+        let lead = SleepSession(start: start, end: start + 30 * 60, efficiency: 1,
+            stages: [.init(start: start, end: start + 60, stage: "light"),
+                     .init(start: start + 60, end: start + 30 * 60, stage: "wake")], restingHR: nil, avgHRV: nil)
+        let main = SleepSession(start: mainStart, end: mainEnd, efficiency: 0.8,
+            stages: [.init(start: mainStart, end: mainEnd, stage: "light")], restingHR: nil, avgHRV: nil)
+        let result = AnalyticsEngine.analyzeDay(day: day, profile: profile, providedSleep: [lead, main])
+        XCTAssertEqual(result.daily.totalSleepMin, 360)
+        XCTAssertEqual(result.daily.efficiency, 1)
+        let edited = try XCTUnwrap(SleepStageTotals.dailyAggregateHonoringEditsWithBounds(
+            detected: [(startTs: start, stagesJSON: AnalyticsEngine.encodeStages(lead.stages)),
+                       (startTs: mainStart, stagesJSON: AnalyticsEngine.encodeStages(main.stages))],
+            edited: [mainStart: AnalyticsEngine.encodeStages(main.stages)],
+            onsetByStart: [start: start, mainStart: mainStart],
+            endByStart: [start: lead.end, mainStart: mainEnd]))
+        XCTAssertEqual(edited.sleep.totalSleepMin, result.daily.totalSleepMin)
+        XCTAssertEqual(edited.sleep.efficiency, result.daily.efficiency)
+    }
+
 }

@@ -39,7 +39,7 @@ final class SleepV3SnapshotTests: XCTestCase {
         let impossible = SleepV3Snapshot(night: night(json: #"{"light":100}"#,
             stages: Stages(awake: 0, light: 100, deep: 0, rem: 0)))
         XCTAssertNil(impossible.stages)
-        XCTAssertNil(impossible.unknownSeconds)
+        XCTAssertEqual(impossible.unknownSeconds, 600)
         let missing = SleepV3Snapshot(night: night(json: "[]"))
         XCTAssertNil(missing.stages)
         XCTAssertEqual(missing.unknownSeconds, 600)
@@ -60,6 +60,7 @@ final class SleepV3SnapshotTests: XCTestCase {
         XCTAssertEqual(value.unknownSeconds, 60)
         XCTAssertEqual(value.seconds(for: .awake), 240)
         XCTAssertTrue(value.hasUntimedStages)
+        XCTAssertEqual(try XCTUnwrap(value.stageCoverage), 0.9, accuracy: 0.000001)
         XCTAssertEqual(evidence.classifiedSeconds, 300)
         XCTAssertTrue(evidence.wakeBouts.isEmpty)
         XCTAssertNil(evidence.efficiency)
@@ -69,7 +70,7 @@ final class SleepV3SnapshotTests: XCTestCase {
         let value = SleepV3Snapshot(night: night(json: #"{"light":10,"awake":0.016666666666666666}"#,
             stages: Stages(awake: 1.0 / 60, light: 10, deep: 0, rem: 0)))
         XCTAssertNil(value.stages)
-        XCTAssertNil(value.unknownSeconds)
+        XCTAssertEqual(value.unknownSeconds, 600)
     }
 
     func testOverlappingDuplicateStagesAreNotDoubleCounted() {

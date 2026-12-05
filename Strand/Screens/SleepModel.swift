@@ -258,14 +258,9 @@ extension SleepModel {
     /// pre-onset awake stub, falling back to the earliest onset when the whole group is stub-like.
     /// Mirrors the former `SleepView.nightOnsetTs`. (#736, #259)
     static func nightOnsetTs(_ group: [CachedSleepSession]) -> Int {
-        guard let first = group.first else { return 0 }
-        let refAsleepMin = group.map {
-            SleepView.decodedAsleepMinutes($0.stagesJSON, effectiveStartTs: $0.effectiveStartTs)
-        }.max() ?? 0
-        for frag in group {
-            if !isPreOnsetAwakeStub(frag, refAsleepMin: refAsleepMin) { return frag.effectiveStartTs }
-        }
-        return first.effectiveStartTs
+        SleepRecordAccounting.nightStart(group.map {
+            .init(start: $0.effectiveStartTs, end: $0.endTs, stagesJSON: $0.stagesJSON)
+        }) ?? 0
     }
 
     /// Fragment-level spurious-stub test, decoding the fragment's span + asleep minutes and delegating

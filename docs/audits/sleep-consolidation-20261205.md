@@ -73,3 +73,49 @@ be reported separately from unit-test results.
 
 Scope: iPhone and shared Swift used by iPhone. Android is unchanged by the user's established project
 scope; its earlier accounting policy is not represented as updated or cross-platform identical.
+
+
+## Follow-up review
+
+The first candidate (`f59b8b2`) passed package tests and native compilation, but its iPhone
+regression run failed one exact duration assertion: 500 recorded seconds became
+500.00000000000006 after a seconds → minutes → seconds round trip. The correction retains timed
+seconds directly and combines untimed import totals only at the accounting boundary.
+
+The Today-hosted stage detail still fell back to today's daily efficiency or to asleep divided by
+classified time when the selected night had incomplete evidence. It now uses the same selected-night
+resolver as Sleep and the development comparison, including the evidence disclosures. This prevents a
+historical or partly recorded night borrowing today's efficiency.
+
+Stage coverage now includes valid totals-only fragments. Previously a mixed night could report less
+coverage than its own classified totals implied. Missing/rejected records leave the known window
+unclassified; a fractional-second shortfall cannot be rounded into complete efficiency, and an
+oversized import cannot be rounded into an admissible window.
+
+A further mismatch came from the established leading-fragment policy: Sleep omitted a brief,
+essentially sleepless pre-onset fragment, while daily and edited-day aggregation retained it. That
+policy now lives in the shared accounting helper; all three paths use its onset. Genuine first sleep
+episodes of at least 20 minutes remain included. Existing onset, nap, confidence, result-change and
+read-window regressions are also wired into the iPhone test target.
+
+The V3 comparison route is retained in Debug builds, alongside its implementation and resources.
+Release navigation uses the consolidated Sleep page. This reversible navigation change remains on the
+development branch until its native regression run passes; no experimental functionality is deleted. No staging thresholds
+have been tuned to resemble another wearable.
+
+## Wearable comparison protocol
+
+The user reports that an Apple Watch Series 7 showed less deep sleep than WHOOP; a Garmin Fenix 6
+is also available as a possible comparison device. Neither consumer stage estimate is ground truth.
+Matching WHOOP or Garmin is not a physiological accuracy test.
+
+For a useful comparison, the same wearer must use both devices simultaneously on several nights.
+Keep original exports and timezone/UTC offsets, device models, fit, source and classifier settings,
+manual edits, sync completeness and a brief diary of remembered awakenings. Do not substitute another
+person's night or shift clocks to make stages align. Compare sleep onset, final wake and remembered
+awake intervals before interpreting stage disagreement. Report coverage and unknown intervals; separate
+a wake-time error from an error in total awake duration. Compare the existing classifier against an
+experimental candidate on held-out nights, with special attention to quiet waking and false awakenings.
+A staging-accuracy claim needs an independent reference such as PSG with expert labels, rather than
+agreement between two consumer wearables. A full classifier rewrite is not justified by the reported
+inter-device difference alone.

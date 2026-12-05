@@ -602,7 +602,7 @@ public enum SleepStageTotals {
                         ?? (onset + Int((minutes(fromStagesJSON: json)?.inBed ?? 0) * 60))
                     return .init(start: onset, end: end, stagesJSON: json)
                 }
-                if let start = records.map(\.start).min(), let end = records.map(\.end).max(),
+                if let start = SleepRecordAccounting.nightStart(records), let end = records.map(\.end).max(),
                    let agg = accountedDaily(start: start, end: end, blocks: records) {
                     return (agg, applied)
                 }
