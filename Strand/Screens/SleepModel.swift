@@ -285,13 +285,13 @@ extension SleepModel {
                          motionByStart: [Int: [Double]]) -> Night? {
         let fullGroup = SleepView.mainNightGroup(sessions, habitualMidsleepSec: habitualMidsleepSec)
         guard let last = fullGroup.last else { return nil }
-        let onset = nightOnsetTs(fullGroup), wake = last.endTs
+        let onset = nightOnsetTs(fullGroup), wake = fullGroup.map(\.endTs).max() ?? last.endTs
         let group = fullGroup.drop { $0.effectiveStartTs < onset }
         var stages = Stages(awake: 0, light: 0, deep: 0, rem: 0)
         var segs: [SleepInterval] = []
         var motion: [Double] = []
         for frag in group {
-            if let seg = SleepView.decodeSegments(frag.stagesJSON, sessionStart: frag.effectiveStartTs), seg.stages.total > 0 {
+            if let seg = SleepView.decodeSegments(frag.stagesJSON, sessionStart: frag.effectiveStartTs, sessionEnd: frag.endTs), seg.stages.total > 0 {
                 stages.awake += seg.stages.awake; stages.light += seg.stages.light
                 stages.deep  += seg.stages.deep;  stages.rem   += seg.stages.rem
                 let shift = TimeInterval(frag.effectiveStartTs - onset)
@@ -311,8 +311,17 @@ extension SleepModel {
         let synth = CachedSleepSession(startTs: onset, endTs: wake, efficiency: eff,
                                        restingHr: nil, avgHrv: nil, stagesJSON: nil)
         let realSegs = segs.isEmpty ? nil : segs.sorted { $0.start < $1.start }
-        return Night(session: synth, stages: stages, realSegments: realSegs, sourceBlocks: sessions,
-                     motionEpochs: motion, habitualMidsleepSec: habitualMidsleepSec)
+        let candidate = Night(session: synth, stages: stages, realSegments: realSegs, sourceBlocks: sessions,
+                              motionEpochs: motion, habitualMidsleepSec: habitualMidsleepSec)
+        // One accounting path for the familiar Sleep page, Today-hosted cards and the V3 comparison.
+        // Deduplicate overlapping records, clip both edited bounds and leave conflicts/gaps unknown.
+        let analysis = SleepNightAnalysis(night: candidate)
+        guard let accounted = analysis.stages, accounted.asleep > 0 else { return nil }
+        let session = CachedSleepSession(startTs: onset, endTs: wake, efficiency: analysis.efficiency,
+                                         restingHr: nil, avgHrv: nil, stagesJSON: nil)
+        return Night(session: session, stages: accounted,
+                     realSegments: analysis.intervals.isEmpty ? nil : analysis.intervals,
+                     sourceBlocks: sessions, motionEpochs: motion, habitualMidsleepSec: habitualMidsleepSec)
     }
 
     /// The merged Night for the DAY `offset` stops back from the most recent (0 = last night).

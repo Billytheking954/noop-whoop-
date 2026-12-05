@@ -51,7 +51,8 @@ final class AnalyticsEngineProvidedSleepTests: XCTestCase {
         XCTAssertEqual(res.daily.totalSleepMin ?? 0, 560, accuracy: 1)   // light 320 + deep 120 + rem 120
         XCTAssertEqual(res.daily.deepMin ?? 0, 120, accuracy: 1)
         XCTAssertEqual(res.daily.remMin ?? 0, 120, accuracy: 1)
-        XCTAssertEqual(res.daily.efficiency ?? 0, 0.75, accuracy: 0.001)
+        XCTAssertEqual(res.daily.efficiency ?? 0, 560.0 / 600.0, accuracy: 0.001,
+                       "Daily efficiency must use the same recorded stages as Sleep, not a stale supplied ratio")
         XCTAssertFalse(res.cachedSleep.isEmpty)
         // HRV & resting HR are re-derived from THIS day's rr/hr over the provided window (the ring row
         // carried neither) — the whole point of #804 (avgHrv was nil despite 36 k rr present).
@@ -151,4 +152,18 @@ final class AnalyticsEngineProvidedSleepTests: XCTestCase {
 
         XCTAssertNotNil(analyzeProvided(day: day, provided: provided).restScore)
     }
+    func testIncompleteProvidedNightKeepsEfficiencyAndRestUnavailable() {
+        let day = "2026-07-27"
+        let start = AnalyticsEngine.dayStartUtcSeconds(day)
+        let session = SleepSession(start: start, end: start + 8 * 3600, efficiency: 0.99,
+            stages: [.init(start: start, end: start + 6 * 3600, stage: "light"),
+                     .init(start: start + 7 * 3600, end: start + 8 * 3600, stage: "wake")],
+            restingHR: nil, avgHRV: nil)
+        let result = analyzeProvided(day: day, provided: [session])
+        XCTAssertEqual(result.daily.totalSleepMin, 360)
+        XCTAssertNil(result.daily.efficiency)
+        XCTAssertNil(result.restScore)
+        XCTAssertEqual(result.daily.disturbances, 1, "The missing hour is not another detected awakening")
+    }
+
 }

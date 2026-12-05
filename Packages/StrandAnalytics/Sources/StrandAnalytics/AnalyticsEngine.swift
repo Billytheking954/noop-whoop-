@@ -577,53 +577,27 @@ public enum AnalyticsEngine {
             offsetSec: tzOffsetSeconds, habitualMidsleepSec: habitualMidsleepSec) ?? []
         let mainGroup: [SleepSession] = mainGroupIdx.map { matched[$0] }
 
-        // ── Daily sleep aggregates (AASM) SUMMED over the main-night GROUP (#525 / #561) ──
-        var deepS = 0.0, remS = 0.0, lightS = 0.0, tstS = 0.0
-        var inBedS = 0.0, effWeighted = 0.0
-        var disturbances = 0
-        // Hypnogram COVERAGE across the group: how much of the fragments' own spans the stage segments
-        // actually account for. Accumulated separately from `inBedS` because that one later absorbs the
-        // inter-fragment gap (#777/#705), which is a different quantity — a bridged out-of-bed gap is
-        // known-awake time between two fragments, whereas a hole INSIDE a fragment is time we never
-        // observed at all. Summed straight off `s.stages` (no JSON re-parse: the segments are already
-        // decoded here), then handed to `HypnogramCoverage` so the ratio/clamp/nil rules have ONE
-        // definition shared with the merge-side guard.
-        // NOTE on scope at THIS call site: coverage here is summed off the DECODED segments, not off
-        // `stagesJSON`, so the timestamp-free shapes are not screened out by the payload-shape rule the
-        // merge side uses. A minute-dict session decodes to zero segments and contributes span with no
-        // cover, and what keeps it from reading as a holed night is `fraction`'s `coveredSeconds > 0`
-        // returning nil for a group with no timestamped stages at all. Same outcome, different
-        // mechanism — and it holds only while a group is single-sourced, which the day merge ensures by
-        // choosing one side. A group mixing a timestamped fragment with a minute-dict one would read as
-        // holed; `HypnogramCoverageTests.testMixedSourceGroupReadsAsHoled` pins both halves.
-        var coveredS = 0.0, spanS = 0.0
-        for s in mainGroup {
-            let m = SleepStager.hypnogramMetrics(s)
-            let inBed = Double(s.end - s.start)
-            inBedS += inBed                       // each fragment's own in-bed span (the gap is added below)
-            effWeighted += s.efficiency * inBed   // in-bed-weighted efficiency across the group
-            spanS += inBed
-            for seg in s.stages where seg.end > seg.start { coveredS += Double(seg.end - seg.start) }
-            deepS += m.deepMin * 60.0
-            remS += m.remMin * 60.0
-            lightS += m.lightMin * 60.0
-            tstS += m.tstS
-            disturbances += m.disturbances
+        // Canonical recorded evidence, shared with Sleep's accounting. Missing intervals (including
+        // gaps between fragments) are unknown, not assumed awake; duplicate/conflicting rows cannot
+        // inflate totals. This changes accounting only, not the sensor classifier.
+        let windowStart = mainGroup.map(\.start).min() ?? 0
+        let windowEnd = mainGroup.map(\.end).max() ?? windowStart
+        let stages = mainGroup.flatMap { session in
+            session.stages.compactMap { segment -> StageSegment? in
+                let start = max(session.start, segment.start), end = min(session.end, segment.end)
+                return end > start ? StageSegment(start: start, end: end, stage: segment.stage) : nil
+            }
         }
-        let stageCoverage = HypnogramCoverage.fraction(coveredSeconds: coveredS, spanSeconds: spanS)
-        // OUT-OF-BED time BETWEEN bridged fragments is AWAKE (#777/#705): a main night bridged from two
-        // fragments split by a 20-min wake gap was reporting that gap as nowhere (it is in no fragment's
-        // [start,end) span), so 20+ min of real awake read as ~4 min - a v7.1 regression, multi-reporter.
-        // Fold the gap into AWAKE by extending the in-bed denominator (in-bed = asleep + awake; tstS is
-        // unchanged), so efficiency and the Rest composite both reflect it. ONE shared definition with the
-        // edit/recompute seam (`SleepStageTotals.interFragmentAwakeSeconds`), so the two paths agree and the
-        // denominator is never double-counted. A bridged gap also counts as one disturbance.
-        let gapAwakeS = SleepStageTotals.interFragmentAwakeSeconds(mainGroup.map { (start: $0.start, end: $0.end) })
-        if gapAwakeS > 0 {
-            inBedS += gapAwakeS              // the gap is fully awake: extends in-bed, adds 0 to effWeighted
-            disturbances += 1
-        }
-        let efficiency = inBedS > 0 ? effWeighted / inBedS : 0.0
+        let evidence = SleepEvidenceSummary(start: windowStart, end: windowEnd, stages: stages)
+        let deepS = Double(evidence.seconds("deep")), remS = Double(evidence.seconds("rem"))
+        let lightS = Double(evidence.seconds("light")), tstS = Double(evidence.asleepSeconds)
+        let inBedS = Double(evidence.windowSeconds)
+        let disturbances = evidence.wakeBouts.count
+        let stageCoverage = HypnogramCoverage.fraction(
+            coveredSeconds: Double(evidence.classifiedSeconds), spanSeconds: inBedS)
+        // The numeric fallback is used only by diagnostics/confidence. No efficiency or Rest score is
+        // published when coverage is incomplete.
+        let efficiency = evidence.efficiency ?? 0
 
         // ── Rest composite (Charge/Effort/Rest) ───────────────────────────────
         // The 0–100 sleep score the `sleep_performance` metric key now carries:
@@ -631,7 +605,7 @@ public enum AnalyticsEngine {
         //   + consistency 0.10. nil when there is no asleep time. The Charge "Rest
         //   quality" term reads it ÷100 (replacing raw efficiency).
         let hasStagedSleep = (deepS + remS) > 0
-        let restScore: Double? = tstS <= 0 ? nil : Rest.composite(
+        let restScore: Double? = tstS <= 0 || evidence.efficiency == nil ? nil : Rest.composite(
             tstSeconds: tstS,
             inBedSeconds: inBedS,
             efficiency: efficiency,
@@ -1027,7 +1001,7 @@ public enum AnalyticsEngine {
         let daily = DailyMetric(
             day: day,
             totalSleepMin: matched.isEmpty ? nil : tstS / 60.0,
-            efficiency: matched.isEmpty ? nil : efficiency,
+            efficiency: matched.isEmpty ? nil : evidence.efficiency,
             deepMin: matched.isEmpty ? nil : deepS / 60.0,
             remMin: matched.isEmpty ? nil : remS / 60.0,
             lightMin: matched.isEmpty ? nil : lightS / 60.0,

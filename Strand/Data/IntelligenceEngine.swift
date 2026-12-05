@@ -3046,7 +3046,7 @@ final class IntelligenceEngine: ObservableObject {
     /// UserDefaults key for the #836 idle-tick gate: the complete raw-analysis fingerprint the last completed
     /// `analyzeRecent` scored against. A non-forced tick whose current fingerprint equals this skips the
     /// 21-day rescore; cleared implicitly by any scoring-stream insert (the fingerprint moves), so it self-heals.
-    private static let analyzeWatermarkKey = "noop.analyzeWatermark"
+    private static let analyzeWatermarkKey = "noop.analyzeWatermark.sleepAccounting2"
 
     /// CAPTURE-B (#814/#799): build the universal `dayOwner …` self-diagnostic line VERBATIM (the Test
     /// Centre export parser depends on this exact shape). `readId` is the owner this day was read+scored
@@ -3405,16 +3405,20 @@ final class IntelligenceEngine: ObservableObject {
         // twinless manual block it's that row's effectiveStartTs. Without these the seam falls back to the
         // legacy SUM and an overnight+nap day would re-include the nap in the headline total.
         var onsetByStart: [Int: Int] = [:]
+        var endByStart: [Int: Int] = [:]
         for d in detected {
             onsetByStart[d.startTs] = editsByStart[d.startTs]?.effectiveStartTs ?? d.effectiveStartTs
+            endByStart[d.startTs] = editsByStart[d.startTs]?.endTs ?? d.endTs
         }
         for (start, edit) in editsByStart where !detectedStarts.contains(start) {
             onsetByStart[start] = edit.effectiveStartTs
+            endByStart[start] = edit.endTs
         }
-        guard let r = SleepStageTotals.dailyAggregateHonoringEdits(detected: detectedTuples,
+        guard let r = SleepStageTotals.dailyAggregateHonoringEditsWithBounds(detected: detectedTuples,
                                                                    edited: editedStages,
                                                                    manual: manualTuples,
                                                                    onsetByStart: onsetByStart,
+                                                                   endByStart: endByStart,
                                                                    offsetSec: TimeZone.current.secondsFromGMT(),
                                                                    habitualMidsleepSec: habitualMidsleepSec),
               r.editApplied else { return daily }
