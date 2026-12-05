@@ -50,6 +50,11 @@ Code-level candidates, not a diagnosis of that night:
 
 - `SleepStagerV2` caps positive cardiac wake evidence when motion is missing or quiescent. Quiet waking
   can therefore lack positive wake evidence.
+- The app defaults to V2 only when `noopExperimentalSleepV2` is unset; a saved preference can select V1.
+  The API's `analyzeDay` default is not evidence of the recipe used on the affected device.
+- The separately opt-in `noopMotionAwareWake` refinement only shrinks already detected wake into light
+  sleep under its stable-posture/motion gates. Its default is off. If enabled, compare its before/after
+  intervals as well as the original classifier output; it is not a remedy for missed quiet waking.
 - Sparse-motion handling, transition smoothing and session/fragment selection may omit or relabel
   wake periods. Older persisted stages can already contain filled gaps; a presentation change cannot
   reconstruct the original observations.
@@ -95,7 +100,10 @@ oversized import cannot be rounded into an admissible window.
 A further mismatch came from the established leading-fragment policy: Sleep omitted a brief,
 essentially sleepless pre-onset fragment, while daily and edited-day aggregation retained it. That
 policy now lives in the shared accounting helper; all three paths use its onset. Genuine first sleep
-episodes of at least 20 minutes remain included. Existing onset, nap, confidence, result-change and
+episodes of at least 20 minutes remain included. Edited-day selection also used a different ranking: asleep totals could promote a long daytime nap
+above a fragmented main night that Sleep and `analyzeDay` selected by its real bounds. When exact ends
+are supplied, edited-day accounting now calls their same bounds-based group selector. The legacy
+compatibility path remains for callers without ends. Existing onset, nap, confidence, result-change and
 read-window regressions are also wired into the iPhone test target.
 
 The V3 comparison route is retained in Debug builds, alongside its implementation and resources.
@@ -119,3 +127,23 @@ experimental candidate on held-out nights, with special attention to quiet wakin
 A staging-accuracy claim needs an independent reference such as PSG with expert labels, rather than
 agreement between two consumer wearables. A full classifier rewrite is not justified by the reported
 inter-device difference alone.
+
+The repository already contains `Tools/SleepPSG`, including a port-consistency check and per-stage
+precision/recall/F1 and stage-fraction reporting against PSG data. Extend that evaluation path before
+commissioning another staging implementation. No PSG dataset was supplied or physiological comparison
+run in this task; passing the tool's regression suite only verifies its implementation consistency.
+
+
+## Regression execution notes
+
+The first follow-up product revision (`bf70a7a`) passed all Swift package/tool CI jobs, including
+2,182 analytics tests, 34 SleepPSG tests and 13 SleepBench tests. Its broader macOS-hosted app run
+compiled successfully and executed 2,330 tests (two skipped), but failed a pre-existing backup recovery
+path-text assertion. The assertion now parses the reported recovery path, resolves filesystem symlinks
+and compares the exact file identity; verification of the snapshot's database contents remains intact.
+The final run also includes the subsequently identified edited-night/nap selection regression.
+
+Local checks: 342 Python repository/tool tests passed; 234 decoder tests completed with one intentional
+skip; upgrade identity/migration checks, localization audit, doc-comment lint and diff checks passed.
+The derived inventory was refreshed with the guarded authority-migration flow against `f59b8b2`,
+with explicit Swift-only dispositions for the new iPhone accounting helpers.

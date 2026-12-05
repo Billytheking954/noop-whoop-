@@ -576,8 +576,17 @@ public enum SleepStageTotals {
             // blocks split by a short wake gap into the main-night GROUP and SUM that group's stages, so the
             // edit/recompute seam reports the SAME night `analyzeDay` does (a briefly-interrupted main sleep
             // is one night, not the longer fragment only). Naps outside the group remain their own rows.
-            let group = mainNightGroupIndicesByStages(blocks, onsetByStart: onsetByStart, offsetSec: offsetSec,
+            let group: [Int]?
+            if let endByStart, blocks.allSatisfy({ endByStart[$0.startTs] != nil }) {
+                // With real bounds, select the same night as Sleep and analyzeDay. Ranking edited
+                // blocks by asleep totals instead can promote a long daytime nap over a fragmented night.
+                group = mainNightGroupIndices(blocks.map {
+                    NightBlock(start: onsetByStart[$0.startTs] ?? $0.startTs, end: endByStart[$0.startTs]!)
+                }, offsetSec: offsetSec, habitualMidsleepSec: habitualMidsleepSec)
+            } else {
+                group = mainNightGroupIndicesByStages(blocks, onsetByStart: onsetByStart, offsetSec: offsetSec,
                                                       habitualMidsleepSec: habitualMidsleepSec)
+            }
             // Use explicit edited bounds when available. Unrecorded gaps remain unclassified.
             if let group {
                 // #259: trim each SELECTED block's stages to its EFFECTIVE onset before summing. A hand-edited

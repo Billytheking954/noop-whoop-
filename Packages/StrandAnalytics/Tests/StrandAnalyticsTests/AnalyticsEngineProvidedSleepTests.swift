@@ -189,4 +189,27 @@ final class AnalyticsEngineProvidedSleepTests: XCTestCase {
         XCTAssertEqual(edited.sleep.efficiency, result.daily.efficiency)
     }
 
+    func testEditedDayDoesNotPromoteLongNapOverFragmentedMainNight() throws {
+        let day = "2026-07-27"
+        let start = AnalyticsEngine.dayStartUtcSeconds(day)
+        let mainEnd = start + 420 * 60
+        let napStart = start + 14 * 3600
+        let napEnd = napStart + 300 * 60
+        let main = SleepSession(start: start, end: mainEnd, efficiency: 0.9,
+            stages: [.init(start: start, end: start + 100 * 60, stage: "light"),
+                     .init(start: start + 100 * 60, end: mainEnd, stage: "wake")], restingHR: nil, avgHRV: nil)
+        let nap = SleepSession(start: napStart, end: napEnd, efficiency: 1,
+            stages: [.init(start: napStart, end: napEnd, stage: "light")], restingHR: nil, avgHRV: nil)
+        let result = AnalyticsEngine.analyzeDay(day: day, profile: profile, providedSleep: [main, nap])
+        let edited = try XCTUnwrap(SleepStageTotals.dailyAggregateHonoringEditsWithBounds(
+            detected: [(startTs: start, stagesJSON: AnalyticsEngine.encodeStages(main.stages)),
+                       (startTs: napStart, stagesJSON: AnalyticsEngine.encodeStages(nap.stages))],
+            edited: [start: AnalyticsEngine.encodeStages(main.stages)],
+            onsetByStart: [start: start, napStart: napStart],
+            endByStart: [start: mainEnd, napStart: napEnd]))
+        XCTAssertEqual(result.daily.totalSleepMin, 100)
+        XCTAssertEqual(edited.sleep.totalSleepMin, result.daily.totalSleepMin)
+        XCTAssertEqual(edited.sleep.efficiency, result.daily.efficiency)
+    }
+
 }

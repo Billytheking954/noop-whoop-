@@ -567,9 +567,9 @@ public enum AnalyticsEngine {
         // detector left split because the wake gap was longer than its sparse-gravity bridge, or a true
         // biphasic night) is scored as ONE night via `mainNightGroupIndices`: it bridges adjacent blocks
         // whose gap is < `gapBridgeMaxMin`, scores the bridged span, and returns ALL the fragments in the
-        // winning group. The AASM aggregate below then SUMS the group's stages — in-bed is the SUM of each
-        // fragment's own in-bed span (the inter-fragment wake gap is NOT part of any fragment, so it is
-        // excluded and we do NOT invent WASO for it). A day with no bridgeable gap collapses to the single
+        // winning group. Accounting below clips and deduplicates stages over the displayed night window;
+        // inter-fragment gaps remain unknown and withhold whole-window efficiency. A day with no bridgeable
+        // gap collapses to the single
         // block the bare `mainNightIndex` would pick. Intelligence / the Ledger / the Sleep tab all read
         // this SAME group (the seam below passes the same `gapBridgeMaxMin`), so #525 does not regress.
         let mainGroupIdx = SleepStageTotals.mainNightGroupIndices(

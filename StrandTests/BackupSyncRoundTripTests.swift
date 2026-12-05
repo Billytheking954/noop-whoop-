@@ -732,7 +732,12 @@ final class BackupSyncRoundTripTests: XCTestCase {
             }
         XCTAssertEqual(snapshots.count, 1, "Recovery verification must select only the main SQLite snapshot")
         let recovery = try XCTUnwrap(snapshots.first)
-        XCTAssertTrue(message.contains(recovery.path), "The verified file must be the recovery snapshot named in the error")
+        let reportedPath = try XCTUnwrap(message.components(separatedBy: "Recovery snapshot: ")
+            .dropFirst().first?.components(separatedBy: ". Recovery error:").first, message)
+        // Foundation can spell the macOS temporary directory through /var or its /private/var target.
+        // Compare the exact resolved file, preserving the recovery identity check across either spelling.
+        XCTAssertEqual(URL(fileURLWithPath: reportedPath).resolvingSymlinksInPath().path,
+                       recovery.resolvingSymlinksInPath().path, message)
         XCTAssertEqual(try deviceRows(in: recovery), ["wal-only-row"])
         XCTAssertTrue(StoreWriteBarrier.isSuspended)
     }
