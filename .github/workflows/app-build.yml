@@ -104,9 +104,6 @@ jobs:
             xcrun simctl boot "$PHONE_ID"
             xcrun simctl bootstatus "$PHONE_ID" -b
             xcrun simctl install "$PHONE_ID" "$APP"
-            xcrun simctl status_bar "$PHONE_ID" override --time '9:41' --dataNetwork wifi \
-              --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 \
-              --batteryState unplugged --batteryLevel 76
             mkdir -p "build/iphone-screenshots/$TYPE"
             xcrun simctl ui "$PHONE_ID" appearance dark
             for SCREEN in root dashboard sleep sleep-stages recovery strain stress stress-timeline health timeline workouts activity trends trends-chart; do
