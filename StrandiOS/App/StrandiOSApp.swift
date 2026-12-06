@@ -568,6 +568,12 @@ private struct iOSRootView: View {
 /// DEBUG-only screenshot harness. Maps `--demo-screen <name>` to a single screen so a seeded
 /// simulator build can be captured deterministically (verification + marketing). Stripped from Release.
 enum DemoScreens {
+    static var focus: String? {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "--demo-focus"), i + 1 < args.count else { return nil }
+        return args[i + 1]
+    }
+
     /// The screen named by `--demo-screen <name>`, or nil if the arg is absent/unknown.
     static var requested: AnyView? {
         let args = CommandLine.arguments

@@ -750,6 +750,7 @@ private struct OverlayChart: View {
         let title: String
         let date: Date
         let norm: Double
+        let segment: String
     }
 
     /// Everything `body` derives from `series`, computed ONCE per data change instead
@@ -781,13 +782,6 @@ private struct OverlayChart: View {
         /// Because 60 < `markThreshold`, whenever marks ARE shown no series was
         /// downsampled, so every dot sits on a real full-resolution vertex.
         static let pointMarkGate = 60
-        /// Above this many points per series the DRAWN line is downsampled; at or
-        /// below it the series passes through untouched. Same constants as
-        /// StrandDesign's `ChartDownsample` (TrendChart / OverviewHRChart), applied
-        /// per overlaid series so bucketing never crosses a series boundary.
-        static let markThreshold = 120
-        static let targetVertices = 400
-
         init(series: [CompareSeries]) {
             var drawn: [Plot] = []
             var caps: [Plot] = []
@@ -797,7 +791,7 @@ private struct OverlayChart: View {
 
             for s in series {
                 densest = max(densest, s.rows.count)
-                var pts: [Plot] = []
+                var pts: [TrendPoint] = []
                 pts.reserveCapacity(s.rows.count)
                 for row in s.rows {
                     byDay[row.day, default: [:]][s.id] = row.value
@@ -810,12 +804,17 @@ private struct OverlayChart: View {
                     } else {
                         continue // unparseable day: not plottable (as before)
                     }
-                    pts.append(Plot(title: s.metric.title, date: d, norm: s.normalized(row.value)))
+                    pts.append(TrendPoint(date: d, value: s.normalized(row.value)))
                 }
-                if let row = s.rows.last, let d = dateCache[row.day] ?? parseCompareDay(row.day) {
-                    caps.append(Plot(title: s.metric.title, date: d, norm: s.normalized(row.value)))
+                let segments = segmentedTrendPoints(pts, maximumStep: 90_000)
+                let reduced = ChartDownsample.minMaxBucketed(
+                    segments, threshold: ChartDownsample.markThreshold, targetCount: ChartDownsample.targetVertices
+                )
+                let plots = reduced.map {
+                    Plot(title: s.metric.title, date: $0.date, norm: $0.value, segment: s.id + ":" + $0.segment)
                 }
-                drawn.append(contentsOf: Model.minMaxBucketed(pts))
+                if let latest = plots.last { caps.append(latest) }
+                drawn.append(contentsOf: plots)
             }
 
             plots = drawn
@@ -825,57 +824,7 @@ private struct OverlayChart: View {
             showsPointMarks = densest <= Model.pointMarkGate
         }
 
-        /// Min/max-per-bucket downsample of ONE series' plot points, mirroring
-        /// `ChartDownsample.minMaxBucketed` in StrandDesign: each interior bucket
-        /// contributes its lowest and highest sample in time order, so every visible
-        /// peak and trough survives and the line silhouette is unchanged at normal
-        /// chart widths; first and last points are always kept. Pure + deterministic.
-        static func minMaxBucketed(_ points: [Plot]) -> [Plot] {
-            let n = points.count
-            guard n > markThreshold, n > 2 else { return points }
 
-            // Reserve the first and last; bucket the interior. Each bucket yields up
-            // to 2 vertices (min+max), so aim for ~targetVertices/2 buckets.
-            let first = points[0]
-            let last = points[n - 1]
-            let interior = n - 2
-            let bucketCount = max(1, (targetVertices - 2) / 2)
-            guard bucketCount < interior else { return points }
-
-            var out: [Plot] = []
-            out.reserveCapacity(targetVertices)
-            out.append(first)
-
-            var lastEmittedDate = first.date
-            for b in 0..<bucketCount {
-                // Interior indices [1 ... n-2] split into `bucketCount` contiguous ranges.
-                let lo = 1 + (b * interior) / bucketCount
-                let hi = 1 + ((b + 1) * interior) / bucketCount // exclusive
-                guard lo < hi else { continue }
-
-                var minIdx = lo, maxIdx = lo
-                var i = lo + 1
-                while i < hi {
-                    if points[i].norm < points[minIdx].norm { minIdx = i }
-                    if points[i].norm > points[maxIdx].norm { maxIdx = i }
-                    i += 1
-                }
-
-                // Emit the two extremes in chronological order, skipping duplicates
-                // (monotone bucket yields one point) and any whose date would not
-                // advance (keeps the day-keyed `Plot.id` unique for Chart's diffing).
-                let lowFirst = minIdx <= maxIdx
-                let aIdx = lowFirst ? minIdx : maxIdx
-                let bIdx = lowFirst ? maxIdx : minIdx
-                for idx in [aIdx, bIdx] where points[idx].date > lastEmittedDate {
-                    out.append(points[idx])
-                    lastEmittedDate = points[idx].date
-                }
-            }
-
-            if last.date > lastEmittedDate { out.append(last) }
-            return out
-        }
     }
 
     /// Fingerprint of the model's inputs, same idiom as `CompareView.correlationKey`:
@@ -915,10 +864,11 @@ private struct OverlayChart: View {
         Chart(model.plots) { p in
             LineMark(
                 x: .value("Date", p.date),
-                y: .value("Normalized", p.norm)
+                y: .value("Normalized", p.norm),
+                series: .value("Recorded segment", p.segment)
             )
-            .interpolationMethod(.catmullRom)
-            .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+            .interpolationMethod(.linear)
+            .lineStyle(StrokeStyle(lineWidth: NoopChartStyle.traceWidth, lineCap: .round, lineJoin: .round))
             .foregroundStyle(by: .value("Metric", p.title))
 
             // Per-point dots are only legible on sparse series; on a dense window they
@@ -990,10 +940,7 @@ private struct OverlayChart: View {
                         let cx = px + plot.minX
                         let dayValues = model.valuesByDay[snap.day] ?? [:]
                         // Vertical crosshair at the hovered day.
-                        Rectangle()
-                            .fill(StrandPalette.hairlineStrong)
-                            .frame(width: 1, height: geo.size.height)
-                            .position(x: cx, y: geo.size.height / 2)
+                        CrosshairRule(x: cx, height: plot.height).offset(y: plot.minY)
 
                         // Dot on each series at this day (where it has a value).
                         ForEach(series) { s in
@@ -1017,7 +964,6 @@ private struct OverlayChart: View {
                         )
                     }
                 }
-                .animation(StrandMotion.fade, value: hoverX)
                 .contentShape(Rectangle())
                 .onContinuousHover(coordinateSpace: .local) { phase in
                     switch phase {
@@ -1026,20 +972,9 @@ private struct OverlayChart: View {
                     }
                 }
                 #if os(iOS)
-                // Touch input never fires onContinuousHover (pointer-only), so on iPhone /
-                // iPad-without-pointer the crosshair + value tooltip would be unreachable.
-                // Drive the same hoverX via tap (single touch-down) and drag-to-scrub across
-                // days. minimumDistance:0 keeps the first touch responsive; a clearly vertical
-                // pan is still claimed by the parent ScrollView.
-                .gesture(
-                    SpatialTapGesture(coordinateSpace: .local)
-                        .onEnded { hoverX = $0.location.x }
-                        .exclusively(before:
-                            DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                                .onChanged { hoverX = $0.location.x }
-                                .onEnded { _ in hoverX = nil }
-                        )
-                )
+                .noopChartScrub(enabled: !model.dayIndex.isEmpty) { location in
+                    hoverX = location.map { min(max($0.x, plot.minX), plot.maxX) }
+                }
                 #endif
             }
         }
@@ -1065,10 +1000,16 @@ private struct OverlayChart: View {
             let mid = (lo + hi) / 2
             if index[mid].date < date { lo = mid + 1 } else { hi = mid }
         }
-        if lo == 0 { return index[0] }
-        if lo == index.count { return index[index.count - 1] }
-        let before = index[lo - 1], after = index[lo]
-        return date.timeIntervalSince(before.date) <= after.date.timeIntervalSince(date) ? before : after
+        let selected: (day: String, date: Date)
+        if lo == 0 {
+            selected = index[0]
+        } else if lo == index.count {
+            selected = index[index.count - 1]
+        } else {
+            let before = index[lo - 1], after = index[lo]
+            selected = date.timeIntervalSince(before.date) <= after.date.timeIntervalSince(date) ? before : after
+        }
+        return abs(selected.date.timeIntervalSince(date)) <= 43_200 ? selected : nil
     }
 }
 

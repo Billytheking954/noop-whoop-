@@ -35,7 +35,7 @@ private struct NoopChartScrub: ViewModifier {
             .onEnded { _ in onPosition(nil) }
         content
             .gesture(scrub, including: enabled ? .all : .none)
-            .onChange(of: tracking) { _, active in
+            .onChangeCompat(of: tracking) { active in
                 if !active { onPosition(nil) }
             }
     }

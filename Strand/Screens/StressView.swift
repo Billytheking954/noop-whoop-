@@ -310,6 +310,7 @@ struct StressView: View {
                     // keeps reading `hours`: the totals bar's shares still have to sum to the day.
                     // Only the line and its ruler follow the finer read.
                     DaytimeLoadLine(hours: day.timeline)
+                        .id("stress-timeline")
 
                     Divider().overlay(StrandPalette.hairline)
 
@@ -1001,6 +1002,7 @@ enum StressMath {
 
 struct DaytimeLoadLine: View {
     let hours: [DaytimeStress.HourPoint]
+    var allowsInspection = true
 
     @State private var selection: Double?
 
@@ -1046,13 +1048,14 @@ struct DaytimeLoadLine: View {
                 }
                 .contentShape(Rectangle())
                 .onContinuousHover { phase in
+                    guard allowsInspection else { return }
                     switch phase {
                     case .active(let position): select(position, width: size.width)
                     case .ended: selection = nil
                     }
                 }
                 #if os(iOS)
-                .noopChartScrub(enabled: !hours.isEmpty) { select($0, width: size.width) }
+                .noopChartScrub(enabled: allowsInspection && !hours.isEmpty) { select($0, width: size.width) }
                 #endif
             }
             .frame(height: 108)

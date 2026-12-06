@@ -1035,6 +1035,7 @@ struct SleepView: View {
                     stageBreakdownRows(s, palette: style.stagePalette)
             }
         )
+        .id("sleep-stages")
     }
 
     /// #407 — the per-epoch movement/restlessness strip drawn UNDER the hypnogram, on the SAME timeline.
@@ -1800,10 +1801,10 @@ struct SleepView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityLabel("Heart Rate")
         } else if !buckets.isEmpty {
+            let bpms = buckets.map(\.bpm)
+            let lo = (bpms.min() ?? 40) - 5
+            let hi = (bpms.max() ?? 90) + 5
             Canvas { ctx, size in
-                let bpms = buckets.map(\.bpm)
-                let lo = (bpms.min() ?? 40) - 5
-                let hi = (bpms.max() ?? 90) + 5
                 func point(_ b: HRBucket) -> CGPoint {
                     let rel = TimeInterval(b.ts) - nightStartTs
                     let x = CGFloat(min(1, max(0, (rel - origin) / span))) * size.width
@@ -1904,6 +1905,12 @@ struct SleepView: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay {
+                NightHeartRateInspection(
+                    samples: buckets.map { TrendPoint(date: Date(timeIntervalSince1970: Double($0.ts)), value: $0.bpm) },
+                    start: night.onsetDate.addingTimeInterval(origin), duration: span, bpmRange: lo...hi
+                )
+            }
             .accessibilityLabel(Text("Heart Rate"))
         } else {
             Text("No heart-rate detail for this night")
@@ -2715,6 +2722,59 @@ private struct SleepPerformanceNightScene: View {
             p.addLine(to: CGPoint(x: w, y: h))
             p.closeSubpath()
         }
+    }
+}
+
+private struct NightHeartRateInspection: View {
+    let samples: [TrendPoint]
+    let start: Date
+    let duration: TimeInterval
+    let bpmRange: ClosedRange<Double>
+    @State private var position: CGPoint?
+
+    var body: some View {
+        GeometryReader { geometry in
+            let size = geometry.size
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                if let position {
+                    let fraction = Double(min(1, max(0, position.x / max(1, size.width))))
+                    let cursor = start.addingTimeInterval(fraction * duration)
+                    let sample = nearestTrendPoint(to: cursor, in: samples, maximumDistance: 30)
+                    let x = sample.map {
+                        size.width * CGFloat(min(1, max(0, $0.date.timeIntervalSince(start) / duration)))
+                    } ?? min(max(0, position.x), size.width)
+                    let y = sample.map {
+                        size.height * CGFloat(1 - ($0.value - bpmRange.lowerBound) / (bpmRange.upperBound - bpmRange.lowerBound))
+                    }
+                    CrosshairRule(x: x, height: size.height)
+                    if let y {
+                        HighlightDot(color: StrandPalette.restColor, diameter: 6).position(x: x, y: y)
+                    }
+                    PositionedTooltip(
+                        anchor: CGPoint(x: x, y: y ?? size.height / 2),
+                        container: size,
+                        tooltip: ChartTooltip(
+                            value: sample.map { String(localized: "\(Int($0.value.rounded())) bpm") }
+                                ?? String(localized: "No data"),
+                            label: (sample?.date ?? cursor).formatted(.dateTime.hour().minute()),
+                            accent: sample == nil ? nil : StrandPalette.restColor
+                        )
+                    )
+                }
+            }
+            .contentShape(Rectangle())
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let location): position = location
+                case .ended: position = nil
+                }
+            }
+            #if os(iOS)
+            .noopChartScrub { position = $0 }
+            #endif
+        }
+        .accessibilityHidden(true)
     }
 }
 

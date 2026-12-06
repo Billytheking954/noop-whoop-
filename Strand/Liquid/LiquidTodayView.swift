@@ -39,7 +39,7 @@ struct LiquidTodayView: View {
     @AppStorage(DashboardCardPrefs.selectionKey) private var dashboardCardsRaw = ""
     /// #today-hosted-cards: the ordered Trends/Sleep cards the user has hosted in Today. Empty by default
     /// (opt-in); rendered by the `.addedCards` section. Shared @AppStorage key with Android.
-    @AppStorage(HostedCardPrefs.selectionKey) private var hostedCardsRaw = ""
+    @AppStorage(HostedCardPrefs.selectionKey) private var hostedCardsRaw = LiquidTodayView.defaultHostedCardsRaw
     /// #989 parity with classic Today + Android: the hydration card is opt-in twice over — the feature
     /// toggle AND an explicit add in CUSTOMISE. Liquid filtered on neither, so a user who added the card
     /// and later switched the feature off kept a permanently-blank row.
@@ -105,8 +105,27 @@ struct LiquidTodayView: View {
     // #today-layout (parity with Android): the user-chosen section order, persisted under the byte-identical
     // "today.sectionOrder" key the Android TodayLayoutPrefs uses. Reordered via the Arrange sheet (native
     // drag-to-reorder rows); every section always renders (decode inserts a missing one at its default spot).
-    @AppStorage(TodayLayoutPrefs.orderKey) private var sectionOrderRaw = ""
+    @AppStorage(TodayLayoutPrefs.orderKey) private var sectionOrderRaw = LiquidTodayView.defaultSectionOrderRaw
     @AppStorage(TodayLayoutPrefs.hiddenKey) private var hiddenSectionsRaw = ""
+    private static var defaultHostedCardsRaw: String {
+        #if os(iOS)
+        HostedCardPrefs.encode([.stressToday])
+        #else
+        ""
+        #endif
+    }
+
+    private static var defaultSectionOrderRaw: String {
+        #if os(iOS)
+        TodayLayoutPrefs.encode([
+            .hero, .liveSession, .synthesis, .addedCards, .workouts, .heartRate, .yourCards,
+            .keyMetrics, .recoveryVitals, .menstrualCycle, .journal
+        ])
+        #else
+        ""
+        #endif
+    }
+
     private var sectionOrder: [TodaySection] {
         TodayLayoutPrefs.visibleOrder(orderRaw: sectionOrderRaw, hiddenRaw: hiddenSectionsRaw)
     }
@@ -375,7 +394,7 @@ struct LiquidTodayView: View {
                         case .workouts: lastWorkoutsSection
                         case .heartRate: heartRateSection
                         case .recoveryVitals: recoveryVitalsSection
-                        case .yourCards: yourCardsSection
+                        case .yourCards: yourCardsSection.id("dashboard")
                         case .menstrualCycle:
                             if selectedDayOffset == 0 { MenstrualCycleHomeCard() }
                         // #656: the persistent journal widget (last-7-days strip + tap-through). Now a
@@ -411,6 +430,13 @@ struct LiquidTodayView: View {
             #endif
         }
         .coordinateSpace(name: Self.pullSpace)
+        #if os(iOS) && DEBUG
+        .task(id: dataLoaded) {
+            if dataLoaded, DemoScreens.focus == "dashboard" {
+                proxy.scrollTo("dashboard", anchor: .top)
+            }
+        }
+        #endif
         #if os(iOS)
         // #697 parity: ScreenScaffold already stops a vertical scroll from drifting/bouncing the
         // screen left-right on every other tab. Liquid Today runs its own ScrollView (not
@@ -841,10 +867,10 @@ struct LiquidTodayView: View {
             // only the display. `DaytimeLoadLine` is the tab's OWN line, so the host cannot drift into
             // a second drawing of the same day.
             NoopCard(tint: StressRamp.calm) {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: NoopMetrics.cardInnerSpacing) {
                     Text("Stress through the day").strandOverline()
                     if hostedStressHours.contains(where: { $0.level != nil }) {
-                        DaytimeLoadLine(hours: hostedStressHours)
+                        DaytimeLoadLine(hours: hostedStressHours, allowsInspection: false)
                     } else {
                         // The honest blank: only waking hours score and an hour needs enough heart
                         // rate, so early morning is empty by construction rather than by failure.
@@ -1179,15 +1205,19 @@ struct LiquidTodayView: View {
                             .background(Capsule().fill(StrandPalette.chargeColor.opacity(0.14))
                                 .overlay(Capsule().strokeBorder(StrandPalette.chargeColor.opacity(0.3), lineWidth: 1)))
                     }
-                    HStack(spacing: 5) {
-                        Circle().fill(StrandPalette.chargeColor).frame(width: 6, height: 6)
-                        Text(chargeDisplay.stateLabel)
-                            .font(StrandFont.caption.weight(.bold))
-                            .foregroundStyle(StrandPalette.chargeColor)
+                    if case .scored = chargeDisplay {
+                        EmptyView()
+                    } else {
+                        HStack(spacing: 5) {
+                            Circle().fill(StrandPalette.chargeColor).frame(width: 6, height: 6)
+                            Text(chargeDisplay.stateLabel)
+                                .font(StrandFont.caption.weight(.bold))
+                                .foregroundStyle(StrandPalette.chargeColor)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Capsule().strokeBorder(StrandPalette.chargeColor.opacity(0.3), lineWidth: 1))
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Capsule().strokeBorder(StrandPalette.chargeColor.opacity(0.3), lineWidth: 1))
                 }
                 .fixedSize(horizontal: true, vertical: false)   // pills keep their natural width — no "Calibrating" wrap
             }

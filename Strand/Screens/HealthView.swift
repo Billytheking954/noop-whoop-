@@ -270,32 +270,6 @@ private struct HeartRateSection: View {
         }
     }
 
-    /// A short, time-stamped HR series for the hero chart (newest last).
-    /// Prefers the accumulated live-HR time-series — that's what a "live" graph should show, and it
-    /// keeps growing even when the strap streams HR but sparse R-R (#105). Falls back to R-R-derived
-    /// beats, then a flat line at the current HR. The R-R / flat fallbacks have no real per-sample
-    /// timestamps, so we synthesise a 1 Hz trailing window ending "now" — the x-axis still reads as
-    /// clock time and scrolls, matching the live buffer's behaviour (#198).
-    private func hrSeries(_ hr: Int?) -> [LiveHRSample] {
-        if hrHistory.count > 1 { return hrHistory }
-        let beats = live.rr.suffix(60).compactMap { rr -> Double? in
-            rr > 0 ? 60_000.0 / Double(rr) : nil
-        }
-        if beats.count > 1 { return Self.synthesiseSeries(beats) }
-        if let hr = hr { return Self.synthesiseSeries([Double(hr), Double(hr)]) }
-        return []
-    }
-
-    /// Wrap a bare value series in trailing 1 Hz timestamps ending at `Date()`, so the
-    /// fallbacks (R-R-derived beats, flat line) chart on the same time x-axis as the live buffer.
-    private static func synthesiseSeries(_ values: [Double]) -> [LiveHRSample] {
-        let now = Date()
-        let n = values.count
-        return values.enumerated().map { i, v in
-            LiveHRSample(date: now.addingTimeInterval(Double(i - (n - 1))), bpm: v)
-        }
-    }
-
     var body: some View {
         // Compute the derived live values ONCE per body pass and thread them into the
         // subviews, instead of re-evaluating heavy computed properties multiple times.
@@ -303,7 +277,7 @@ private struct HeartRateSection: View {
         let hasLiveHR = displayHR != nil
         let fraction = hrFraction(displayHR)
         let zone = hrZone(fraction)
-        let series = hrSeries(displayHR)
+        let series = hrHistory
 
         return VStack(alignment: .leading, spacing: NoopMetrics.gap) {
             SectionHeader("Heart Rate", overline: "Live", trailing: hrIsDerived ? String(localized: "from R-R") : nil)
@@ -399,141 +373,25 @@ struct LiveHRSample: Identifiable, Equatable {
     let bpm: Double
 }
 
-/// The live HR hero chart: a zone-gradient line + soft area over a real **time** x-axis
-/// (hour:minute:second), so the trace visibly scrolls as new samples arrive. Replaces the
-/// axis-less Sparkline on this hero (#198) — an iPhone user has no hover, so the visible
-/// clock axis is the fix. Built on Swift Charts; the strict rolling 3-minute window comes
-/// from the caller's 1 Hz-sampled, 180-capped buffer (HeartRateSection.hrHistory, #941).
-///
-/// Hover/tooltip (previously missing): reuses the same `CrosshairRule`/`HighlightDot`/`PositionedTooltip`/
-/// `ChartTooltip` components `TrendChart`'s `chartOverlay` uses — no new mechanism. No downsampling here:
-/// the buffer is already capped at 180 samples (#941) and this IS the live, in-progress trace, so every
-/// sample stays significant.
+/// Recorded live telemetry with its actual arrival times. Until two samples arrive the
+/// containing card shows the current reading on its own.
 private struct LiveTimeChart: View {
-    var samples: [LiveHRSample]
-    /// The gradient the line/area is stroked with (the current HR-zone band).
-    var gradient: Gradient
-
-    /// The x-position the cursor is hovering, in chart-local coordinates.
-    @State private var hoverX: CGFloat? = nil
-
-    /// Auto-fitted y bounds with a little headroom so the trace never kisses the edges.
-    private var yDomain: ClosedRange<Double> {
-        let values = samples.map(\.bpm)
-        guard let lo = values.min(), let hi = values.max() else { return 0...1 }
-        if lo == hi { return (lo - 5)...(hi + 5) }
-        let pad = (hi - lo) * 0.12
-        return (lo - pad)...(hi + pad)
-    }
-
-    /// A vertical gradient keyed bottom→top so the stroke colour tracks the zone band.
-    private var lineGradient: LinearGradient {
-        LinearGradient(gradient: gradient, startPoint: .bottom, endPoint: .top)
-    }
-
-    /// The lightest stop of the zone gradient, used to tint the area wash.
-    private var areaTint: Color {
-        StrandPalette.sample(stops: gradient.stops, at: 0.85)
-    }
-
-    /// The sample nearest a given chart-local x, matching `TrendChart.nearestPoint`.
-    private func nearestSample(toX x: CGFloat, proxy: ChartProxy, plot: CGRect) -> LiveHRSample? {
-        guard !samples.isEmpty else { return nil }
-        let relX = x - plot.minX
-        guard let date: Date = proxy.value(atX: relX) else { return nil }
-        return samples.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) })
-    }
-
-    // Map a bpm value onto the unit interval for gradient sampling, same idiom as `TrendChart.unit`.
-    private func unit(_ value: Double) -> Double {
-        let lo = yDomain.lowerBound, hi = yDomain.upperBound
-        guard hi > lo else { return 0 }
-        return min(max((value - lo) / (hi - lo), 0), 1)
-    }
+    let samples: [LiveHRSample]
+    let gradient: Gradient
 
     var body: some View {
-        Chart(samples) { s in
-            AreaMark(
-                x: .value("Time", s.date),
-                y: .value("BPM", s.bpm)
-            )
-            .interpolationMethod(.catmullRom)
-            .foregroundStyle(
-                LinearGradient(
-                    colors: [areaTint.opacity(0.24), Color.clear],
-                    startPoint: .top, endPoint: .bottom
-                )
-            )
-
-            LineMark(
-                x: .value("Time", s.date),
-                y: .value("BPM", s.bpm)
-            )
-            .interpolationMethod(.catmullRom)
-            .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-            .foregroundStyle(lineGradient)
-        }
-        .chartYScale(domain: yDomain)
-        // catmullRom overshoots on sharp HR turns and the area fill draws unclipped — clip the
-        // plot so nothing bleeds below the card (mirrors TrendChart's fix for #104).
-        .chartPlotStyle { plotArea in plotArea.clipped() }
-        .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                AxisGridLine().foregroundStyle(StrandPalette.hairline.opacity(0.4))
-                AxisValueLabel(format: .dateTime.hour().minute().second())
-                    .foregroundStyle(StrandPalette.textTertiary)
-                    .font(StrandFont.footnote)
-            }
-        }
-        .chartYAxis {
-            AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { _ in
-                AxisGridLine().foregroundStyle(StrandPalette.hairline.opacity(0.4))
-                AxisValueLabel().foregroundStyle(StrandPalette.textTertiary)
-                    .font(StrandFont.footnote)
-            }
-        }
-        .chartOverlay { proxy in
-            GeometryReader { geo in
-                let plot = proxy.plotRectCompat(in: geo)
-                ZStack(alignment: .topLeading) {
-                    if let hx = hoverX,
-                       let s = nearestSample(toX: hx, proxy: proxy, plot: plot),
-                       let px = proxy.position(forX: s.date),
-                       let py = proxy.position(forY: s.bpm) {
-                        let cx = px + plot.minX
-                        let cy = py + plot.minY
-                        let color = StrandPalette.sample(stops: gradient.stops, at: unit(s.bpm))
-                        CrosshairRule(x: cx, height: geo.size.height)
-                        HighlightDot(color: color).position(x: cx, y: cy)
-                        PositionedTooltip(
-                            anchor: CGPoint(x: cx, y: cy),
-                            container: geo.size,
-                            tooltip: ChartTooltip(
-                                value: String(localized: "\(Int(s.bpm.rounded())) bpm"),
-                                label: s.date.formatted(.dateTime.hour().minute().second()),
-                                accent: color
-                            )
-                        )
-                    }
-                }
-                .animation(StrandMotion.fade, value: hoverX)
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
-                .contentShape(Rectangle())
-                .onContinuousHover(coordinateSpace: .local) { phase in
-                    // Non-animating transaction: otherwise crossing the plot edge re-runs the line's
-                    // draw-on animation and flickers the curve (mirrors TrendChart #104).
-                    var tx = Transaction()
-                    tx.disablesAnimations = true
-                    withTransaction(tx) {
-                        switch phase {
-                        case .active(let location): hoverX = location.x
-                        case .ended: hoverX = nil
-                        }
-                    }
-                }
-            }
-        }
-        .clipped()
+        let readings = samples.map { TrendPoint(date: $0.date, value: $0.bpm) }
+        let points = segmentedTrendPoints(readings, maximumStep: 2.25)
+        OverviewHRChart(
+            points: points,
+            gradient: gradient,
+            valueRange: HostedTrendData.valueRange(points, fallback: 40...120),
+            height: NoopMetrics.chartHeight,
+            touchScrub: true,
+            valueFormat: { String(localized: "\(Int($0.rounded())) bpm") },
+            dateFormat: { $0.formatted(.dateTime.hour().minute().second()) },
+            selectionTolerance: 1.125
+        )
     }
 }
 

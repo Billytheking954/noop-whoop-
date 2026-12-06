@@ -44,7 +44,20 @@ struct TrendsView: View {
         }
     }
 
+    private enum FeaturedScore: CaseIterable {
+        case charge, rest, effort
+
+        var title: String {
+            switch self {
+            case .charge: String(localized: "Charge")
+            case .rest: String(localized: "Rest")
+            case .effort: String(localized: "Effort")
+            }
+        }
+    }
+
     @State private var range: Range = .quarter
+    @State private var featuredScore: FeaturedScore = .charge
 
     // #436 — shareable offline trends report (PDF over a date range). The sheet owns its
     // own range picker; this just presents it with the loaded history.
@@ -315,11 +328,10 @@ struct TrendsView: View {
                         // The Charge / Effort / Rest trio, presented in NOOP's pip language.
                         weekInReview(charge: metrics.recovery, effort: metrics.strain, rest: metrics.rest)
                             .staggeredAppear(index: 1)
-                        rangeBar(recovery: metrics.recovery)
+                        featuredChart(metrics)
+                            .id("trends-chart")
                             .staggeredAppear(index: 2)
-                        heroRecovery(recovery: metrics.recovery)
-                            .staggeredAppear(index: 3)
-                        smallMultiples(hrv: metrics.hrv, rhr: metrics.rhr, strain: metrics.strain)
+                        smallMultiples(hrv: metrics.hrv, rhr: metrics.rhr)
                             .staggeredAppear(index: 4)
                         // Long-horizon training load (CTL/ATL/TSB). Uses the FULL history, not the
                         // range window — chronic load is inherently a 42-day horizon. Self-hides its
@@ -608,6 +620,38 @@ struct TrendsView: View {
         }
     }
 
+    private func featuredChart(_ metrics: ResolvedMetrics) -> some View {
+        VStack(alignment: .leading, spacing: NoopMetrics.space3) {
+            SegmentedPillControl(FeaturedScore.allCases, selection: $featuredScore,
+                                 adaptsToAvailableWidth: true) { $0.title }
+            switch featuredScore {
+            case .charge:
+                rangeBar(recovery: metrics.recovery)
+                heroRecovery(recovery: metrics.recovery)
+            case .rest:
+                rangeBar(recovery: metrics.rest)
+                metricChart(
+                    title: "Rest", unit: "%", accessibilityTitle: FeaturedScore.rest.title,
+                    metricKey: "sleep_performance", points: metrics.rest.points,
+                    gradient: gradient(StrandPalette.restColor), tip: StrandPalette.restColor,
+                    tint: StrandPalette.restColor, higherIsBetter: true, range: 0...106,
+                    fmt: { "\(Int($0.rounded()))" }
+                )
+            case .effort:
+                rangeBar(recovery: metrics.strain)
+                metricChart(
+                    title: "Effort", unit: "/ \(UnitFormatter.effortScaleMax(effortScale))",
+                    accessibilityTitle: FeaturedScore.effort.title,
+                    metricKey: "strain", points: metrics.strain.points,
+                    gradient: gradient(StrandPalette.effortColor), tip: StrandPalette.effortColor,
+                    tint: StrandPalette.effortColor, higherIsBetter: nil,
+                    range: valueRange(metrics.strain.points, fallback: 0...100),
+                    fmt: { UnitFormatter.effortDisplay($0, scale: effortScale) }
+                )
+            }
+        }
+    }
+
     // MARK: Hero — recovery over time
 
     @ViewBuilder
@@ -663,11 +707,10 @@ struct TrendsView: View {
 
     // MARK: Small multiples — HRV / Resting HR / Day Strain
 
-    private func smallMultiples(hrv: ResolvedMetric, rhr: ResolvedMetric, strain: ResolvedMetric) -> some View {
+    private func smallMultiples(hrv: ResolvedMetric, rhr: ResolvedMetric) -> some View {
         let cols = [GridItem(.adaptive(minimum: 320), spacing: NoopMetrics.gap)]
         let hrvPts = hrv.points
         let rhrPts = rhr.points
-        let strainPts = strain.points
 
         return VStack(alignment: .leading, spacing: NoopMetrics.gap) {
             // No trailing window label — the range bar's overline already states it.
@@ -698,21 +741,6 @@ struct TrendsView: View {
                     higherIsBetter: false,
                     range: valueRange(rhrPts, fallback: 40...80),
                     fmt: { "\(Int($0.rounded()))" }
-                )
-                metricChart(
-                    // Plotted points + range stay on the stored 0–100 scale (line shape unchanged); only the
-                    // displayed numbers + unit follow the Effort-scale toggle, converted inside `fmt`. (#268)
-                    title: "Effort", unit: "/ \(UnitFormatter.effortScaleMax(effortScale))",
-                    accessibilityTitle: String(localized: "Effort"),
-                    metricKey: "strain",
-                    points: strainPts,
-                    // WHOOP: Effort/Strain is always BLUE — a deep→bright blue line, not the amber ramp.
-                    gradient: gradient(StrandPalette.effortColor),
-                    tip: StrandPalette.effortColor,
-                    tint: StrandPalette.effortColor,
-                    higherIsBetter: nil,
-                    range: valueRange(strainPts, fallback: 0...100),
-                    fmt: { UnitFormatter.effortDisplay($0, scale: effortScale) }
                 )
             }
         }

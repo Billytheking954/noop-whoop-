@@ -25,16 +25,21 @@ struct TrainingLoadChart: View {
     /// The x-position the cursor is hovering, in chart-local coordinates.
     @State private var hoverX: CGFloat? = nil
 
-    private var ctlRows: [TrainingLoadCard.Row] {
-        ChartDownsample.minMaxBucketed(rows, threshold: ChartDownsample.markThreshold,
-                                        targetCount: ChartDownsample.targetVertices,
-                                        date: { $0.date }, value: { $0.ctl })
-    }
+    private let ctlRows: [TrainingLoadCard.Row]
+    private let atlRows: [TrainingLoadCard.Row]
+    private let maxY: Double
 
-    private var atlRows: [TrainingLoadCard.Row] {
-        ChartDownsample.minMaxBucketed(rows, threshold: ChartDownsample.markThreshold,
-                                        targetCount: ChartDownsample.targetVertices,
-                                        date: { $0.date }, value: { $0.atl })
+    init(rows: [TrainingLoadCard.Row]) {
+        self.rows = rows
+        self.maxY = max(rows.map { max($0.ctl, $0.atl) }.max() ?? 1, 1)
+        self.ctlRows = ChartDownsample.minMaxBucketed(
+            rows, threshold: ChartDownsample.markThreshold, targetCount: ChartDownsample.targetVertices,
+            date: { $0.date }, value: { $0.ctl }
+        )
+        self.atlRows = ChartDownsample.minMaxBucketed(
+            rows, threshold: ChartDownsample.markThreshold, targetCount: ChartDownsample.targetVertices,
+            date: { $0.date }, value: { $0.atl }
+        )
     }
 
     /// The full-resolution row nearest a given chart-local x. Deliberately reads `rows` (not
@@ -56,21 +61,20 @@ struct TrainingLoadChart: View {
     }()
 
     var body: some View {
-        // Floor at 1 (matching the Android `fold(1.0)` twin): an all-rest window of zero loads would
-        // otherwise make the y-domain `0...0`, which Swift Charts renders as a degenerate/empty scale.
-        let maxY = max(rows.map { max($0.ctl, $0.atl) }.max() ?? 1, 1)
         Chart {
             ForEach(ctlRows) { r in
                 LineMark(x: .value("Day", r.date), y: .value("CTL", r.ctl),
                          series: .value("Series", "CTL"))
                     .foregroundStyle(StrandPalette.gold)
-                    .interpolationMethod(.catmullRom)
+                    .interpolationMethod(.linear)
+                    .lineStyle(StrokeStyle(lineWidth: NoopChartStyle.traceWidth, lineCap: .round))
             }
             ForEach(atlRows) { r in
                 LineMark(x: .value("Day", r.date), y: .value("ATL", r.atl),
                          series: .value("Series", "ATL"))
                     .foregroundStyle(StrandPalette.strain100)
-                    .interpolationMethod(.catmullRom)
+                    .interpolationMethod(.linear)
+                    .lineStyle(StrokeStyle(lineWidth: NoopChartStyle.traceWidth, lineCap: .round))
             }
         }
         .chartYScale(domain: 0...(maxY * 1.08))
@@ -85,7 +89,7 @@ struct TrainingLoadChart: View {
                        let pyCTL = proxy.position(forY: p.ctl),
                        let pyATL = proxy.position(forY: p.atl) {
                         let cx = px + plot.minX
-                        CrosshairRule(x: cx, height: geo.size.height)
+                        CrosshairRule(x: cx, height: plot.height).offset(y: plot.minY)
                         HighlightDot(color: StrandPalette.gold)
                             .position(x: cx, y: pyCTL + plot.minY)
                         HighlightDot(color: StrandPalette.strain100)
@@ -100,9 +104,11 @@ struct TrainingLoadChart: View {
                         )
                     }
                 }
-                .animation(StrandMotion.fade, value: hoverX)
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
                 .contentShape(Rectangle())
+                #if os(iOS)
+                .noopChartScrub(enabled: !rows.isEmpty) { hoverX = $0?.x }
+                #endif
                 .onContinuousHover(coordinateSpace: .local) { phase in
                     // Non-animating transaction: otherwise crossing the plot edge re-runs the line's
                     // draw-on animation and flickers the curve (mirrors TrendChart #104).

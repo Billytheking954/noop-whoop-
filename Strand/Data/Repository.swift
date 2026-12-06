@@ -3521,11 +3521,14 @@ final class Repository: ObservableObject {
     /// today's behaviour.
     func workoutHrBuckets(from: Int, to: Int, source: String = "") async -> [HRBucket] {
         guard to > from else { return [] }
-        let span = to - from
-        let bucket = max(15, min(300, span / 120))
+        let bucket = Self.workoutHRBucketSeconds(from: from, to: to)
         let ids = Self.workoutHrDeviceIds(source: source, activeStrapId: deviceId,
                                           importedIds: importedReadIds)
         return await hrBuckets(deviceIds: ids, from: from, to: to, bucketSeconds: bucket)
+    }
+
+    nonisolated static func workoutHRBucketSeconds(from: Int, to: Int) -> Int {
+        max(15, min(300, (to - from) / 120))
     }
 
     /// Imported workouts lack a source-owned timed HR stream in this query. The chart's

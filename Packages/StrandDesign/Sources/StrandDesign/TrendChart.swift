@@ -109,7 +109,7 @@ private struct WorkoutTimeAxisModifier: ViewModifier {
 /// Find a reading in the date-sorted, full-resolution series retained by both chart initializers.
 /// Binary search avoids scanning every reading on each drag or hover event. Drawing may omit points,
 /// but selection must still return the original reading; an equal-distance tie chooses the earlier one.
-func nearestTrendPoint(to date: Date, in points: [TrendPoint],
+public func nearestTrendPoint(to date: Date, in points: [TrendPoint],
                        maximumDistance: TimeInterval? = nil) -> TrendPoint? {
     guard !points.isEmpty else { return nil }
     var lower = 0, upper = points.count

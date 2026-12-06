@@ -75,7 +75,6 @@ jobs:
           print(phones[0]['udid'])
           PYTHON
           )
-          echo "NOOP_SLEEP_PHONE_ID=$PHONE_ID" >> "$GITHUB_ENV"
           xcodebuild -scheme NOOPiOS -configuration Debug \
             -destination "platform=iOS Simulator,id=$PHONE_ID" \
             -derivedDataPath build/iphone \
@@ -110,9 +109,16 @@ jobs:
               --batteryState unplugged --batteryLevel 76
             mkdir -p "build/iphone-screenshots/$TYPE"
             xcrun simctl ui "$PHONE_ID" appearance dark
-            for SCREEN in root sleep recovery strain stress health timeline workouts trends; do
+            for SCREEN in root dashboard sleep sleep-stages recovery strain stress stress-timeline health timeline workouts trends trends-chart; do
               ARGS=(--demo-seed -theme.appearance dark)
-              if [[ "$SCREEN" != root ]]; then ARGS+=(--demo-screen "$SCREEN"); fi
+              case "$SCREEN" in
+                root) ;;
+                dashboard) ARGS+=(--demo-screen liquidtoday --demo-focus dashboard) ;;
+                sleep-stages) ARGS+=(--demo-screen sleep --demo-focus sleep-stages) ;;
+                stress-timeline) ARGS+=(--demo-screen stress --demo-focus stress-timeline) ;;
+                trends-chart) ARGS+=(--demo-screen trends --demo-focus trends-chart -trend.chart.style bar) ;;
+                *) ARGS+=(--demo-screen "$SCREEN") ;;
+              esac
               xcrun simctl launch --terminate-running-process "$PHONE_ID" "$ID" "${ARGS[@]}"
               sleep 4
               xcrun simctl io "$PHONE_ID" screenshot "build/iphone-screenshots/$TYPE/$SCREEN-dark.png"

@@ -127,7 +127,8 @@ struct WorkoutDetailView: View {
         // HR curve over the exact session window — a finer bucket than the 24h chart so a short run
         // still reads as a curve, not a handful of points.
         let buckets = await repo.workoutHrBuckets(from: row.startTs, to: row.endTs, source: row.source)
-        let points = buckets.map { TrendPoint(date: Date(timeIntervalSince1970: TimeInterval($0.ts)), value: $0.bpm) }
+        let readings = buckets.map { TrendPoint(date: Date(timeIntervalSince1970: TimeInterval($0.ts)), value: $0.bpm) }
+        let points = segmentedTrendPoints(readings, maximumStep: Double(hrBucketSeconds))
 
         // Zones: prefer the imported per-workout percentages (a WHOOP-computed split), and only fall
         // back to deriving zone-minutes from the strap's own raw HR when the row has none — so we
@@ -510,6 +511,10 @@ struct WorkoutDetailView: View {
 
     // MARK: - HR curve
 
+    private var hrBucketSeconds: Int {
+        Repository.workoutHRBucketSeconds(from: row.startTs, to: row.endTs)
+    }
+
     @ViewBuilder private var hrCurveCard: some View {
         if hrPoints.count > 1 {
             let values = hrPoints.map(\.value)
@@ -530,7 +535,8 @@ struct WorkoutDetailView: View {
                         valueFormat: { String(localized: "\(Int($0.rounded())) bpm") },
                         dateFormat: { Self.tooltipTime.string(from: $0) },
                         accessibilityLabel: String(localized: "Heart rate during \(WorkoutSource.displaySport(row.sport))"),
-                        workoutTimeAxis: Date(timeIntervalSince1970: TimeInterval(row.startTs))...Date(timeIntervalSince1970: TimeInterval(row.endTs))
+                        workoutTimeAxis: Date(timeIntervalSince1970: TimeInterval(row.startTs))...Date(timeIntervalSince1970: TimeInterval(row.endTs)),
+                        selectionTolerance: Double(hrBucketSeconds) / 2
                     )
                 } footer: {
                     ChartFooter([

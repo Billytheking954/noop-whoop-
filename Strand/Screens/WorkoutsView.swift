@@ -1964,7 +1964,7 @@ private struct WorkoutRecoveryTrendChart: View {
                 y: .value("Recovery", point.value)
             )
             .foregroundStyle(by: .value("Recovery interval", point.interval))
-            .interpolationMethod(.catmullRom)
+            .interpolationMethod(.linear)
             PointMark(
                 x: .value("Workout", point.date),
                 y: .value("Recovery", point.value)
@@ -2004,7 +2004,7 @@ private struct WorkoutRecoveryTrendChart: View {
                        let p = nearestPoint(toX: hx, proxy: proxy, plot: plot),
                        let px = proxy.position(forX: Date(timeIntervalSince1970: TimeInterval(p.startTs))) {
                         let cx = px + plot.minX
-                        CrosshairRule(x: cx, height: geo.size.height)
+                        CrosshairRule(x: cx, height: plot.height).offset(y: plot.minY)
                         PositionedTooltip(
                             anchor: CGPoint(x: cx, y: plot.minY + 8),
                             container: geo.size,
@@ -2016,9 +2016,11 @@ private struct WorkoutRecoveryTrendChart: View {
                         )
                     }
                 }
-                .animation(StrandMotion.fade, value: hoverX)
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
                 .contentShape(Rectangle())
+                #if os(iOS)
+                .noopChartScrub { hoverX = $0?.x }
+                #endif
                 .onContinuousHover(coordinateSpace: .local) { phase in
                     // Non-animating transaction: otherwise crossing the plot edge re-runs the line's
                     // draw-on animation and flickers the curve (mirrors TrendChart #104).
