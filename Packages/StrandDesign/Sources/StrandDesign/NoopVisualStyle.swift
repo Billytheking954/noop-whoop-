@@ -20,7 +20,7 @@ public enum NoopVisualStyle {
 
     public static let primaryText = Color(light: "#18212C", dark: "#F3F5F6")
     public static let secondaryText = Color(light: "#536170", dark: "#B8C0C5")
-    public static let tertiaryText = Color(light: "#6E7C8A", dark: "#9CA7AD")
+    public static let tertiaryText = Color(light: "#5F6D7B", dark: "#9CA7AD")
     #else
     // NOOP's cool mineral canvas and midnight ink give the metrics room to lead.
     // The tighter geometry keeps dense health information calm rather than decorative.

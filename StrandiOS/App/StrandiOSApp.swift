@@ -2,6 +2,7 @@
 import SwiftUI
 import StrandDesign
 import UserNotifications
+import WhoopStore
 
 /// iOS entry point. Unlike the macOS app (which adds a `MenuBarExtra` scene), iOS uses a single
 /// `WindowGroup`; the glanceable menu-bar role is filled by the Home/Lock-Screen widget instead.
@@ -595,6 +596,7 @@ enum DemoScreens {
         case "live":     return AnyView(LiveView())
         case "stress":   return AnyView(StressView())
         case "workouts": return AnyView(WorkoutsView())
+        case "activity": return AnyView(WorkoutDetailDemoHost())
         case "health":   return AnyView(HealthView())
         case "insights": return AnyView(InsightsView())
         case "explore":  return AnyView(MetricExplorerView())
@@ -625,6 +627,24 @@ enum DemoScreens {
 #endif
 
 #if DEBUG
+private struct WorkoutDetailDemoHost: View {
+    @EnvironmentObject private var repository: Repository
+    @State private var workout: WorkoutRow?
+
+    var body: some View {
+        Group {
+            if let workout {
+                WorkoutDetailView(row: workout)
+            } else {
+                ProgressView()
+            }
+        }
+        .task(id: repository.refreshSeq) {
+            workout = await repository.workoutRows(days: 30).first
+        }
+    }
+}
+
 /// DEBUG-only host so `--demo-screen addwizard` can render the multi-step Add-a-device wizard.
 /// A SwiftUI View body is main-actor, so it can pull the injected LiveState and hand it to the
 /// wizard's `init(live:)` (the nonisolated DemoScreens switch can't construct a LiveState itself).

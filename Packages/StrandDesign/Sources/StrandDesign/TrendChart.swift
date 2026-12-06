@@ -346,6 +346,18 @@ public struct TrendChart: View {
         return showsBars ? min(0, resolvedYDomain.lowerBound)...resolvedYDomain.upperBound : resolvedYDomain
     }
 
+    private func adjustReading(_ direction: AccessibilityAdjustmentDirection) {
+        guard showsHover, !points.isEmpty else { return }
+        let current = selectedPoint.flatMap { point in points.firstIndex { $0.date == point.date } }
+        let next: Int
+        switch direction {
+        case .increment: next = min(points.count - 1, (current ?? -1) + 1)
+        case .decrement: next = max(0, (current ?? points.count) - 1)
+        @unknown default: return
+        }
+        selectedPoint = points[next]
+    }
+
     public var body: some View {
         // Resolve against current data so the marker and readout never refer to a removed date.
         let currentSelection = selectedPoint.flatMap { selected in points.first { $0.date == selected.date } }
@@ -568,7 +580,8 @@ public struct TrendChart: View {
         // double-announced; the crisp interactive copy passes showsHover:true (default) and speaks.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel.map(Text.init) ?? Text("Trend", bundle: .module))
-        .accessibilityValue(Text(a11ySummary))
+        .accessibilityValue(Text(currentSelection.map { "\(dateFormat($0.date)), \(valueFormat($0.value))" } ?? a11ySummary))
+        .accessibilityAdjustableAction { adjustReading($0) }
         .accessibilityHidden(!showsHover && accessibilityLabel == nil)
         }
         .onChange(of: points.map(\.date)) { _ in

@@ -1965,6 +1965,7 @@ private struct WorkoutRecoveryTrendChart: View {
             )
             .foregroundStyle(by: .value("Recovery interval", point.interval))
             .interpolationMethod(.linear)
+            .lineStyle(StrokeStyle(lineWidth: NoopChartStyle.traceWidth, lineCap: .round))
             PointMark(
                 x: .value("Workout", point.date),
                 y: .value("Recovery", point.value)

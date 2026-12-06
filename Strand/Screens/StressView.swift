@@ -1120,9 +1120,9 @@ struct DaytimeLoadLine: View {
     }
 
     private var accessibilitySummary: String {
-        let scored = hours.compactMap { p in p.level.map { (p.hour, $0) } }
+        let scored = hours.compactMap { p in p.level.map { (p.startTs, $0) } }
         guard !scored.isEmpty else { return String(localized: "No intraday stress data yet today.") }
-        let parts = scored.map { "\($0.0):00 \(StressTrace.formatLevel($0.1))" }
+        let parts = scored.map { "\(timestampLabel(Double($0.0))) \(StressTrace.formatLevel($0.1))" }
         return String(localized: "Autonomic load today: \(parts.joined(separator: ", "))")
     }
 }

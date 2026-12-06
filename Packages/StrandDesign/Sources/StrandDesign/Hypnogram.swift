@@ -154,6 +154,7 @@ public struct Hypnogram: View {
     }
 
     @State private var hoverFraction: Double?
+    @State private var accessibilityInterval: Int?
 
     private static let clockFormatter: DateFormatter = {
         // "jmm" respects the device's 12-/24-hour setting (#337) rather than forcing 24-hour.
@@ -230,6 +231,21 @@ public struct Hypnogram: View {
     /// the NOOP sleep tokens.
     private func stageColor(_ stage: SleepStage) -> Color {
         StrandPalette.sleepStageColor(stage, palette: stagePalette)
+    }
+
+    private var accessibilitySelection: String {
+        guard let index = accessibilityInterval, intervals.indices.contains(index) else { return "" }
+        let stage = intervals[index]
+        return "\(timeLabel(stage.start)), \(stage.stage.label), \(Self.durationPhrase(stage.duration))"
+    }
+
+    private func adjustStage(_ direction: AccessibilityAdjustmentDirection) {
+        guard showsHover, !intervals.isEmpty else { return }
+        switch direction {
+        case .increment: accessibilityInterval = min(intervals.count - 1, (accessibilityInterval ?? -1) + 1)
+        case .decrement: accessibilityInterval = max(0, (accessibilityInterval ?? intervals.count) - 1)
+        @unknown default: break
+        }
     }
 
     public var body: some View {
@@ -347,6 +363,12 @@ public struct Hypnogram: View {
                     // `accessibilityHidden`, so this single summary is the only node the chart contributes.
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(axSummary))
+                    .accessibilityValue(Text(accessibilitySelection))
+                    .accessibilityAdjustableAction { adjustStage($0) }
+                    .onChangeCompat(of: nightStart) { _ in
+                        hoverFraction = nil
+                        accessibilityInterval = nil
+                    }
                 }
                 .frame(height: height)
 

@@ -109,7 +109,7 @@ jobs:
               --batteryState unplugged --batteryLevel 76
             mkdir -p "build/iphone-screenshots/$TYPE"
             xcrun simctl ui "$PHONE_ID" appearance dark
-            for SCREEN in root dashboard sleep sleep-stages recovery strain stress stress-timeline health timeline workouts trends trends-chart; do
+            for SCREEN in root dashboard sleep sleep-stages recovery strain stress stress-timeline health timeline workouts activity trends trends-chart; do
               ARGS=(--demo-seed -theme.appearance dark)
               case "$SCREEN" in
                 root) ;;

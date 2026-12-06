@@ -814,17 +814,27 @@ struct LiquidTodayView: View {
             .padding(.horizontal, 2)
             .padding(.top, 4)
 
-            // Data-driven off the SAME @AppStorage the CUSTOMISE editor writes, so add / remove /
-            // reorder in Customise reflects on the home screen live. The hydration filter mirrors classic
-            // TodayView's `enabledDashboardCards` and Android's `it != HYDRATION || hydrationEnabled`.
-            ForEach(DashboardCardPrefs.decodeEnabled(dashboardCardsRaw)
-                        .filter { hydrationEnabled || $0 != .hydration }
-                        // Coach off means the AI is off, so the launcher card goes with the tab: leaving it
-                        // on Today would offer a feature the wearer has just switched off. Same gate shape
-                        // as hydration, so a card they had added keeps its place and returns on re-enable.
-                        .filter { coachEnabled || $0 != .coach }) { card in
+            let cards = DashboardCardPrefs.decodeEnabled(dashboardCardsRaw)
+                .filter { hydrationEnabled || $0 != .hydration }
+                .filter { coachEnabled || $0 != .coach }
+            #if os(iOS)
+            if !cards.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
+                        if index > 0 {
+                            Divider().overlay(NoopVisualStyle.divider)
+                                .padding(.horizontal, NoopVisualStyle.cardPadding)
+                        }
+                        liquidCard(for: card)
+                    }
+                }
+                .background(NoopPanelSurface(surfaceOpacity: cardOpacity))
+            }
+            #else
+            ForEach(cards) { card in
                 liquidCard(for: card)
             }
+            #endif
         }
     }
 
@@ -874,7 +884,7 @@ struct LiquidTodayView: View {
                     } else {
                         // The honest blank: only waking hours score and an hour needs enough heart
                         // rate, so early morning is empty by construction rather than by failure.
-                        Text("Calibrating")
+                        Text("No intraday stress data yet today.")
                             .font(StrandFont.subhead)
                             .foregroundStyle(StrandPalette.textTertiary)
                             .frame(maxWidth: .infinity, minHeight: 60, alignment: .center)
@@ -1176,7 +1186,10 @@ struct LiquidTodayView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
+        #if !os(iOS)
         .background(NoopPanelSurface(tint: tint, cornerRadius: 20, surfaceOpacity: cardOpacity))
+        #endif
+        .contentShape(Rectangle())
     }
 
     // MARK: - Synthesis (greeting + readiness pills + one-liner)
@@ -1187,6 +1200,13 @@ struct LiquidTodayView: View {
     private var effortZeroNote: String? {
         guard EffortDisplay.showsZeroNote(strain: effortStrain(displayDay), isToday: selectedDayOffset == 0) else { return nil }
         return String(localized: "No cardio load yet. Effort builds once your heart rate climbs into your effort zone (around 50% of your heart-rate reserve). A calm day honestly reads near zero.")
+    }
+
+    private var showsChargeConfidence: Bool {
+        #if os(iOS)
+        if case .scored = chargeDisplay { return false }
+        #endif
+        return true
     }
 
     private var synthesisSection: some View {
@@ -1205,9 +1225,7 @@ struct LiquidTodayView: View {
                             .background(Capsule().fill(StrandPalette.chargeColor.opacity(0.14))
                                 .overlay(Capsule().strokeBorder(StrandPalette.chargeColor.opacity(0.3), lineWidth: 1)))
                     }
-                    if case .scored = chargeDisplay {
-                        EmptyView()
-                    } else {
+                    if showsChargeConfidence {
                         HStack(spacing: 5) {
                             Circle().fill(StrandPalette.chargeColor).frame(width: 6, height: 6)
                             Text(chargeDisplay.stateLabel)
