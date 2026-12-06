@@ -29,11 +29,15 @@ public struct SleepRecordAccounting {
     /// A genuine first sleep episode (at least 20 minutes) must remain part of a fragmented night.
     public static func nightStart(_ blocks: [Block]) -> Int? {
         let ordered = blocks.sorted { $0.start < $1.start }
-        let asleep = ordered.map { block in
-            SleepRecordAccounting(start: block.start, end: block.end, blocks: [block]).minutes?.asleep ?? 0
+        let accounting = ordered.map { block in
+            SleepRecordAccounting(start: block.start, end: block.end, blocks: [block])
         }
+        let asleep = accounting.map { $0.minutes?.asleep ?? 0 }
         let reference = asleep.max() ?? 0
         for (index, block) in ordered.enumerated() {
+            // Missing or contradictory evidence cannot establish a pre-onset awake stub.
+            // Keep its bounds so the night's unknown time still withholds efficiency.
+            guard accounting[index].efficiency != nil else { return block.start }
             let span = Double(max(0, block.end - block.start)) / 60
             let isStub = isPreOnsetAwakeStub(spanMin: span, asleepMin: asleep[index], refAsleepMin: reference)
             if !isStub { return block.start }
