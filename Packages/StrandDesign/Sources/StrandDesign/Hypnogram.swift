@@ -63,6 +63,7 @@ public struct Hypnogram: View {
     /// The stage-colour ramp: NOOP tokens (default, and every non-sleep caller), Oura's (Ribbon), or
     /// Garmin's (Garmin Fill). Only the Sleep-tab stepped chart passes a non-default ramp.
     public var stagePalette: SleepStagePalette
+    public var nightSpan: TimeInterval?
 
     public init(
         intervals: [SleepInterval],
@@ -74,7 +75,8 @@ public struct Hypnogram: View {
         smoothingSeconds: TimeInterval = 300,
         highlightedStage: SleepStage? = nil,
         filled: Bool = false,
-        stagePalette: SleepStagePalette = .noop
+        stagePalette: SleepStagePalette = .noop,
+        nightSpan: TimeInterval? = nil
     ) {
         let sorted = intervals.sorted { $0.start < $1.start }
         self.intervals = smoothingSeconds > 0
@@ -88,6 +90,7 @@ public struct Hypnogram: View {
         self.highlightedStage = highlightedStage
         self.filled = filled
         self.stagePalette = stagePalette
+        self.nightSpan = nightSpan
     }
 
     // MARK: Display smoothing (WHOOP-style)
@@ -107,8 +110,8 @@ public struct Hypnogram: View {
         func coalesce(_ ivs: [SleepInterval]) -> [SleepInterval] {
             var out: [SleepInterval] = []
             for iv in ivs {
-                if let last = out.last, last.stage == iv.stage, iv.start - last.end < 1 {
-                    out[out.count - 1] = SleepInterval(stage: last.stage, start: last.start, end: iv.end)
+                if let last = out.last, last.stage == iv.stage, iv.start <= last.end {
+                    out[out.count - 1] = SleepInterval(stage: last.stage, start: last.start, end: max(last.end, iv.end))
                 } else {
                     out.append(iv)
                 }
@@ -121,11 +124,15 @@ public struct Hypnogram: View {
         // re-coalescing after each pass, until every remaining block clears the threshold.
         while ivs.count > 1 {
             guard let idx = ivs.indices
-                .filter({ ivs[$0].duration < minDuration })
+                .filter({ i in
+                    guard ivs[i].duration < minDuration else { return false }
+                    return (i > 0 && ivs[i - 1].end == ivs[i].start)
+                        || (i + 1 < ivs.count && ivs[i].end == ivs[i + 1].start)
+                })
                 .min(by: { ivs[$0].duration < ivs[$1].duration }) else { break }
             let victim = ivs[idx]
-            let prev = idx > 0 ? ivs[idx - 1] : nil
-            let next = idx < ivs.count - 1 ? ivs[idx + 1] : nil
+            let prev = idx > 0 && ivs[idx - 1].end == victim.start ? ivs[idx - 1] : nil
+            let next = idx + 1 < ivs.count && victim.end == ivs[idx + 1].start ? ivs[idx + 1] : nil
             if let p = prev, let n = next {
                 // Absorb into the longer neighbour so the dominant surrounding stage wins.
                 if p.duration >= n.duration {
@@ -146,8 +153,7 @@ public struct Hypnogram: View {
         return ivs
     }
 
-    /// Index of the hovered interval, or nil.
-    @State private var hoverIndex: Int? = nil
+    @State private var hoverFraction: Double?
 
     private static let clockFormatter: DateFormatter = {
         // "jmm" respects the device's 12-/24-hour setting (#337) rather than forcing 24-hour.
@@ -180,10 +186,11 @@ public struct Hypnogram: View {
     }
 
     private var span: TimeInterval {
+        if let nightSpan { return max(1, nightSpan) }
         guard let first = intervals.first, let last = intervals.max(by: { $0.end < $1.end }) else { return 1 }
         return max(1, last.end - first.start)
     }
-    private var origin: TimeInterval { intervals.first?.start ?? 0 }
+    private var origin: TimeInterval { nightSpan == nil ? (intervals.first?.start ?? 0) : 0 }
 
     /// ONE spoken summary of the whole night for VoiceOver: total time in each stage. Replaces the old
     /// per-band accessibility layer (which emitted one element PER interval — O(intervals), a heavy
@@ -230,6 +237,8 @@ public struct Hypnogram: View {
             if showsStageAxis { axis }
             VStack(spacing: 6) {
                 GeometryReader { geo in
+                    let selectedTime = hoverFraction.map { origin + $0 * span }
+                    let selected = selectedTime.flatMap { Self.interval(at: $0, in: intervals) }
                     ZStack {
                         // STATIC LAYER: baselines + time-axis hairlines + risers + the stage bands.
                         // These rebuild only when intervals/size/hover change, so flatten them into ONE
@@ -270,7 +279,7 @@ public struct Hypnogram: View {
                             risers(in: geo.size)
 
                             // stage bands (visual only — a11y is the single collapsed plot summary below)
-                            ForEach(Array(intervals.enumerated()), id: \.element.id) { idx, interval in
+                            ForEach(intervals) { interval in
                                 let band = bandRect(for: interval, in: geo.size)
                                 // FILLED: extend the band from its lane centre down to the baseline so the
                                 // night reads as a continuous stepped-area staircase. RIBBON: the slim band.
@@ -279,7 +288,7 @@ public struct Hypnogram: View {
                                              height: max(0, geo.size.height - band.midY))
                                     : band
                                 let color = stageColor(interval.stage)
-                                let hoverDimmed = hoverIndex != nil && hoverIndex != idx
+                                let hoverDimmed = selected != nil && selected?.id != interval.id
                                 let stageDimmed = highlightedStage != nil && interval.stage != highlightedStage
                                 // WHOOP hypnogram: squared segments — the night reads as one continuous
                                 // step line (ribbon) or filled staircase. No pill caps: a brief stage draws
@@ -297,41 +306,41 @@ public struct Hypnogram: View {
                         // collapse is served by `.accessibilityHidden(true)` below + the single plot summary.
                         .accessibilityHidden(true)
 
-                        // Hover affordance: crosshair, band highlight ring, tooltip.
-                        if showsHover, let idx = hoverIndex, idx < intervals.count {
-                            let interval = intervals[idx]
-                            let rect = bandRect(for: interval, in: geo.size)
-                            let color = stageColor(interval.stage)
-                            // vertical crosshair across the full height at band centre
-                            CrosshairRule(x: rect.midX, height: geo.size.height)
-                            // ring around the hovered band
-                            RoundedRectangle(cornerRadius: (rect.height + 6) / 2)
-                                .stroke(StrandPalette.hairlineStrong, lineWidth: 1.5)
-                                .frame(width: rect.width + 6, height: rect.height + 6)
-                                .position(x: rect.midX, y: rect.midY)
+                        if showsHover, let selectedTime, let hoverFraction {
+                            let x = geo.size.width * hoverFraction
+                            let y = selected.map { rowY($0.stage.bandRank, in: geo.size.height) }
+                            let color = selected.map { stageColor($0.stage) }
+                            CrosshairRule(x: x, height: geo.size.height)
+                            if let y, let color {
+                                HighlightDot(color: color, diameter: 6).position(x: x, y: y)
+                            }
                             PositionedTooltip(
-                                anchor: CGPoint(x: rect.midX, y: rect.midY),
+                                anchor: CGPoint(x: x, y: y ?? geo.size.height / 2),
                                 container: geo.size,
                                 tooltip: ChartTooltip(
-                                    value: interval.stage.label,
-                                    label: "\(timeLabel(interval.start))-\(timeLabel(interval.end)) · \(Int((interval.duration / 60).rounded()))m",
+                                    value: selected?.stage.label ?? String(localized: "No data", bundle: .module),
+                                    label: timeLabel(selectedTime),
                                     accent: color
                                 )
                             )
                         }
                     }
-                    .animation(StrandMotion.fade, value: hoverIndex)
                     .animation(StrandMotion.fade, value: highlightedStage)
                     .contentShape(Rectangle())
                     .onContinuousHover(coordinateSpace: .local) { phase in
                         guard showsHover else { return }
                         switch phase {
                         case .active(let location):
-                            hoverIndex = intervalIndex(atX: location.x, in: geo.size)
+                            hoverFraction = fraction(atX: location.x, width: geo.size.width)
                         case .ended:
-                            hoverIndex = nil
+                            hoverFraction = nil
                         }
                     }
+                    #if os(iOS)
+                    .noopChartScrub(enabled: showsHover && !intervals.isEmpty) { position in
+                        hoverFraction = position.map { fraction(atX: $0.x, width: geo.size.width) }
+                    }
+                    #endif
                     // ONE collapsed VoiceOver element for the whole hypnogram (per-stage totals), instead
                     // of the old O(intervals) per-band layer the accessibility walk re-copied each scroll
                     // frame (#707). The visual bands already live in a `.drawingGroup()` marked
@@ -356,21 +365,14 @@ public struct Hypnogram: View {
         }
     }
 
-    /// The interval whose horizontal span contains a local x, or the nearest.
-    private func intervalIndex(atX x: CGFloat, in size: CGSize) -> Int? {
-        guard !intervals.isEmpty, size.width > 0 else { return nil }
-        let t = origin + Double(x / size.width) * span
-        // First try an exact containment hit.
-        for (i, iv) in intervals.enumerated() where t >= iv.start && t <= iv.end {
-            return i
-        }
-        // Otherwise snap to the nearest interval by centre time.
-        return intervals.enumerated().min(by: { a, b in
-            abs(midTime(a.element) - t) < abs(midTime(b.element) - t)
-        })?.offset
+    private func fraction(atX x: CGFloat, width: CGFloat) -> Double {
+        guard width > 0 else { return 0 }
+        return min(1, max(0, x / width))
     }
 
-    private func midTime(_ iv: SleepInterval) -> TimeInterval { (iv.start + iv.end) / 2 }
+    static func interval(at offset: TimeInterval, in intervals: [SleepInterval]) -> SleepInterval? {
+        intervals.first { $0.start <= offset && offset < $0.end }
+    }
 
     // MARK: Axis
 
@@ -404,10 +406,10 @@ public struct Hypnogram: View {
         // WHOOP ribbon: a slim, UNIFORM thickness — the night reads as one stepped line, not slabs.
         // (Fat rowStep-proportional slabs were the earlier blob regression; with display smoothing
         // capping the block count, a fixed slim ribbon is the WHOOP look.)
-        let thickness: CGFloat = 12
+        let thickness: CGFloat = 4
         // Width is the TRUE duration, floored only at a hairline so a brief stage stays a visible
         // tick. Never floored to the thickness — that inflated short stages into dots.
-        let width = max(2, x1 - x0)
+        let width = max(0.5, x1 - x0)
         let mid = (x0 + x1) / 2
         let y = rowY(interval.stage.bandRank, in: size.height)
         return CGRect(x: mid - width / 2, y: y - thickness / 2, width: width, height: thickness)
@@ -421,6 +423,7 @@ public struct Hypnogram: View {
             for i in 0..<(intervals.count - (intervals.isEmpty ? 0 : 1)) {
                 let a = intervals[i]
                 let b = intervals[i + 1]
+                guard a.end == b.start else { continue }
                 let x = CGFloat((b.start - origin) / span) * size.width
                 let ya = rowY(a.stage.bandRank, in: size.height)
                 let yb = rowY(b.stage.bandRank, in: size.height)
@@ -429,7 +432,7 @@ public struct Hypnogram: View {
             }
         }
         .stroke(StrandPalette.textTertiary.opacity(highlightedStage == nil ? 0.35 : 0.15),
-                style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                style: StrokeStyle(lineWidth: NoopChartStyle.traceWidth, lineCap: .round, lineJoin: .round))
     }
 }
 

@@ -631,8 +631,9 @@ struct TrendsView: View {
                               // clear the top gridline, matching the padded small multiples.
                               valueRange: 0...106,
                               tip: StrandPalette.chargeBright,
-                              valueFormat: { "\(Int($0.rounded()))" },
-                              accessibilityLabel: String(localized: "Charge trend"))
+                              valueFormat: { "\(Int($0.rounded()))%" },
+                              accessibilityLabel: String(localized: "Charge trend"),
+                              barColor: StrandPalette.recoveryColor)
                 } else {
                     sparsePlaceholder
                 }
@@ -835,7 +836,7 @@ struct TrendsView: View {
     @ViewBuilder
     private func glowChart(points pts: [TrendPoint], gradient: Gradient, valueRange: ClosedRange<Double>,
                            tip: Color, valueFormat: @escaping (Double) -> String,
-                           accessibilityLabel: String) -> some View {
+                           accessibilityLabel: String, barColor: ((Double) -> Color)? = nil) -> some View {
         // One crisp, interactive line + area — flat, no blurred glow copy underneath (WHOOP language).
         // The "now" end-cap is drawn INSIDE this chart (nowCapColor) so it's mapped by the chart's own
         // scales and lands on the line — the previous sibling overlay guessed the plot insets and
@@ -844,7 +845,8 @@ struct TrendsView: View {
                    showsArea: true,
                    showsBars: TrendChartStyle(rawValue: trendChartStyleRaw) == .bar,
                    height: NoopMetrics.chartHeight, valueFormat: valueFormat,
-                   accessibilityLabel: accessibilityLabel, nowCapColor: tip)
+                   accessibilityLabel: accessibilityLabel, nowCapColor: tip,
+                   barColor: barColor, selectionTolerance: 43_200)
     }
 
     private var sparsePlaceholder: some View {

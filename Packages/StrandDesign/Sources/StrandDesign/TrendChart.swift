@@ -83,14 +83,14 @@ private struct WorkoutTimeAxisModifier: ViewModifier {
                 .chartXScale(domain: range)
                 .chartXAxis {
                 AxisMarks(values: .automatic(desiredCount: 5)) { value in
-                    AxisGridLine().foregroundStyle(StrandPalette.hairline.opacity(0.4))
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(NoopChartStyle.grid)
                     AxisValueLabel {
                         if let date = value.as(Date.self) {
                             Text(elapsedLabel(date, start: range.lowerBound))
                         }
                     }
                     .foregroundStyle(StrandPalette.textTertiary)
-                    .font(StrandFont.footnote)
+                    .font(NoopChartStyle.axisFont)
                 }
             }
         } else {
@@ -109,17 +109,48 @@ private struct WorkoutTimeAxisModifier: ViewModifier {
 /// Find a reading in the date-sorted, full-resolution series retained by both chart initializers.
 /// Binary search avoids scanning every reading on each drag or hover event. Drawing may omit points,
 /// but selection must still return the original reading; an equal-distance tie chooses the earlier one.
-func nearestTrendPoint(to date: Date, in points: [TrendPoint]) -> TrendPoint? {
+func nearestTrendPoint(to date: Date, in points: [TrendPoint],
+                       maximumDistance: TimeInterval? = nil) -> TrendPoint? {
     guard !points.isEmpty else { return nil }
     var lower = 0, upper = points.count
     while lower < upper {
         let middle = (lower + upper) / 2
         if points[middle].date < date { lower = middle + 1 } else { upper = middle }
     }
-    if lower == 0 { return points[0] }
-    if lower == points.count { return points[lower - 1] }
-    let before = points[lower - 1], after = points[lower]
-    return date.timeIntervalSince(before.date) <= after.date.timeIntervalSince(date) ? before : after
+    let point: TrendPoint
+    if lower == 0 {
+        point = points[0]
+    } else if lower == points.count {
+        point = points[lower - 1]
+    } else {
+        let before = points[lower - 1], after = points[lower]
+        point = date.timeIntervalSince(before.date) <= after.date.timeIntervalSince(date) ? before : after
+    }
+    if let maximumDistance, abs(point.date.timeIntervalSince(date)) > maximumDistance { return nil }
+    return point
+}
+
+/// Split a sorted series at skipped intervals while respecting existing source or method boundaries.
+public func segmentedTrendPoints(_ points: [TrendPoint], maximumStep: TimeInterval) -> [TrendPoint] {
+    var segment = 0
+    return points.enumerated().map { index, point in
+        if index > 0 {
+            let previous = points[index - 1]
+            if point.segment != previous.segment || point.date.timeIntervalSince(previous.date) > maximumStep {
+                segment += 1
+            }
+        }
+        return TrendPoint(date: point.date, value: point.value, segment: String(segment))
+    }
+}
+
+func isolatedTrendDates(_ points: [TrendPoint]) -> Set<Date> {
+    Set(points.indices.compactMap { index in
+        let point = points[index]
+        let joinsPrevious = index > 0 && points[index - 1].segment == point.segment
+        let joinsNext = index + 1 < points.count && points[index + 1].segment == point.segment
+        return joinsPrevious || joinsNext ? nil : point.date
+    })
 }
 
 public struct TrendChart: View {
@@ -139,7 +170,6 @@ public struct TrendChart: View {
     public var showsBarValues: Bool
     public var largeSelection: Bool
     @State private var selectedPoint: TrendPoint?
-    @State private var holdingBar = false
 
     /// Optional personal-baseline reference, drawn as a dashed rule UNDER the series.
     ///
@@ -147,6 +177,9 @@ public struct TrendChart: View {
     /// (the default) draws nothing, and the rule rides the chart's own y domain, so a value outside the
     /// plotted range simply falls off it rather than being clamped to an edge it does not sit on.
     public var baselineValue: Double?
+    public var baselineBand: ClosedRange<Double>?
+    public var barColor: ((Double) -> Color)?
+    public var selectionTolerance: TimeInterval?
     public var height: CGFloat
     /// Whether hovering reveals a crosshair + tooltip for the nearest point.
     public var showsHover: Bool
@@ -194,7 +227,10 @@ public struct TrendChart: View {
         workoutTimeAxis: ClosedRange<Date>? = nil,
         yAxisStep: Double? = nil,
         showsBarValues: Bool = false,
-        largeSelection: Bool = false
+        largeSelection: Bool = false,
+        baselineBand: ClosedRange<Double>? = nil,
+        barColor: ((Double) -> Color)? = nil,
+        selectionTolerance: TimeInterval? = nil
     ) {
         let sorted = points.sorted { $0.date < $1.date }
         self.points = sorted
@@ -214,6 +250,9 @@ public struct TrendChart: View {
         self.yAxisStep = yAxisStep
         self.showsBarValues = showsBarValues
         self.largeSelection = largeSelection
+        self.baselineBand = baselineBand
+        self.barColor = barColor
+        self.selectionTolerance = selectionTolerance
         let avg = sorted.isEmpty
             ? valueRange.lowerBound
             : sorted.map(\.value).reduce(0, +) / Double(sorted.count)
@@ -223,6 +262,7 @@ public struct TrendChart: View {
         // to ~the plot pixel width (pixel-identical line, far fewer GPU vertices). Computed once here.
         self.displayPoints = ChartDownsample.minMaxBucketed(sorted, threshold: ChartDownsample.markThreshold,
                                                             targetCount: ChartDownsample.targetVertices)
+        self.isolatedDates = isolatedTrendDates(sorted)
 
         // VoiceOver one-liner: count + mean + range — formatted with the SAME valueFormat the
         // tooltip uses, so units match. Computed once here, not per render.
@@ -246,6 +286,7 @@ public struct TrendChart: View {
     /// Computed ONCE in `init` (not per body/hover eval), so it's memoized on `points`; hover / now-cap /
     /// accessibility stay on the full-resolution `points` so those readouts are unchanged.
     private let displayPoints: [TrendPoint]
+    private let isolatedDates: Set<Date>
 
     private static let sharedDateFormatter: DateFormatter = {
         let f = DateFormatter(); f.dateFormat = "EEE d MMM"; return f
@@ -267,7 +308,7 @@ public struct TrendChart: View {
         // Map the cursor x (relative to the plot area) back to a Date.
         let relX = x - plot.minX
         guard let date: Date = proxy.value(atX: relX) else { return nil }
-        return nearestTrendPoint(to: date, in: points)
+        return nearestTrendPoint(to: date, in: points, maximumDistance: selectionTolerance)
     }
 
     /// The days the x-axis marks, so the marks and their label format agree about which days are shown.
@@ -312,7 +353,7 @@ public struct TrendChart: View {
         // the same gradient for every vertex; segment identities and full-resolution data stay intact.
         let stops = gradient.toStops()
         let areaFill = LinearGradient(
-            colors: [StrandPalette.sample(stops: stops, at: unit(averageValue)).opacity(0.28), .clear],
+            colors: [StrandPalette.sample(stops: stops, at: unit(averageValue)).opacity(0.12), .clear],
             startPoint: .top, endPoint: .bottom)
         let lineStroke = valueGradient
         VStack(alignment: .leading, spacing: 8) {
@@ -325,6 +366,13 @@ public struct TrendChart: View {
             .foregroundStyle(StrandPalette.textPrimary)
         }
         Chart {
+            if let baselineBand {
+                RectangleMark(
+                    yStart: .value("Lower baseline", baselineBand.lowerBound),
+                    yEnd: .value("Upper baseline", baselineBand.upperBound)
+                )
+                .foregroundStyle(StrandPalette.textSecondary.opacity(0.12))
+            }
             if let baselineValue {
                 RuleMark(y: .value("Baseline", baselineValue))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
@@ -338,11 +386,11 @@ public struct TrendChart: View {
                 ForEach(displayPoints) { p in
                     BarMark(
                         x: .value("Date", p.date),
-                        y: .value("Value", p.value)
+                        y: .value("Value", p.value),
+                        width: .ratio(0.55)
                     )
-                    .foregroundStyle(lineStroke)
+                    .foregroundStyle(barColor?(p.value) ?? StrandPalette.sample(stops: stops, at: unit(p.value)))
                     .cornerRadius(min(2, max(0, CGFloat(p.value / max(1, plotYDomain.upperBound)) * height * 0.2)))
-                    .opacity(holdingBar && currentSelection != nil && currentSelection?.date != p.date ? 0.3 : 1)
                     .annotation(position: .top, spacing: 3) {
                         if showsBarValues {
                             Text(p.value.formatted(.number.precision(.fractionLength(0))))
@@ -350,11 +398,6 @@ public struct TrendChart: View {
                                 .foregroundStyle(StrandPalette.textSecondary)
                         }
                     }
-                }
-                if showsHover, let selectedPoint = currentSelection {
-                    RuleMark(x: .value("Date", selectedPoint.date))
-                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                        .foregroundStyle(StrandPalette.textSecondary)
                 }
             } else {
                 if showsArea {
@@ -364,7 +407,7 @@ public struct TrendChart: View {
                             y: .value("Value", p.value),
                             series: .value("Segment", p.segment)
                         )
-                        .interpolationMethod(.catmullRom)
+                        .interpolationMethod(.linear)
                         .foregroundStyle(areaFill)
                     }
                 }
@@ -374,21 +417,15 @@ public struct TrendChart: View {
                         y: .value("Value", p.value),
                         series: .value("Segment", p.segment)
                     )
-                    .interpolationMethod(.catmullRom)
-                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                    .interpolationMethod(.linear)
+                    .lineStyle(StrokeStyle(lineWidth: NoopChartStyle.traceWidth, lineCap: .round, lineJoin: .round))
                     .foregroundStyle(lineStroke)
                 }
-                // 18pt dots are invisible on dense series (e.g. a 365-day year) but still cost the
-                // GPU a mark each — hide them past a threshold; the line carries the data there. The gate
-                // stays on the full `points.count` (≤60 is never downsampled, so displayPoints == points).
-                if points.count <= 60 {
-                    ForEach(displayPoints) { p in
-                        PointMark(
-                            x: .value("Date", p.date),
-                            y: .value("Value", p.value)
-                        )
-                        .symbolSize(18)
-                        .foregroundStyle(StrandPalette.sample(stops: stops, at: unit(p.value)))
+                ForEach(displayPoints) { p in
+                    if isolatedDates.contains(p.date) {
+                        PointMark(x: .value("Date", p.date), y: .value("Value", p.value))
+                            .symbolSize(14)
+                            .foregroundStyle(StrandPalette.sample(stops: stops, at: unit(p.value)))
                     }
                 }
             }
@@ -404,10 +441,7 @@ public struct TrendChart: View {
         // (or below, should a caller ever plot negatives), matching Android's zero-based BarChart. The
         // upper bound (with the caller's headroom) is unchanged, so the line's domain is untouched.
         .chartYScale(domain: plotYDomain)
-        // Clip the plot to its own bounds. catmullRom interpolation overshoots past the data extremes
-        // on sharp turns, and the AreaMark gradient is drawn UNCLIPPED — so on a spiky HR curve the
-        // rose fill bled down the page behind the cards below the chart. Clipping the plot area bounds
-        // every mark (line, area, points, overshoot) to the chart rectangle.
+        // Keep chart marks inside the plot, leaving the axis gutters clear for labels.
         .chartPlotStyle { plotArea in
             if showsBarValues { plotArea.padding(.top, 18) } else { plotArea.clipped() }
         }
@@ -423,10 +457,10 @@ public struct TrendChart: View {
         // day-only format keeps a mark from ever printing a time as well.
         .chartXAxis {
             AxisMarks(values: axisDays) { _ in
-                AxisGridLine().foregroundStyle(StrandPalette.hairline.opacity(0.4))
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(NoopChartStyle.grid)
                 AxisValueLabel(format: ChartAxisDays.labelFormat(for: axisDays))
                     .foregroundStyle(StrandPalette.textTertiary)
-                    .font(StrandFont.footnote)
+                    .font(NoopChartStyle.axisFont)
             }
         }
         .modifier(WorkoutTimeAxisModifier(workoutTimeAxis))
@@ -440,15 +474,15 @@ public struct TrendChart: View {
                     AxisValueLabel {
                         if let number = value.as(Double.self) {
                             Text(TrendChart.axisNumberLabel(number))
-                                .font(StrandFont.footnote).foregroundStyle(StrandPalette.textTertiary)
+                                .font(NoopChartStyle.axisFont).foregroundStyle(StrandPalette.textTertiary)
                         }
                     }
                 }
             } else {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { _ in
-                AxisGridLine().foregroundStyle(StrandPalette.hairline.opacity(0.4))
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(NoopChartStyle.grid)
                 AxisValueLabel().foregroundStyle(StrandPalette.textTertiary)
-                    .font(StrandFont.footnote)
+                    .font(NoopChartStyle.axisFont)
             }
             }
         }
@@ -456,32 +490,28 @@ public struct TrendChart: View {
             GeometryReader { geo in
                 let plot = proxy.plotRectCompat(in: geo)
                 ZStack(alignment: .topLeading) {
-                    if showsHover,
-                       let hx = hoverX,
-                       let p = nearestPoint(toX: hx, proxy: proxy, plot: plot),
-                       let px = proxy.position(forX: p.date),
-                       let py = proxy.position(forY: p.value) {
-                        let cx = px + plot.minX
-                        let cy = py + plot.minY
-                        let color = StrandPalette.sample(stops: gradient.toStops(), at: unit(p.value))
-
-                        // Vertical crosshair at the nearest x.
-                        CrosshairRule(x: cx, height: geo.size.height)
-
-                        // Highlighted dot on the line.
-                        HighlightDot(color: color)
-                            .position(x: cx, y: cy)
-
-                        // Tooltip near the point, kept in bounds.
-                        PositionedTooltip(
-                            anchor: CGPoint(x: cx, y: cy),
-                            container: geo.size,
-                            tooltip: ChartTooltip(
-                                value: valueFormat(p.value),
-                                label: dateFormat(p.date),
-                                accent: color
+                    if showsHover, let hx = hoverX,
+                       let cursorDate: Date = proxy.value(atX: hx - plot.minX) {
+                        let sample = nearestTrendPoint(to: cursorDate, in: points, maximumDistance: selectionTolerance)
+                        let x = sample.flatMap { proxy.position(forX: $0.date) }.map { $0 + plot.minX } ?? hx
+                        let y = sample.flatMap { proxy.position(forY: $0.value) }.map { $0 + plot.minY }
+                        let color = sample.map { barColor?($0.value) ?? StrandPalette.sample(stops: stops, at: unit($0.value)) }
+                        CrosshairRule(x: x, height: plot.height)
+                            .offset(y: plot.minY)
+                        if let y, let color {
+                            HighlightDot(color: color, diameter: 6).position(x: x, y: y)
+                        }
+                        if !largeSelection || sample == nil {
+                            PositionedTooltip(
+                                anchor: CGPoint(x: x, y: y ?? plot.midY),
+                                container: geo.size,
+                                tooltip: ChartTooltip(
+                                    value: sample.map { valueFormat($0.value) } ?? String(localized: "No data", bundle: .module),
+                                    label: dateFormat(sample?.date ?? cursorDate),
+                                    accent: color
+                                )
                             )
-                        )
+                        }
                     }
 
                     // "Now" end-cap on the latest point (#458). Positioned with the SAME proxy mapping the
@@ -495,26 +525,25 @@ public struct TrendChart: View {
                             .allowsHitTesting(false)
                     }
                 }
-                .animation(StrandMotion.fade, value: hoverX)
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        guard showsHover, showsBars else { return }
-                        let x = min(max(value.location.x, plot.minX), plot.maxX)
-                        selectedPoint = nearestPoint(toX: x, proxy: proxy, plot: plot)
-                        holdingBar = true
-                        hoverX = largeSelection ? nil : x
+                #if os(iOS)
+                .noopChartScrub(enabled: showsHover && !points.isEmpty) { position in
+                    let x = position.map { min(max($0.x, plot.minX), plot.maxX) }
+                    hoverX = x
+                    if largeSelection, let x, let point = nearestPoint(toX: x, proxy: proxy, plot: plot),
+                       selectedPoint?.date != point.date {
+                        selectedPoint = point
                     }
-                    .onEnded { _ in holdingBar = false; hoverX = nil },
-                    including: showsHover && showsBars ? .all : .none)
+                }
+                #endif
                 .onContinuousHover(coordinateSpace: .local) { phase in
                     guard showsHover else { return }
                     // Update the hover position in a NON-animating transaction. Otherwise entering or
                     // leaving the chart flips hoverX inside an animated context, the body re-evaluates,
                     // and SwiftUI Charts re-runs the line's draw-on animation — flickering the curve to a
                     // flat baseline and back as the cursor crosses the plot edge (#104). The crosshair's
-                    // own fade is the overlay's .animation(value: hoverX) above and is unaffected by this.
+                    // overlay stays immediate as the cursor moves.
                     var tx = Transaction()
                     tx.disablesAnimations = true
                     withTransaction(tx) {
@@ -544,7 +573,6 @@ public struct TrendChart: View {
         }
         .onChange(of: points.map(\.date)) { _ in
             selectedPoint = nil
-            holdingBar = false
             hoverX = nil
         }
     }
@@ -678,7 +706,7 @@ private func sampleTrend(days: Int, base: Double, swing: Double) -> [TrendPoint]
     VStack(alignment: .leading, spacing: 12) {
         Text("Recovery — 30 days").strandOverline()
         Text("Hover the line: crosshair + dot + date/value tooltip.")
-            .font(StrandFont.footnote).foregroundStyle(StrandPalette.textTertiary)
+            .font(NoopChartStyle.axisFont).foregroundStyle(StrandPalette.textTertiary)
         TrendChart(points: sampleTrend(days: 30, base: 62, swing: 22))
     }
     .padding(28)
@@ -691,7 +719,7 @@ private func sampleTrend(days: Int, base: Double, swing: Double) -> [TrendPoint]
     VStack(alignment: .leading, spacing: 12) {
         Text("HRV (ms) — 30 days").strandOverline()
         Text("Hover to read each day's HRV in ms.")
-            .font(StrandFont.footnote).foregroundStyle(StrandPalette.textTertiary)
+            .font(NoopChartStyle.axisFont).foregroundStyle(StrandPalette.textTertiary)
         TrendChart(
             points: sampleTrend(days: 30, base: 58, swing: 14),
             gradient: StrandPalette.recoveryGradient,

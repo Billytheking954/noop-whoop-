@@ -3,6 +3,45 @@
 // watch never shows; excluded on watchOS, iOS/macOS unchanged.
 import SwiftUI
 
+public enum NoopChartStyle {
+    public static let traceWidth: CGFloat = 1.25
+    public static let grid = StrandPalette.hairline.opacity(0.8)
+    public static let axisFont = Font.system(.caption2, design: .default, weight: .medium).monospacedDigit()
+}
+
+#if os(iOS)
+public extension View {
+    /// A stationary hold arms the scrub. A swipe that starts immediately remains available to
+    /// the enclosing scroll view or navigation stack, and a tap stays available to a parent link.
+    func noopChartScrub(enabled: Bool = true, onPosition: @escaping (CGPoint?) -> Void) -> some View {
+        modifier(NoopChartScrub(enabled: enabled, onPosition: onPosition))
+    }
+}
+
+private struct NoopChartScrub: ViewModifier {
+    let enabled: Bool
+    let onPosition: (CGPoint?) -> Void
+    @GestureState private var tracking = false
+
+    func body(content: Content) -> some View {
+        let scrub = LongPressGesture(minimumDuration: 0.25, maximumDistance: 8)
+            .sequenced(before: DragGesture(minimumDistance: 0))
+            .updating($tracking) { phase, state, _ in
+                if case .second(true, _) = phase { state = true }
+            }
+            .onChanged { phase in
+                if case .second(true, let drag?) = phase { onPosition(drag.location) }
+            }
+            .onEnded { _ in onPosition(nil) }
+        content
+            .gesture(scrub, including: enabled ? .all : .none)
+            .onChange(of: tracking) { _, active in
+                if !active { onPosition(nil) }
+            }
+    }
+}
+#endif
+
 // MARK: - Chart Hover Toolkit (reusable across every visualization)
 //
 // A shared, instrument-grade hover affordance: a small dark tooltip card that
@@ -38,8 +77,7 @@ public struct ChartTooltip: View {
             if let accent {
                 Circle()
                     .fill(accent)
-                    .frame(width: 7, height: 7)
-                    .shadow(color: accent.opacity(0.8), radius: 3)
+                    .frame(width: 6, height: 6)
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(value)

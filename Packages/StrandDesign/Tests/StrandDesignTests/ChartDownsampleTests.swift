@@ -95,6 +95,22 @@ final class ChartDownsampleTests: XCTestCase {
         XCTAssertEqual(viaConcreteOverload.map(\.value), viaGenericOverload.map(\.value))
     }
 
+    func testGapSegmentationKeepsMissingDatesAndSourceChangesDistinct() {
+        let points = [
+            TrendPoint(date: day(0), value: 65),
+            TrendPoint(date: day(1), value: 66),
+            TrendPoint(date: day(3), value: 62),
+            TrendPoint(date: day(4), value: 60, segment: "different source"),
+            TrendPoint(date: day(5), value: 58)
+        ]
+        let segmented = segmentedTrendPoints(points, maximumStep: 86_400)
+        XCTAssertEqual(segmented.map(\.value), points.map(\.value))
+        XCTAssertEqual(segmented.map(\.segment), ["0", "0", "1", "2", "3"])
+        XCTAssertEqual(isolatedTrendDates(segmented), Set([day(3), day(4), day(5)]))
+        XCTAssertNil(nearestTrendPoint(to: day(2), in: segmented, maximumDistance: 43_200))
+        XCTAssertEqual(nearestTrendPoint(to: day(3), in: segmented, maximumDistance: 43_200)?.value, 62)
+    }
+
     func testNearestPointKeepsFullResolutionAndEarlierTie() {
         let pts = [0, 10, 20].map { TrendPoint(date: Date(timeIntervalSince1970: Double($0)), value: Double($0)) }
         XCTAssertNil(nearestTrendPoint(to: Date(), in: []))

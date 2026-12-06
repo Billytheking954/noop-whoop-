@@ -758,7 +758,7 @@ struct MetricDetailView: View {
     /// when the setting is on, the plain canvas when off — so a Key-Metrics tile tap doesn't jar from the
     /// liquid Today's sky to a flat page. Same keys TodayView/LiquidTodayView gate on; "Sky behind cards"
     /// extends the sky to the full viewport (softer settle) so the transparent cards reveal it throughout.
-    @AppStorage(SceneBackgroundPrefs.enabledKey) private var showDayCycleBackground = true
+    @AppStorage(SceneBackgroundPrefs.enabledKey) private var showDayCycleBackground = SceneBackgroundPrefs.defaultEnabled
     @AppStorage(SkyBehindCardsPrefs.enabledKey) private var skyBehindCards = true
     /// Custom background image (#custom-background): when active it overrides the sky in the backdrop.
     @ObservedObject private var backgroundStore = BackgroundImageStore.shared
@@ -947,10 +947,11 @@ struct MetricDetailView: View {
         let segmentIds = metric.key == "vo2max_est"
             ? vo2MaxTrendSegmentIds(days: windowed.map(\.day), sourceByDay: sourceByDay)
             : Array(repeating: "default", count: windowed.count)
-        return windowed.enumerated().compactMap { index, row in
+        let points: [TrendPoint] = windowed.enumerated().compactMap { index, row in
             guard let d = parseDay(row.day) else { return nil }
             return TrendPoint(date: d, value: row.value, segment: segmentIds[index])
         }
+        return isStepsDetail ? points : segmentedTrendPoints(points, maximumStep: 90_000)
     }
 
     /// The personal baseline to annotate the chart with, or nil when there is not one worth drawing.
@@ -964,7 +965,7 @@ struct MetricDetailView: View {
     ///
     /// Same fold `VitalBands` bands against, so a reading the grid calls out of range cannot sit on the
     /// comfortable side of the rule. Twin of Kotlin `vitalBaseline`.
-    private var personalBaseline: Double? {
+    private var personalBaseline: (center: Double, band: ClosedRange<Double>)? {
         let cfg: MetricCfg?
         switch metric.key {
         case "hrv": cfg = Baselines.hrvCfg
@@ -972,8 +973,12 @@ struct MetricDetailView: View {
         default: cfg = nil
         }
         guard let cfg else { return nil }
-        let state = Baselines.foldHistory(series.map { $0.value }, cfg: cfg)
-        return state.trusted ? state.baseline : nil
+        let history = VitalBands.calendarSeries(series.map { (day: $0.day, value: Optional($0.value)) })
+        let state = Baselines.foldHistory(history, cfg: cfg)
+        guard state.trusted else { return nil }
+        let radius = VitalBands.sigmaK * Baselines.sigma(state)
+        let band = max(cfg.minVal, state.baseline - radius)...min(cfg.maxVal, state.baseline + radius)
+        return (state.baseline, band)
     }
 
     /// Padded value range so the line never sits flush against an axis.
@@ -1521,6 +1526,7 @@ struct MetricDetailView: View {
             ? MetricDetailSteps.presentation(readings: series, range: effectiveRange).accessibilitySummary
             : nil
         let stepsResolution = MetricDetailSteps.resolution(for: effectiveRange)
+        let baseline = personalBaseline
         return ChartCard(
             title: isStepsDetail ? LocalizedStringKey("Historical trend") : LocalizedStringKey("\(metric.title)"),
             subtitle: subtitle,
@@ -1539,7 +1545,7 @@ struct MetricDetailView: View {
                 // are discrete daily/weekly/monthly observations; every other metric still follows it.
                 showsBars: MetricDetailSteps.showsBars(metricKey: metric.key,
                                                        preferredStyleRaw: trendChartStyleRaw),
-                baselineValue: personalBaseline,
+                baselineValue: baseline?.center,
                 height: NoopMetrics.chartHeight,
                 valueFormat: { value in
                     isStepsDetail
@@ -1555,7 +1561,10 @@ struct MetricDetailView: View {
                 accessibilityLabel: stepsAccessibility,
                 yAxisStep: isStepsDetail ? 5000 : nil,
                 showsBarValues: isStepsDetail && (effectiveRange == .week || effectiveRange == .twoWeeks),
-                largeSelection: isStepsDetail
+                largeSelection: isStepsDetail,
+                baselineBand: baseline?.band,
+                barColor: metric.key == "recovery" ? StrandPalette.recoveryColor : nil,
+                selectionTolerance: isStepsDetail ? nil : 43_200
             )
         } footer: {
             // #1662: the VO₂max line is SPLIT on purpose wherever the estimator changes, so two

@@ -239,7 +239,7 @@ struct FullDayChartView: View {
     private var displayPoints: [TrendPoint] {
         guard metric == .skinTemp, temperatureUnit == .fahrenheit else { return series.points }
         return series.points.map {
-            TrendPoint(date: $0.date, value: UnitFormatter.celsiusToFahrenheit($0.value))
+            TrendPoint(date: $0.date, value: UnitFormatter.celsiusToFahrenheit($0.value), segment: $0.segment)
         }
     }
 
@@ -262,7 +262,8 @@ struct FullDayChartView: View {
             zoomDomain: $zoomDomain,
             zoomBounds: panBounds,   // #986: pan/scroll clamp is the rolling 3-day window, not one day
             valueFormat: { format($0) },
-            dateFormat: { Self.timeFmt.string(from: $0) }
+            dateFormat: { Self.timeFmt.string(from: $0) },
+            selectionTolerance: Double(series.bucketSeconds) / 2
         )
         #if os(macOS)
         // macOS has no pinch here, so wheel/trackpad scroll zooms about the cursor-agnostic centre.
@@ -380,7 +381,11 @@ struct FullDayChartView: View {
         )
         // Guard against a stale task landing after the user moved on.
         guard !Task.isCancelled else { return }
-        series = result
+        series = Repository.TimelineSeries(
+            points: segmentedTrendPoints(result.points, maximumStep: Double(result.bucketSeconds)),
+            isRaw: result.isRaw,
+            bucketSeconds: result.bucketSeconds
+        )
         loading = false
     }
 

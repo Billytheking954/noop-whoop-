@@ -580,6 +580,11 @@ enum DemoScreens {
         // capture.
         case "liquidtoday": return AnyView(LiquidTodayView())
         case "trends":   return AnyView(TrendsView())
+        case "timeline": return AnyView(FullDayChartView())
+        case "recovery": return MetricCatalog.metric(key: "recovery", source: "my-whoop")
+            .map { AnyView(MetricDetailView(metric: $0)) }
+        case "strain": return MetricCatalog.metric(key: "strain", source: "my-whoop")
+            .map { AnyView(MetricDetailView(metric: $0)) }
         case "sleep":    return AnyView(SleepView())
         case "live":     return AnyView(LiveView())
         case "stress":   return AnyView(StressView())

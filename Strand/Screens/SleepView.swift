@@ -46,7 +46,7 @@ struct SleepView: View {
     @State private var model: SleepModel?
     /// The Sleep tab's stage-chart shape (Settings → Appearance → Sleep chart). Display-only; Filled/Ribbon
     /// draw the WHOOP-style stepped hypnogram, Classic keeps the per-stage rows. Mirrors Android. (#sleep-chart-style)
-    @AppStorage(SleepChartStyle.storageKey) private var sleepChartStyleRaw = SleepChartStyle.classic.rawValue
+    @AppStorage(SleepChartStyle.storageKey) private var sleepChartStyleRaw = SleepChartStyle.defaultStyle.rawValue
     /// The repo signature the cached `model` was built from. Cheap to compute every render;
     /// when it differs from the current inputs we rebuild the model.
     @State private var modelKey: SleepInputKey?
@@ -1012,12 +1012,14 @@ struct SleepView: View {
                 Hypnogram(
                     intervals: intervals,
                     height: NoopMetrics.chartHeight,
-                    showsStageAxis: false,
+                    showsStageAxis: true,
                     showsHover: true,
                     nightStart: night.onsetDate,
                     showsTimeAxis: true,
+                    smoothingSeconds: 0,
                     filled: style.isFilled,
-                    stagePalette: style.stagePalette
+                    stagePalette: style.stagePalette,
+                    nightSpan: night.sleepWindowMinutes * 60
                 )
             },
             // A colour-coded key in the chart's ramp so the bands are decodable (esp. the Garmin ramp's two
@@ -1856,7 +1858,7 @@ struct SleepView: View {
                     }
                     prev = (b.ts, p, isStrong)
                 }
-                ctx.stroke(strong, with: .color(baseColor), style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
+                ctx.stroke(strong, with: .color(baseColor), style: StrokeStyle(lineWidth: NoopChartStyle.traceWidth, lineJoin: .round))
                 ctx.stroke(weakPath, with: .color(baseColor.opacity(0.55)),
                            style: StrokeStyle(lineWidth: 1, lineJoin: .round, dash: [2, 3]))
                 // Draw isolated readings as dots rather than silently losing them at gaps.
@@ -2468,7 +2470,7 @@ private struct SleepPerformanceNightScene: View {
     /// #1319: honour the Settings "Day-cycle background" toggle on the Sleep tab too. The bundled
     /// moonlit-lake scene used to draw unconditionally here, so an iOS user who turned the toggle off
     /// still saw it on Sleep — while Home/Today (and the Android Sleep screen) already went plain.
-    @AppStorage(SceneBackgroundPrefs.enabledKey) private var showDayCycleBackground = true
+    @AppStorage(SceneBackgroundPrefs.enabledKey) private var showDayCycleBackground = SceneBackgroundPrefs.defaultEnabled
 
     var body: some View {
         if showDayCycleBackground { nightScene } else { StrandPalette.surfaceBase }

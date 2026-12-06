@@ -25,6 +25,19 @@ final class SleepChartStyleTests: XCTestCase {
         XCTAssertEqual(SleepChartStyle.storageKey, "sleep.chart.style")
     }
 
+    func testShortRecordedFragmentsDoNotFillAnUnrecordedInterval() {
+        let stages = [
+            SleepInterval(stage: .light, start: 0, end: 300),
+            SleepInterval(stage: .awake, start: 600, end: 630),
+            SleepInterval(stage: .deep, start: 900, end: 1500)
+        ]
+        let plotted = Hypnogram.displaySmoothed(stages, minDuration: 60)
+        XCTAssertEqual(plotted.map(\.id), stages.map(\.id))
+        XCTAssertNil(Hypnogram.interval(at: 450, in: plotted))
+        XCTAssertEqual(Hypnogram.interval(at: 600, in: plotted)?.stage, .awake)
+        XCTAssertNil(Hypnogram.interval(at: 630, in: plotted))
+    }
+
     func testResolveIsTolerantAndDefaultsToClassic() {
         XCTAssertEqual(SleepChartStyle.resolve("filled"), .filled)
         XCTAssertEqual(SleepChartStyle.resolve("ribbon"), .ribbon)

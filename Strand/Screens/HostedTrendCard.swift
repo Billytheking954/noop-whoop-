@@ -60,10 +60,11 @@ enum HostedTrendData {
     }
 
     private static func points(_ days: [DailyMetric], _ value: (DailyMetric) -> Double?) -> [TrendPoint] {
-        days.compactMap { d in
+        let readings: [TrendPoint] = days.compactMap { d in
             guard let v = value(d), let dt = dayParser.date(from: d.day) else { return nil }
             return TrendPoint(date: dt, value: v)
         }
+        return segmentedTrendPoints(readings.sorted { $0.date < $1.date }, maximumStep: 86_400)
     }
 }
 

@@ -7,6 +7,21 @@ import SwiftUI
 // bindings, while cards, gauges, typography, and chrome share one maintainable source of truth.
 
 public enum NoopVisualStyle {
+    #if os(iOS)
+    public static let canvas = Color(light: "#F4F7FA", dark: "#101315")
+    public static let surface = Color(light: "#FFFFFF", dark: "#1A1E21")
+    public static let surfaceTop = Color(light: "#FFFFFF", dark: "#1E2326")
+    public static let surfaceBottom = Color(light: "#FAFCFE", dark: "#1A1E21")
+    public static let inset = Color(light: "#E9EFF4", dark: "#121619")
+
+    public static let border = Color(light: "#DCE4EB", dark: "#343A3E")
+    public static let borderHighlight = Color(light: "#FFFFFF", dark: "#454D53")
+    public static let divider = Color(light: "#E3EAF0", dark: "#343A3E")
+
+    public static let primaryText = Color(light: "#18212C", dark: "#F3F5F6")
+    public static let secondaryText = Color(light: "#536170", dark: "#B8C0C5")
+    public static let tertiaryText = Color(light: "#6E7C8A", dark: "#9CA7AD")
+    #else
     // NOOP's cool mineral canvas and midnight ink give the metrics room to lead.
     // The tighter geometry keeps dense health information calm rather than decorative.
     public static let canvas = Color(light: "#F4F7FA", dark: "#0D171B")
@@ -22,6 +37,7 @@ public enum NoopVisualStyle {
     public static let primaryText = Color(light: "#18212C", dark: "#F4F8FC")
     public static let secondaryText = Color(light: "#536170", dark: "#BAC7D5")
     public static let tertiaryText = Color(light: "#6E7C8A", dark: "#8F9EB0")
+    #endif
 
     public static let mint = Color(light: "#147D6C", dark: "#6AD9B8")
     public static let mintDeep = Color(light: "#0D655B", dark: "#36B994")
@@ -69,7 +85,7 @@ public struct NoopPanelSurface: View {
         shape
             .fill(NoopVisualStyle.surface)
             .overlay(shape.strokeBorder(
-                tint?.opacity(0.14) ?? NoopVisualStyle.borderHighlight.opacity(elevated ? 0.9 : 0.65),
+                tint?.opacity(0.14) ?? NoopVisualStyle.border.opacity(elevated ? 1 : 0.75),
                 lineWidth: 0.8
             ))
             .opacity(reduceTransparency ? 1 : max(0, min(1, surfaceOpacity)))

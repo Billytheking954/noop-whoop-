@@ -311,20 +311,6 @@ struct StressView: View {
                     // Only the line and its ruler follow the finer read.
                     DaytimeLoadLine(hours: day.timeline)
 
-                    // Hour ruler under the line (first / midday / last covered hour).
-                    if let lo = day.timeline.first?.hour, let hi = day.timeline.last?.hour {
-                        HStack {
-                            Text(hourLabel(lo)).font(StrandFont.footnote)
-                                .foregroundStyle(StrandPalette.textTertiary)
-                            Spacer()
-                            Text(hourLabel((lo + hi) / 2)).font(StrandFont.footnote)
-                                .foregroundStyle(StrandPalette.textTertiary)
-                            Spacer()
-                            Text(hourLabel(hi)).font(StrandFont.footnote)
-                                .foregroundStyle(StrandPalette.textTertiary)
-                        }
-                    }
-
                     Divider().overlay(StrandPalette.hairline)
 
                     // README screen-9: the Calm / Moderate / High totals bar — one stacked
@@ -587,7 +573,7 @@ struct StressView: View {
 
     @ViewBuilder
     private func trendSection(_ model: StressModel) -> some View {
-        let points = windowedTrend(model)
+        let points = segmentedTrendPoints(windowedTrend(model), maximumStep: 90_000)
         VStack(alignment: .leading, spacing: NoopMetrics.gap) {
             SectionHeader("Stress Trend", overline: "History", trailing: range.name)
             if points.count >= 2 {
@@ -612,7 +598,8 @@ struct StressView: View {
                         height: NoopMetrics.chartHeight,
                         valueFormat: { StressTrace.formatLevel($0) },
                         accessibilityLabel: String(localized: "Stress trend"),
-                        yDomain: 0...yTop
+                        yDomain: 0...yTop,
+                        selectionTolerance: 43_200
                     )
                 } footer: {
                     ChartFooter([
@@ -1015,133 +1002,118 @@ enum StressMath {
 struct DaytimeLoadLine: View {
     let hours: [DaytimeStress.HourPoint]
 
-    private let chartHeight: CGFloat = 78
+    @State private var selection: Double?
+
+    private var firstTimestamp: Double { Double(hours.first?.startTs ?? 0) }
+    private var lastTimestamp: Double { Double(hours.last?.startTs ?? 0) }
+    private var duration: Double { max(1, lastTimestamp - firstTimestamp) }
+
+    private func timestampLabel(_ timestamp: Double) -> String {
+        Date(timeIntervalSince1970: timestamp).formatted(.dateTime.hour().minute())
+    }
 
     var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-            // y maps a 0–3 level into the chart (0 at bottom), for the baseline rule below. The x
-            // placement moved into `scoredRuns`, which needs it per point anyway.
-            // (a closure, not a `func` — a `@ViewBuilder` closure can't contain declarations)
-            let y: (Double) -> CGFloat = { level in h - h * CGFloat(min(max(level / 3.0, 0), 1)) }
-
-            // Contiguous runs of scored hours. Built in a method, not here: this is a
-            // `@ViewBuilder` closure and cannot hold statements.
-            let runs = scoredRuns(width: w, height: h)
-
-            ZStack {
-                // Baseline (1.5 of 3) reference line.
-                Path { p in
-                    let yb = y(1.5)
-                    p.move(to: CGPoint(x: 0, y: yb))
-                    p.addLine(to: CGPoint(x: w, y: yb))
-                }
-                .stroke(StrandPalette.hairline, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-
-                // The ramp runs DOWN the chart, not across the day.
-                //
-                // It used to be `.leading` to `.trailing`, which painted the stress band colours along
-                // the x-axis: a calm 9pm hour rendered amber and a tense 7am one blue, so the colour
-                // said nothing about the score while looking exactly as though it did. Because y maps
-                // the 0-3 level onto the chart, a vertical ramp makes vertical position the level, which
-                // is what the Kotlin twin does and what the legend claims. Amber at the top, blue at the
-                // bottom: `StressRamp.gradient` runs calm-first, so it is reversed here.
-                let levelRamp = LinearGradient(
-                    gradient: Gradient(colors: Array(StressRamp.stops.map(\.color).reversed())),
-                    startPoint: .top, endPoint: .bottom
-                )
-                ForEach(Array(runs.enumerated()), id: \.offset) { _, seg in
-                    if seg.count >= 2 {
-                        // Closed PER RUN, so the wash cannot spread under an hour that was never scored
-                        // and undo the gap the broken line just drew.
-                        areaPath(seg, width: w, height: h)
-                            .fill(
-                                LinearGradient(
-                                    gradient: Gradient(colors: [
-                                        StressRamp.calm.opacity(0.22),
-                                        StressRamp.calm.opacity(0.02),
-                                    ]),
-                                    startPoint: .top, endPoint: .bottom
-                                )
+        VStack(spacing: NoopMetrics.space1) {
+            GeometryReader { geometry in
+                let size = geometry.size
+                ZStack(alignment: .topLeading) {
+                    plot(size: size)
+                    if let selection {
+                        let timestamp = firstTimestamp + selection * duration
+                        let closest = hours.min {
+                            abs(Double($0.startTs) - timestamp) < abs(Double($1.startTs) - timestamp)
+                        }
+                        let sample = closest.flatMap {
+                            abs(Double($0.startTs) - timestamp) <= Double(DaytimeStress.timelineStepSeconds) / 2 ? $0 : nil
+                        }
+                        let x = sample.map { xPosition($0.startTs, width: size.width) } ?? size.width * CGFloat(selection)
+                        let y = sample?.level.map { yPosition($0, height: size.height) }
+                        let tint = sample?.level.map(StressRamp.color)
+                        CrosshairRule(x: x, height: size.height)
+                        if let y, let tint {
+                            HighlightDot(color: tint, diameter: 6).position(x: x, y: y)
+                        }
+                        PositionedTooltip(
+                            anchor: CGPoint(x: x, y: y ?? size.height / 2),
+                            container: size,
+                            tooltip: ChartTooltip(
+                                value: sample?.level.map(StressTrace.formatLevel) ?? String(localized: "No data"),
+                                label: timestampLabel(sample.map { Double($0.startTs) } ?? timestamp),
+                                accent: tint
                             )
-                        linePath(seg)
-                            .stroke(levelRamp,
-                                    style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-                    } else if let only = seg.first {
-                        // A run of one scored hour: a dot rather than a line. Coloured by the level it
-                        // actually carries — it used to be hardcoded to the mid colour, so a lone HIGH
-                        // hour drew as an ordinary one.
-                        Circle()
-                            .fill(StressRamp.color(level(at: only.1, height: h)))
-                            .frame(width: 6, height: 6)
-                            .position(x: only.0, y: only.1)
+                        )
                     }
                 }
+                .contentShape(Rectangle())
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let position): select(position, width: size.width)
+                    case .ended: selection = nil
+                    }
+                }
+                #if os(iOS)
+                .noopChartScrub(enabled: !hours.isEmpty) { select($0, width: size.width) }
+                #endif
+            }
+            .frame(height: 108)
+
+            if !hours.isEmpty {
+                HStack {
+                    Text(timestampLabel(firstTimestamp))
+                    Spacer()
+                    if duration > 1 {
+                        Text(timestampLabel(firstTimestamp + duration / 2))
+                        Spacer()
+                        Text(timestampLabel(lastTimestamp))
+                    }
+                }
+                .font(NoopChartStyle.axisFont)
+                .foregroundStyle(StrandPalette.textTertiary)
             }
         }
-        .frame(height: chartHeight)
-        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilitySummary)
     }
 
-    /// CONTIGUOUS RUNS of scored hours, in chart coordinates.
-    ///
-    /// The old path `compactMap`-ed the unscored hours away and stroked a smooth curve through whatever
-    /// was left, which draws a reading straight across an hour that has none — the one thing the caption
-    /// promises it will not do. Splitting into runs lets each be stroked and filled separately, so a
-    /// hole in the day stays a hole. The Kotlin twin has always broken the line here.
-    private func scoredRuns(width w: CGFloat, height h: CGFloat) -> [[(CGFloat, CGFloat)]] {
-        let n = max(hours.count, 1)
-        var out: [[(CGFloat, CGFloat)]] = []
-        var run: [(CGFloat, CGFloat)] = []
-        for (i, p) in hours.enumerated() {
-            guard let level = p.level else {
-                if !run.isEmpty { out.append(run); run = [] }
-                continue
+    private func select(_ position: CGPoint?, width: CGFloat) {
+        selection = position.map { Double(min(1, max(0, $0.x / max(1, width)))) }
+    }
+
+    private func xPosition(_ time: Int, width: CGFloat) -> CGFloat {
+        duration <= 1 ? width / 2 : width * CGFloat((Double(time) - firstTimestamp) / duration)
+    }
+
+    private func yPosition(_ level: Double, height: CGFloat) -> CGFloat {
+        height * CGFloat(1 - min(1, max(0, level / 3)))
+    }
+
+    private func plot(size: CGSize) -> some View {
+        Canvas { context, _ in
+            for level in [0.0, 1, 2, 3] {
+                let y = yPosition(level, height: size.height)
+                var grid = Path()
+                grid.move(to: CGPoint(x: 0, y: y))
+                grid.addLine(to: CGPoint(x: size.width, y: y))
+                context.stroke(grid, with: .color(NoopChartStyle.grid), lineWidth: 0.5)
             }
-            let px = n <= 1 ? w / 2 : w * CGFloat(i) / CGFloat(n - 1)
-            let py = h - h * CGFloat(min(max(level / 3.0, 0), 1))
-            run.append((px, py))
+            var previous: (point: CGPoint, time: Int)?
+            for hour in hours {
+                guard let level = hour.level else { previous = nil; continue }
+                let point = CGPoint(x: xPosition(hour.startTs, width: size.width),
+                                    y: yPosition(level, height: size.height))
+                let color = StressRamp.color(level)
+                if let previous, hour.startTs - previous.time <= DaytimeStress.timelineStepSeconds {
+                    var line = Path()
+                    line.move(to: previous.point)
+                    line.addLine(to: point)
+                    context.stroke(line, with: .color(color), lineWidth: NoopChartStyle.traceWidth)
+                }
+                let mark = CGRect(x: point.x - 1.25, y: point.y - 1.25, width: 2.5, height: 2.5)
+                context.fill(Path(ellipseIn: mark), with: .color(color))
+                previous = (point, hour.startTs)
+            }
         }
-        if !run.isEmpty { out.append(run) }
-        return out
-    }
-
-    /// The 0-3 level a chart y-position represents: the inverse of the `y` mapping above, so a lone
-    /// point can be coloured by what it actually reads rather than by a fixed guess.
-    private func level(at yPos: CGFloat, height: CGFloat) -> Double {
-        guard height > 0 else { return 0 }
-        return Double((height - yPos) / height) * 3.0
-    }
-
-    /// A smooth (Catmull-Rom-ish) stroke through the scored points.
-    private func linePath(_ pts: [(CGFloat, CGFloat)]) -> Path {
-        var path = Path()
-        guard let first = pts.first else { return path }
-        path.move(to: CGPoint(x: first.0, y: first.1))
-        for i in 1..<pts.count {
-            let prev = pts[i - 1]
-            let cur = pts[i]
-            let midX = (prev.0 + cur.0) / 2
-            path.addCurve(
-                to: CGPoint(x: cur.0, y: cur.1),
-                control1: CGPoint(x: midX, y: prev.1),
-                control2: CGPoint(x: midX, y: cur.1)
-            )
-        }
-        return path
-    }
-
-    private func areaPath(_ pts: [(CGFloat, CGFloat)], width: CGFloat, height: CGFloat) -> Path {
-        var path = linePath(pts)
-        if let last = pts.last, let first = pts.first {
-            path.addLine(to: CGPoint(x: last.0, y: height))
-            path.addLine(to: CGPoint(x: first.0, y: height))
-            path.closeSubpath()
-        }
-        return path
+        .accessibilityHidden(true)
     }
 
     private var accessibilitySummary: String {

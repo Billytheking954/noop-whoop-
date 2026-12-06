@@ -82,25 +82,50 @@ jobs:
             -resultBundlePath build/sleep-regression.xcresult \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test
 
-      - name: Capture consolidated Sleep and Today
+      - name: Capture native iPhone 13 mini and iPhone 16 Pro screens
         run: |
           set -euo pipefail
           APP="$PWD/build/iphone/Build/Products/Debug-iphonesimulator/NOOP.app"
           test -d "$APP"
           ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
-          # XCTest may use a simulator clone and leave the selected device shut down.
-          xcrun simctl boot "$NOOP_SLEEP_PHONE_ID" || true
-          xcrun simctl bootstatus "$NOOP_SLEEP_PHONE_ID" -b
-          xcrun simctl install "$NOOP_SLEEP_PHONE_ID" "$APP"
-          mkdir -p build/sleep-screenshots
-          for APPEARANCE in dark light; do
-            xcrun simctl ui "$NOOP_SLEEP_PHONE_ID" appearance "$APPEARANCE"
-            for SCREEN in sleep liquidtoday today; do
-              xcrun simctl launch --terminate-running-process "$NOOP_SLEEP_PHONE_ID" "$ID" \
-                --demo-seed --demo-screen "$SCREEN" -theme.appearance "$APPEARANCE"
-              sleep 5
-              xcrun simctl io "$NOOP_SLEEP_PHONE_ID" screenshot "build/sleep-screenshots/$SCREEN-$APPEARANCE.png"
+          xcrun simctl shutdown all
+          for TYPE in iPhone-13-mini iPhone-16-Pro; do
+            PHONE_ID=""
+            while IFS= read -r RUNTIME; do
+              if PHONE_ID=$(xcrun simctl create "NOOP-$TYPE" "com.apple.CoreSimulator.SimDeviceType.$TYPE" "$RUNTIME"); then
+                break
+              fi
+            done < <(xcrun simctl list runtimes -j | python3 -c '
+          import json, sys
+          for runtime in reversed(json.load(sys.stdin)["runtimes"]):
+              if runtime["isAvailable"] and ".iOS-" in runtime["identifier"]:
+                  print(runtime["identifier"])
+          ')
+            test -n "$PHONE_ID"
+            xcrun simctl boot "$PHONE_ID"
+            xcrun simctl bootstatus "$PHONE_ID" -b
+            xcrun simctl install "$PHONE_ID" "$APP"
+            xcrun simctl status_bar "$PHONE_ID" override --time '9:41' --dataNetwork wifi \
+              --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 \
+              --batteryState unplugged --batteryLevel 76
+            mkdir -p "build/iphone-screenshots/$TYPE"
+            xcrun simctl ui "$PHONE_ID" appearance dark
+            for SCREEN in root sleep recovery strain stress health timeline workouts trends; do
+              ARGS=(--demo-seed -theme.appearance dark)
+              if [[ "$SCREEN" != root ]]; then ARGS+=(--demo-screen "$SCREEN"); fi
+              xcrun simctl launch --terminate-running-process "$PHONE_ID" "$ID" "${ARGS[@]}"
+              sleep 4
+              xcrun simctl io "$PHONE_ID" screenshot "build/iphone-screenshots/$TYPE/$SCREEN-dark.png"
             done
+            xcrun simctl ui "$PHONE_ID" appearance light
+            for SCREEN in root sleep trends; do
+              ARGS=(--demo-seed -theme.appearance light)
+              if [[ "$SCREEN" != root ]]; then ARGS+=(--demo-screen "$SCREEN"); fi
+              xcrun simctl launch --terminate-running-process "$PHONE_ID" "$ID" "${ARGS[@]}"
+              sleep 4
+              xcrun simctl io "$PHONE_ID" screenshot "build/iphone-screenshots/$TYPE/$SCREEN-light.png"
+            done
+            xcrun simctl shutdown "$PHONE_ID"
           done
 
       - name: Save iPhone regression results
@@ -110,6 +135,6 @@ jobs:
           name: sleep-consolidation-iphone-regressions
           path: |
             build/sleep-regression.xcresult
-            build/sleep-screenshots
+            build/iphone-screenshots
           if-no-files-found: warn
           retention-days: 14

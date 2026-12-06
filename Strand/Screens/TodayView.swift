@@ -241,7 +241,7 @@ struct TodayView: View {
     // Day-cycle scene backdrop (#698). Default ON. When the user turns it off in Settings → Appearance,
     // Today drops the SceneScreenBackground and falls back to the plain dark surfaceBase canvas. The
     // cards already sit on an opaque canvas, so readability is unchanged either way.
-    @AppStorage(SceneBackgroundPrefs.enabledKey) private var showDayCycleBackground = true
+    @AppStorage(SceneBackgroundPrefs.enabledKey) private var showDayCycleBackground = SceneBackgroundPrefs.defaultEnabled
     // Effort display scale (#268), drives the Effort tile's value + caption. Display-only.
     @AppStorage(UnitPrefs.effortScaleKey) private var effortScaleRaw = EffortScale.hundred.rawValue
     private var effortScale: EffortScale { UnitPrefs.resolveEffortScale(effortScaleRaw) }
@@ -3636,10 +3636,12 @@ struct TodayView: View {
                         // #829 - pinch/drag zoom over the loaded day. The bound window narrows the visible
                         // x-domain only (no DB re-read); zoomBounds clamps it to the loaded day and keeps the
                         // points at full resolution while zoomed.
+                        touchScrub: true,
                         zoomDomain: $hrZoomDomain,
                         zoomBounds: hrAxis,
                         valueFormat: { String(localized: "\(Int($0.rounded())) bpm") },
-                        dateFormat: { Self.hrTimeFmt.string(from: $0) }
+                        dateFormat: { Self.hrTimeFmt.string(from: $0) },
+                        selectionTolerance: 150
                     )
                     // #829 follow-up: publish the chart's frame (in the shared day-swipe space) so the
                     // page-level day-swipe can mask itself over the chart, giving the pinch/pan/double-tap

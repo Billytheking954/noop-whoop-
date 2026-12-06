@@ -55,7 +55,7 @@ struct StageDetailView: View {
     @State private var nightHR: [HRBucket] = []
     /// The Sleep-chart shape (Settings → Appearance → Sleep chart), so the Today host card switches with
     /// the Sleep tab and Android's `StagesHostCard`. Display-only. (#sleep-chart-style)
-    @AppStorage(SleepChartStyle.storageKey) private var sleepChartStyleRaw = SleepChartStyle.classic.rawValue
+    @AppStorage(SleepChartStyle.storageKey) private var sleepChartStyleRaw = SleepChartStyle.defaultStyle.rawValue
 
     var body: some View {
         // `stageCard` carries its own `.task(id: night.session.startTs)` HR load; clearing the
