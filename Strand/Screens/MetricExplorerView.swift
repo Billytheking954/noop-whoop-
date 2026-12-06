@@ -973,8 +973,11 @@ struct MetricDetailView: View {
         default: cfg = nil
         }
         guard let cfg else { return nil }
-        let history = VitalBands.calendarSeries(series.map { (day: $0.day, value: Optional($0.value)) })
-        let state = Baselines.foldHistory(history, cfg: cfg)
+        guard let latest = series.last else { return nil }
+        var rows = series.map { (day: $0.day, value: Optional($0.value)) }
+        let today = Repository.localDayKey(Repository.logicalDay(Date()))
+        if latest.day < today { rows.append((day: today, value: nil)) }
+        let state = Baselines.foldHistory(VitalBands.calendarSeries(rows), cfg: cfg)
         guard state.trusted else { return nil }
         let radius = VitalBands.sigmaK * Baselines.sigma(state)
         let band = max(cfg.minVal, state.baseline - radius)...min(cfg.maxVal, state.baseline + radius)

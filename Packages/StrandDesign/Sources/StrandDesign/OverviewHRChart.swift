@@ -397,25 +397,39 @@ public struct OverviewHRChart: View {
     /// live `zoomDomain` for the reason this file already records twice: `zoomBounds` is set once by the
     /// zooming call sites, while `zoomDomain` is nil until the first pinch, so keying on it would give a
     /// not-yet-zoomed Deep Timeline the static tiers and then switch them under the user (#829).
+    private var usesSecondsOnAxis: Bool {
+        xRange == nil && zoomBounds == nil
+            && xDomain.upperBound.timeIntervalSince(xDomain.lowerBound) <= 300
+    }
+
     private var xTicks: [Date] {
-        chartTimeTicks(start: xDomain.lowerBound, end: xDomain.upperBound,
-                       deepZoom: zoomBounds != nil)
+        let start = xDomain.lowerBound, end = xDomain.upperBound
+        if usesSecondsOnAxis {
+            return [start, start.addingTimeInterval(end.timeIntervalSince(start) / 2), end]
+        }
+        return chartTimeTicks(start: start, end: end, deepZoom: zoomBounds != nil)
     }
 
     public var body: some View {
         Chart { marks }
         .chartXScale(domain: xDomain)
         .chartYScale(domain: valueRange)
-        // catmullRom overshoots past the data on sharp turns and the area gradient draws
-        // unclipped — clip the plot so a spiky HR curve doesn't bleed past the chart (see TrendChart).
+        // Clip chart marks inside the plot while leaving the axis gutters visible.
         .chartPlotStyle { plotArea in plotArea.clipped() }
         .chartXAxis {
             // Manual ticks chosen by visible span (6h down to 1min), matching Android chartTimeTicks.
             // Swift Charts' .automatic(desiredCount:) doesn't guarantee per-minute ticks at deep zoom.
             AxisMarks(values: xTicks) { _ in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(NoopChartStyle.grid)
-                AxisValueLabel().foregroundStyle(StrandPalette.textTertiary)
-                    .font(NoopChartStyle.axisFont)
+                if usesSecondsOnAxis {
+                    AxisValueLabel(format: .dateTime.hour().minute().second())
+                        .foregroundStyle(StrandPalette.textTertiary)
+                        .font(NoopChartStyle.axisFont)
+                } else {
+                    AxisValueLabel()
+                        .foregroundStyle(StrandPalette.textTertiary)
+                        .font(NoopChartStyle.axisFont)
+                }
             }
         }
         .chartYAxis {
