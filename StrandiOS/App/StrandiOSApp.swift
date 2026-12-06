@@ -1,6 +1,7 @@
 #if os(iOS)
 import SwiftUI
 import StrandDesign
+import StrandAnalytics
 import UserNotifications
 import WhoopStore
 
@@ -588,6 +589,7 @@ enum DemoScreens {
         case "liquidtoday": return AnyView(LiquidTodayView())
         case "trends":   return AnyView(TrendsView())
         case "timeline": return AnyView(FullDayChartView())
+        case "chart-evidence": return AnyView(ChartEvidenceDemoView())
         case "recovery": return MetricCatalog.metric(key: "recovery", source: "my-whoop")
             .map { AnyView(MetricDetailView(metric: $0)) }
         case "strain": return MetricCatalog.metric(key: "strain", source: "my-whoop")
@@ -627,6 +629,52 @@ enum DemoScreens {
 #endif
 
 #if DEBUG
+private struct ChartEvidenceDemoView: View {
+    private let start = Date(timeIntervalSince1970: 1_700_004_600)
+
+    var body: some View {
+        ScreenScaffold(title: "Trends") {
+            ChartCard(title: "Heart Rate", tint: StrandPalette.metricRose) {
+                OverviewHRChart(
+                    points: heartRate,
+                    xRange: start...start.addingTimeInterval(7_200),
+                    height: NoopMetrics.chartHeight,
+                    touchScrub: true,
+                    valueFormat: { String(localized: "\(Int($0.rounded())) bpm") },
+                    dateFormat: { $0.formatted(.dateTime.hour().minute()) },
+                    selectionTolerance: 150
+                )
+            }
+            NoopCard(tint: StressRamp.calm) {
+                VStack(alignment: .leading, spacing: NoopMetrics.space2) {
+                    Text("Stress through the day").strandOverline()
+                    DaytimeLoadLine(hours: stress)
+                }
+            }
+        }
+    }
+
+    private var heartRate: [TrendPoint] {
+        let points: [TrendPoint] = (0...24).compactMap { index in
+            guard !(8...12).contains(index) else { return nil }
+            let value = 64 + 6 * sin(Double(index) * 1.65) + (index > 12 ? 15 : 0)
+            return TrendPoint(date: start.addingTimeInterval(Double(index * 300)), value: value)
+        }
+        return segmentedTrendPoints(points, maximumStep: 300)
+    }
+
+    private var stress: [DaytimeStress.HourPoint] {
+        let levels: [Double?] = [0.5, 0.9, 0.6, nil, nil, 1.4, 2.2, 1.8, 0.7, 1.1]
+        return levels.enumerated().map { index, level in
+            let time = start.addingTimeInterval(Double(index * DaytimeStress.timelineStepSeconds))
+            return DaytimeStress.HourPoint(
+                hour: Calendar.current.component(.hour, from: time),
+                startTs: Int(time.timeIntervalSince1970), level: level, meanHR: nil, rmssd: nil
+            )
+        }
+    }
+}
+
 private struct WorkoutDetailDemoHost: View {
     @EnvironmentObject private var repository: Repository
     @State private var workout: WorkoutRow?

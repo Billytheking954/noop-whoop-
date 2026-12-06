@@ -555,6 +555,47 @@ struct CountUpNumber: View, Animatable {
     }
 }
 
+// MARK: - Score dial
+
+struct ScoreDial: View {
+    let fraction: Double?
+    let value: String
+    let tint: Color
+    let diameter: CGFloat
+    var unit: String? = nil
+    var valueColor = StrandPalette.textPrimary
+    var unitColor = StrandPalette.textSecondary
+
+    var body: some View {
+        let stroke = diameter * 0.047
+        ZStack {
+            Circle().strokeBorder(StrandPalette.hairline, lineWidth: stroke)
+            if let fraction {
+                Circle()
+                    .trim(from: 0, to: min(1, max(0, fraction)))
+                    .stroke(tint, style: StrokeStyle(lineWidth: stroke, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .padding(stroke / 2)
+            }
+            VStack(spacing: 1) {
+                Text(value)
+                    .font(StrandFont.number(diameter * 0.29, weight: .bold))
+                    .tracking(-0.6)
+                    .foregroundStyle(valueColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                if let unit {
+                    Text(unit)
+                        .font(StrandFont.captionNumber)
+                        .foregroundStyle(unitColor)
+                }
+            }
+        }
+        .frame(width: diameter, height: diameter)
+        .contentShape(Circle())
+    }
+}
+
 // MARK: - LiquidScoreGauge — Home hero score instrument (shared)
 
 /// The liquid score gauge used on Today (`HeroScoreCell`): a `LiquidVessel` fill with a count-up centre

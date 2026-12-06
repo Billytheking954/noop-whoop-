@@ -368,6 +368,8 @@ public struct TrendChart: View {
             colors: [StrandPalette.sample(stops: stops, at: unit(averageValue)).opacity(0.12), .clear],
             startPoint: .top, endPoint: .bottom)
         let lineStroke = valueGradient
+        // Date is a continuous x scale. A ratio can resolve to a sub-pixel span there.
+        let barWidth = min(18, max(0.6, 190 / CGFloat(max(1, displayPoints.count))))
         VStack(alignment: .leading, spacing: 8) {
         if largeSelection {
             let point = currentSelection ?? points.last
@@ -399,10 +401,10 @@ public struct TrendChart: View {
                     BarMark(
                         x: .value("Date", p.date),
                         y: .value("Value", p.value),
-                        width: .ratio(0.55)
+                        width: .fixed(barWidth)
                     )
                     .foregroundStyle(barColor?(p.value) ?? StrandPalette.sample(stops: stops, at: unit(p.value)))
-                    .cornerRadius(min(2, max(0, CGFloat(p.value / max(1, plotYDomain.upperBound)) * height * 0.2)))
+                    .cornerRadius(min(2, barWidth / 2))
                     .annotation(position: .top, spacing: 3) {
                         if showsBarValues {
                             Text(p.value.formatted(.number.precision(.fractionLength(0))))

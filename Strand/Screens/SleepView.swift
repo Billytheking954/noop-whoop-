@@ -232,7 +232,6 @@ struct SleepView: View {
                     alarmsEntry
                 }
             }
-            // LiquidScoreGauge owns its own count-up animation (same as Home heroes).
             // Persist the freshly-built model so subsequent renders with the same inputs hit
             // the cache. Writing State during body is not allowed, so commit it after layout;
             // `resolved` already drives THIS frame, so there is no flash and no extra rebuild.
@@ -567,52 +566,48 @@ struct SleepView: View {
         }
     }
 
-    /// Immersive Rest-world hero: compact Bevel-like hierarchy — centered "Sleep", muted circular
-    /// performance ring, state word, source badge. Night scene lives on ScreenScaffold.topBackground
-    /// (fixed under the status bar); this column only owns the readable content. Presentation-only.
+    /// Sleep performance, with the selected night's score and source.
+    @AppStorage(SceneBackgroundPrefs.enabledKey) private var showsNightScene = SceneBackgroundPrefs.defaultEnabled
+
     @ViewBuilder
     private func restHero(_ model: SleepModel) -> some View {
         let night = heroNight(model)
         let score = performanceScore(for: night)
+        let textColor = showsNightScene ? Color.white : StrandPalette.textPrimary
+        let captionColor = showsNightScene ? Color.white.opacity(0.84) : StrandPalette.textSecondary
         VStack(spacing: 0) {
             Text("Sleep")
                 .font(StrandFont.rounded(24, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.96))
-                .shadow(color: .black.opacity(0.35), radius: 5, y: 1)
+                .foregroundStyle(textColor)
                 .padding(.top, 6)
                 .accessibilityAddTraits(.isHeader)
 
             if let score {
-                // Same LiquidVessel gauge as Home (`LiquidTodayView` / `HeroScoreCell`).
                 VStack(spacing: 8) {
-                    LiquidScoreGauge(
-                        score: score,
+                    ScoreDial(
+                        fraction: score / 100,
+                        value: String(Int(score.rounded())),
                         tint: StrandPalette.restColor,
                         diameter: 184,
-                        animated: true,
-                        captionText: String(localized: "of 100"),
-                        numberColor: Color.white.opacity(0.98),
-                        captionColor: Color.white.opacity(0.52)
+                        unit: String(localized: "of 100"),
+                        valueColor: textColor,
+                        unitColor: captionColor
                     )
                     Text(sleepScoreWord(score))
                         .font(StrandFont.subhead.weight(.semibold))
-                        .foregroundStyle(Color.white.opacity(0.90))
-                        .shadow(color: .black.opacity(0.30), radius: 2, y: 1)
+                        .foregroundStyle(textColor)
                 }
                 .padding(.top, 8)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(String(localized: "Sleep performance \(Int(score.rounded())) of 100, \(sleepScoreWord(score))"))
             } else {
                 VStack(spacing: NoopMetrics.space1) {
-                    CountUpText(
-                        value: night.stages.asleep,
-                        format: { durationText($0) },
-                        font: StrandFont.number(42),
-                        color: Color.white.opacity(0.96)
-                    )
+                    Text(durationText(night.stages.asleep))
+                        .font(StrandFont.number(42))
+                        .foregroundStyle(textColor)
                     Text("asleep last night")
                         .font(StrandFont.subhead)
-                        .foregroundStyle(Color.white.opacity(0.72))
+                        .foregroundStyle(captionColor)
                 }
                 .padding(.top, 14)
                 .padding(.bottom, 4)

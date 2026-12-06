@@ -432,9 +432,10 @@ struct LiquidTodayView: View {
         .coordinateSpace(name: Self.pullSpace)
         #if os(iOS) && DEBUG
         .task(id: dataLoaded) {
-            if dataLoaded, DemoScreens.focus == "dashboard" {
-                proxy.scrollTo("dashboard", anchor: .top)
-            }
+            guard dataLoaded, DemoScreens.focus == "dashboard" else { return }
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            proxy.scrollTo("dashboard", anchor: .top)
         }
         #endif
         #if os(iOS)
@@ -2349,24 +2350,9 @@ private struct HeroScoreCell: View {
     @ViewBuilder
     private var gaugeView: some View {
         #if os(iOS)
-        let gauge = ZStack {
-            Circle().strokeBorder(StrandPalette.hairline, lineWidth: 4)
-            if let score {
-                Circle()
-                    .trim(from: 0, to: max(0, min(1, score / maxValue)))
-                    .stroke(tint, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .padding(2)
-            }
-            Text(score == nil ? "—" : spokenScore)
-                .font(StrandFont.number(27, weight: .bold))
-                .tracking(-0.6)
-                .foregroundStyle(StrandPalette.textPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-        }
-        .frame(width: Self.vesselDiameter, height: Self.vesselDiameter)
-        .contentShape(Circle())
+        let gauge = ScoreDial(fraction: score.map { $0 / maxValue },
+                              value: score == nil ? "—" : spokenScore, tint: tint,
+                              diameter: Self.vesselDiameter)
         #else
         let gauge = LiquidScoreGauge(
             score: score,
