@@ -8,35 +8,30 @@ final class NewFeatureRegressionTests: XCTestCase {
     func testRootTabSwipeLeavesTodayAndTrendsGesturesToTheirScreens() {
         for tab in 0...4 {
             XCTAssertFalse(RootTabView.allowsRootTabSwipe(tab: tab, atRoot: false))
-            XCTAssertEqual(RootTabView.allowsRootTabSwipe(tab: tab, atRoot: true), tab >= 2)
+            XCTAssertEqual(RootTabView.allowsRootTabSwipe(tab: tab, atRoot: true), tab == 2 || tab == 4)
         }
     }
 
-    func testRootTabSwipeSkipsDisabledCoachInBothDirections() {
-        XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 2, forward: true, coachEnabled: false), 4)
-        XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 4, forward: false, coachEnabled: false), 2)
+    func testPlanAndMoreSwipesNeverSelectTheRetiredCoachTab() {
+        XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 2, forward: true), 4)
+        XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 4, forward: false), 2)
     }
 
-    func testRootTabSwipeRetainsEnabledCoachInBothDirections() {
-        XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 2, forward: true, coachEnabled: true), 3)
-        XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 3, forward: true, coachEnabled: true), 4)
-        XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 4, forward: false, coachEnabled: true), 3)
-        XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 3, forward: false, coachEnabled: true), 2)
+    func testCoachDeepLinkUsesPlanAndHonorsTheMasterSwitch() {
+        let route = RootTabView.coachPlanRoute(coachEnabled: true)
+        XCTAssertEqual(route?.tab, 2)
+        XCTAssertEqual(route?.destination, .coach)
+        XCTAssertNil(RootTabView.coachPlanRoute(coachEnabled: false))
     }
 
     func testRootTabSwipesStayWithinVisibleTabsAtEitherEnd() {
-        for coachEnabled in [false, true] {
-            XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 0, forward: false,
-                                                              coachEnabled: coachEnabled), 0)
-            XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 4, forward: true,
-                                                              coachEnabled: coachEnabled), 4)
-            for tab in coachEnabled ? [0, 1, 2, 3, 4] : [0, 1, 2, 4] {
-                for forward in [false, true] {
-                    let destination = RootTabView.rootTabSwipeDestination(from: tab, forward: forward,
-                                                                        coachEnabled: coachEnabled)
-                    XCTAssertTrue((0...4).contains(destination))
-                    XCTAssertTrue(coachEnabled || destination != 3)
-                }
+        XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 0, forward: false), 0)
+        XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 4, forward: true), 4)
+        XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 2, forward: false), 1)
+        for tab in [0, 1, 2, 4] {
+            for forward in [false, true] {
+                let destination = RootTabView.rootTabSwipeDestination(from: tab, forward: forward)
+                XCTAssertTrue([0, 1, 2, 4].contains(destination))
             }
         }
     }

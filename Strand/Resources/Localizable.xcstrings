@@ -1,6 +1,134 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Plan": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Piano"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plano"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "План"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计划"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "計劃"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan"
+          }
+        }
+      }
+    },
+    "Daily Brief": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tagesübersicht"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily Brief"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resumen diario"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Résumé du jour"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riepilogo giornaliero"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resumo diário"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сводка дня"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每日简报"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每日簡報"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podsumowanie dnia"
+          }
+        }
+      }
+    },
     "Continuous heart-rate broadcasting can use more strap battery.": {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Die kontinuierliche Herzfrequenzübertragung kann mehr Bandakku verbrauchen."}},"es":{"stringUnit":{"state":"translated","value":"La transmisión continua de frecuencia cardíaca puede consumir más batería de la pulsera."}},"fr":{"stringUnit":{"state":"translated","value":"La diffusion continue de la fréquence cardiaque peut consommer davantage la batterie du bracelet."}},"pt-PT":{"stringUnit":{"state":"translated","value":"A transmissão contínua da frequência cardíaca pode consumir mais bateria da bracelete."}},"it":{"stringUnit":{"state":"translated","value":"La trasmissione continua della frequenza cardiaca può consumare più batteria della fascia."}},"pl":{"stringUnit":{"state":"translated","value":"Ciągłe nadawanie tętna może zwiększać zużycie baterii opaski."}},"ru":{"stringUnit":{"state":"translated","value":"Непрерывная трансляция пульса может быстрее расходовать заряд браслета."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"持续广播心率可能会消耗更多手环电量。"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"持續廣播心率可能會消耗更多手環電量。"}}}},
     "Estimated workouts": {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Geschätzte Aktivitäten"}},"es":{"stringUnit":{"state":"translated","value":"Entrenamientos estimados"}},"fr":{"stringUnit":{"state":"translated","value":"Activités estimées"}},"pt-PT":{"stringUnit":{"state":"translated","value":"Treinos estimados"}},"it":{"stringUnit":{"state":"translated","value":"Allenamenti stimati"}},"pl":{"stringUnit":{"state":"translated","value":"Szacowane treningi"}},"ru":{"stringUnit":{"state":"translated","value":"Предполагаемые тренировки"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"估计的锻炼"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"估計的鍛鍊"}}}},
     "Suggest workouts from recorded heart rate": {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Aktivitäten anhand der aufgezeichneten Herzfrequenz vorschlagen"}},"es":{"stringUnit":{"state":"translated","value":"Sugerir entrenamientos según la frecuencia cardíaca registrada"}},"fr":{"stringUnit":{"state":"translated","value":"Suggérer des activités selon la fréquence cardiaque enregistrée"}},"pt-PT":{"stringUnit":{"state":"translated","value":"Sugerir treinos com base na frequência cardíaca registada"}},"it":{"stringUnit":{"state":"translated","value":"Suggerisci allenamenti dalla frequenza cardiaca registrata"}},"pl":{"stringUnit":{"state":"translated","value":"Sugeruj treningi na podstawie zapisanego tętna"}},"ru":{"stringUnit":{"state":"translated","value":"Предлагать тренировки по записанному пульсу"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"根据记录的心率建议锻炼"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"根據記錄的心率建議鍛鍊"}}}},

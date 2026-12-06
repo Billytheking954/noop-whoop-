@@ -14,10 +14,9 @@ struct RootTabView: View {
     /// `NavigationStack(path:)` — which is every primary tab in this file, bound deliberately so a tab
     /// root can pop and re-scroll. So this may well be inert on our structure, and defaulting ON would
     /// advertise a behaviour that never happens. Off until someone confirms it on an iOS 26 device.
-    /// The Coach master switch, under the same `noop.` key Android writes. Default ON, so every install
-    /// that shipped with the tab is unchanged.
+    /// The Coach master switch also gates its Plan entry and notification deep links.
     ///
-    /// Not tab chrome: with this off the AI is off. The tab goes, the Today launcher card goes, and the
+    /// With this off the AI is off. The Plan entry goes, the Today launcher card goes, and the
     /// daily brief is cancelled, because the brief calls a provider from the BACKGROUND with no UI
     /// attached and would otherwise keep posting AI notifications for a feature the wearer switched off.
     @AppStorage("noop.coachEnabled") private var coachEnabled = true
@@ -109,14 +108,19 @@ struct RootTabView: View {
     /// Today owns horizontal day gestures, and Trends owns horizontal chart scrubbing. Keep the
     /// ancestor recognizer out of both roots; native tab taps remain available on every screen.
     nonisolated static func allowsRootTabSwipe(tab: Int, atRoot: Bool) -> Bool {
-        atRoot && (2...4).contains(tab)
+        atRoot && (tab == 2 || tab == 4)
     }
 
-    /// Coach keeps its stable tag when enabled; swipes must skip that tag when its tab is absent.
-    nonisolated static func rootTabSwipeDestination(from tab: Int, forward: Bool, coachEnabled: Bool) -> Int {
-        let tabs = coachEnabled ? [0, 1, 2, 3, 4] : [0, 1, 2, 4]
+    /// Stable tags retain each tab's stack; Coach is a Plan destination rather than a fifth tab.
+    nonisolated static func rootTabSwipeDestination(from tab: Int, forward: Bool) -> Int {
+        let tabs = [0, 1, 2, 4]
         guard let index = tabs.firstIndex(of: tab) else { return tab }
         return tabs[min(tabs.count - 1, max(0, index + (forward ? 1 : -1)))]
+    }
+
+    /// A pending brief notification must not reopen Coach after its master switch is disabled.
+    static func coachPlanRoute(coachEnabled: Bool) -> (tab: Int, destination: MoreDestination)? {
+        coachEnabled ? (2, .coach) : nil
     }
 
     private var tabSwipeGesture: some Gesture {
@@ -125,8 +129,7 @@ struct RootTabView: View {
                 guard Self.allowsRootTabSwipe(tab: selectedTab, atRoot: tabPaths[selectedTab].isEmpty) else { return }
                 let dx = v.translation.width, dy = v.translation.height
                 guard abs(dx) > 60, abs(dx) > abs(dy) * 1.6 else { return }
-                let next = Self.rootTabSwipeDestination(from: selectedTab, forward: dx < 0,
-                                                       coachEnabled: coachEnabled)
+                let next = Self.rootTabSwipeDestination(from: selectedTab, forward: dx < 0)
                 if next != selectedTab {
                     withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.24)) { selectedTab = next }
                 }
@@ -140,25 +143,10 @@ struct RootTabView: View {
         TabView(selection: nativeTabSelection) {
             tab(todayTabRoot, "Today", "square.grid.2x2", path: $tabPaths[0], scrollSignal: scrollTop[0]).tag(0)
             tab(TrendsView(), "Trends", "chart.line.uptrend.xyaxis", path: $tabPaths[1], scrollSignal: scrollTop[1]).tag(1)
-            tab(SleepView(), "Sleep", "bed.double", path: $tabPaths[2], scrollSignal: scrollTop[2]).tag(2)
-            // K3: Coach promoted to a top-level tab (was behind the More list). The sparkles icon
-            // matches the More-tab row and the macOS sidebar entry.
-            // Conditional on the master switch. The tags stay LITERAL rather than being renumbered when
-            // Coach is absent: `tabPaths` and `scrollTop` are indexed by tag, and More stays tag 4 in both
-            // shapes, so a wearer's More tab keeps its identity, its navigation path and its scroll
-            // position across a flip instead of inheriting Coach's.
-            if coachEnabled {
-                tab(CoachView(), "Coach", "sparkles", path: $tabPaths[3], scrollSignal: scrollTop[3]).tag(3)
-            }
+            tab(planTabRoot, "Plan", "calendar", path: $tabPaths[2], scrollSignal: scrollTop[2]).tag(2)
             moreTab(path: $tabPaths[4], scrollSignal: scrollTop[4]).tag(4)
         }
         .tint(StrandPalette.accent)
-        // Switching Coach off while STANDING on it leaves `selectedTab` pointing at a tag no tab claims
-        // any more, which renders as an empty tab rather than as an error. Send that wearer to Today, and
-        // only in that case, so a flip made from anywhere else does not move them.
-        .onChangeCompat(of: coachEnabled) { enabled in
-            if !enabled && selectedTab == 3 { selectedTab = 0 }
-        }
         // #1841: the same "Hide bar when scrolling" preference Android drives its own bar with. Here the
         // system owns the behaviour — iOS 26's tab bar MINIMISES to a pill on scroll down rather than
         // sliding away entirely, so this is the platform's read of the same intent, not a copy of ours.
@@ -244,19 +232,10 @@ struct RootTabView: View {
                 routedPillar = dest
                 router.requestedDestination = nil
             case .coach:
-                // K3: Coach is now a top-level tab (tag 3) — switch to it directly instead of
-                // presenting it as a pillar sheet.
-                //
-                // Guarded on the master switch, because this route is reachable with Coach OFF. A brief
-                // notification already sitting in Notification Centre still calls `openCoach()` when it is
-                // tapped (StrandApp wires `onCoachBriefTapped` to it), and with no tab claiming tag 3 the
-                // wearer would land on a BLANK tab. Dropping the request leaves them where they were, which
-                // is the honest answer for a feature that is switched off.
-                guard coachEnabled else {
-                    router.requestedDestination = nil
-                    break
+                if let route = Self.coachPlanRoute(coachEnabled: coachEnabled) {
+                    tabPaths[route.tab] = NavigationPath([route.destination])
+                    withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.24)) { selectedTab = route.tab }
                 }
-                withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.24)) { selectedTab = 3 }
                 router.requestedDestination = nil
             case .trends:
                 // Trends is a primary tab on iPhone (not a pillar sheet) — switch to it.
@@ -367,10 +346,7 @@ struct RootTabView: View {
                 // .journal opens through the quick-action Journal sheet (handled above); this keeps the
                 // switch exhaustive and falls back to the journal's Insights host if it ever reaches here.
                 case .journal: InsightsView()
-                // .coach switches to the Coach tab (handled above — the morning-brief tap-through and the
-                // #1862 launcher both arrive that way, the launcher's question riding on
-                // `AICoachEngine.pendingPrompt`); this keeps the switch exhaustive and falls back to Coach if
-                // it ever reaches the host.
+                // Coach normally opens in Plan, preserving the launcher's pending question.
                 case .coach: CoachView()
                 case .alarms: SmartAlarmView()
                 }
@@ -486,6 +462,42 @@ struct RootTabView: View {
         .tabItem { Label(title, systemImage: icon) }
     }
 
+    /// Existing sleep and training tools, collected without introducing another scheduling system.
+    private var planTabRoot: some View {
+        ScreenScaffold(title: "Plan", topBackground: liquidScaffoldSky()) {
+            VStack(alignment: .leading, spacing: NoopMetrics.space3) {
+                Text("Sleep").strandOverline()
+                NoopCard(padding: 0) {
+                    VStack(spacing: 0) {
+                        MoreRow("Sleep", "bed.double", .sleep)
+                        MoreRow("Alarms", "alarm.fill", .alarms)
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: NoopMetrics.space3) {
+                Text("Workouts").strandOverline()
+                NoopCard(padding: 0) {
+                    VStack(spacing: 0) {
+                        MoreRow("Workouts", "figure.run", .workouts)
+                        MoreRow("Lift Log", "dumbbell.fill", .liftLog)
+                        MoreRow("Intervals", "timer", .intervals)
+                    }
+                }
+            }
+            if coachEnabled {
+                NoopCard(padding: 0) {
+                    MoreRow("Coach", "sparkles", .coach)
+                }
+            }
+        }
+        .navigationDestination(for: MoreDestination.self) { route in
+            route.destination
+                .background(StrandPalette.surfaceBase.ignoresSafeArea())
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(.hidden, for: .navigationBar)
+        }
+    }
+
     // The "More" tab is the app's catch-all index. It was a plain SwiftUI `List` with system large-title
     // + system title-case section headers, so it didn't match any other page (which all use ScreenScaffold
     // + SectionHeader's UPPERCASE overline + the 28pt section rhythm). Rebuilt on the shared page chrome:
@@ -499,7 +511,7 @@ struct RootTabView: View {
                 moreSection("Insights") {
                     MoreRow("What Moves You", "wand.and.sparkles", .insightsHub)
                     MoreRow("Intelligence", "brain.head.profile", .intelligence)
-                    // K3: Coach promoted to a top-level tab — no longer listed under More.
+                    // Coach lives with the other planning tools under Plan.
                     MoreRow("Insights", "lightbulb.fill", .insights)
                     MoreRow("Explore", "square.grid.2x2.fill", .explore)
                     MoreRow("Compare", "rectangle.split.2x1.fill", .compare)
@@ -629,11 +641,11 @@ struct RootTabView: View {
 /// (#198): a closure-destination push would bypass the path and be un-poppable on tab re-tap. The
 /// per-screen chrome the old inline links applied lives at the single `navigationDestination(for:)`
 /// registration in `moreTab`.
-private enum MoreDestination: Hashable {
+enum MoreDestination: Hashable {
     case insightsHub, intelligence, coach, insights, explore, compare
     case live, workouts, liftLog, health, labBook, stress, breathe, intervals, rhythm
     case fusedRecord, appleHealth, miBand, dataSources, backupSync, shortcutsExport, noopLimitations
-    case alarms, automations, testCentre, siriShortcuts, powerSaving, settings
+    case sleep, alarms, automations, testCentre, siriShortcuts, powerSaving, settings
 
     @ViewBuilder var destination: some View {
         switch self {
@@ -659,6 +671,7 @@ private enum MoreDestination: Hashable {
         case .noopLimitations: NoopLimitationsView()
         case .backupSync:      BackupSyncView()
         case .shortcutsExport: ShortcutExportSettingsView()
+        case .sleep:           SleepView()
         case .alarms:          SmartAlarmView()
         case .automations:     AutomationsView()
         case .testCentre:      TestCentreView()
