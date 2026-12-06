@@ -499,10 +499,13 @@ public enum Baselines {
         return (dropped, fmt.string(from: Date(timeIntervalSince1970: epoch)))
     }
 
+    /// When supplied, `anchorDay` counts unrecorded calendar nights between rows and through that day.
+    /// Missing nights age the status only; they never change the center, spread or valid-night count.
     public static func foldHistory(_ values: [Double?], dayKeys: [String], cfg: MetricCfg,
-                                   baselineEpoch: Double? = nil) -> BaselineState {
+                                   baselineEpoch: Double? = nil, anchorDay: String? = nil) -> BaselineState {
         let epoch = baselineEpoch ?? hrvBaselineEpoch()
-        guard epoch > 0 else { return foldHistory(values, cfg: cfg) }
+        guard epoch > 0 || anchorDay != nil else { return foldHistory(values, cfg: cfg) }
+        let anchor = anchorDay.flatMap { isoEpochDay($0) }
 
         // Pre-build the day-start epoch (UTC) for each "yyyy-MM-dd" key once.
         let fmt = DateFormatter()
@@ -511,18 +514,35 @@ public enum Baselines {
         fmt.dateFormat = "yyyy-MM-dd"
 
         var state: BaselineState? = nil
+        var previousDay: Int? = nil
         for (i, v) in values.enumerated() {
             // Drop (not skip-and-hold) any night dated before the recalibration epoch.
             if i < dayKeys.count, let d = fmt.date(from: dayKeys[i]),
                d.timeIntervalSince1970 < epoch {
                 continue
             }
+            if anchorDay != nil {
+                guard let anchor, i < dayKeys.count, let day = isoEpochDay(dayKeys[i]), day <= anchor else { continue }
+                if let previousDay { state = addingMissingNights(state, count: max(0, day - previousDay - 1)) }
+                previousDay = day
+            }
             state = update(state, value: v, cfg: cfg)
+        }
+        if let anchor, let previousDay {
+            state = addingMissingNights(state, count: max(0, anchor - previousDay))
         }
         if let s = state { return s }
         let seed = (cfg.minVal + cfg.maxVal) / 2.0
         return BaselineState(baseline: seed, spread: cfg.floorSpread, nValid: 0,
                              nightsSinceUpdate: 0, status: .calibrating)
+    }
+
+    static func addingMissingNights(_ state: BaselineState?, count: Int) -> BaselineState? {
+        guard let state, count > 0 else { return state }
+        let missing = state.nightsSinceUpdate + count
+        return BaselineState(baseline: state.baseline, spread: state.spread, nValid: state.nValid,
+                             nightsSinceUpdate: missing,
+                             status: computeStatus(nValid: state.nValid, nightsSinceUpdate: missing))
     }
 
     // MARK: - Device-era boundary (#459)
