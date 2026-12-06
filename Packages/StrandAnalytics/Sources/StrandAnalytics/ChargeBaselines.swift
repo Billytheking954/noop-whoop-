@@ -163,11 +163,11 @@ public enum ChargeBaselines {
         return Resolved(
             hrvHistory: hrvHistory, restingHRHistory: rhrHistory, respHistory: respHistory,
             hrv: Baselines.foldHistory(hrvHistory.values, dayKeys: hrvHistory.dayKeys, cfg: hrvCfg,
-                                       baselineEpoch: hrvEpoch),
+                                       baselineEpoch: hrvEpoch, anchorDay: anchorDay),
             restingHR: Baselines.foldHistory(rhrHistory.values, dayKeys: rhrHistory.dayKeys, cfg: rhrCfg,
-                                             baselineEpoch: recoveryEpoch),
+                                             baselineEpoch: recoveryEpoch, anchorDay: anchorDay),
             resp: Baselines.foldHistory(respHistory.values, dayKeys: respHistory.dayKeys, cfg: respCfg,
-                                        baselineEpoch: recoveryEpoch))
+                                        baselineEpoch: recoveryEpoch, anchorDay: anchorDay))
     }
 
     /// The Recovery test-mode line naming what each Charge baseline was folded from this pass. Per metric,

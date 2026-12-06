@@ -51,6 +51,53 @@ final class BaselinesTests: XCTestCase {
         XCTAssertEqual(after.baseline, stable.baseline, accuracy: 1.0)
     }
 
+    func testRejectedOutlierCannotReviveAStaleBaselineOrRecovery() {
+        var values: [Double?] = Array(repeating: 50, count: Baselines.minNightsTrust)
+        values.append(contentsOf: Array(repeating: nil, count: Baselines.staleDays + 1))
+        let stale = Baselines.foldHistory(values, cfg: Baselines.hrvCfg)
+        XCTAssertEqual(stale.status, .stale)
+        let rejected = Baselines.update(stale, value: 200, cfg: Baselines.hrvCfg)
+        XCTAssertEqual(rejected.baseline, stale.baseline)
+        XCTAssertEqual(rejected.spread, stale.spread)
+        XCTAssertEqual(rejected.nValid, stale.nValid)
+        XCTAssertEqual(rejected.nightsSinceUpdate, Baselines.staleDays + 2)
+        XCTAssertEqual(rejected.status, .stale)
+        XCTAssertFalse(rejected.usable)
+        XCTAssertNil(RecoveryScorer.recovery(hrv: 200, rhr: 55, resp: nil,
+            hrvBaseline: rejected, rhrBaseline: nil, respBaseline: nil, sleepPerf: nil))
+        let trace = Baselines.updateTrace(stale, value: 200, cfg: Baselines.hrvCfg, metric: "hrv")
+        XCTAssertEqual(trace.state, rejected)
+        XCTAssertTrue(trace.lines[0].contains("nightsSinceUpdate=16"))
+        XCTAssertTrue(trace.lines[0].contains("status=stale"))
+    }
+
+    func testRepeatedRejectedNightsCrossTheExistingStaleBoundary() {
+        let settled = Baselines.foldHistory(Array(repeating: 50, count: Baselines.minNightsTrust), cfg: Baselines.hrvCfg)
+        var state = settled
+        for _ in 0..<Baselines.staleDays { state = Baselines.update(state, value: 200, cfg: Baselines.hrvCfg) }
+        XCTAssertEqual(state.status, .trusted)
+        XCTAssertEqual(state.nightsSinceUpdate, Baselines.staleDays)
+        state = Baselines.update(state, value: 200, cfg: Baselines.hrvCfg)
+        XCTAssertEqual(state.status, .stale)
+        XCTAssertEqual(state.nValid, settled.nValid)
+        XCTAssertEqual(state.baseline, settled.baseline)
+        XCTAssertEqual(state.spread, settled.spread)
+        let fresh = Baselines.update(state, value: 50, cfg: Baselines.hrvCfg)
+        XCTAssertEqual(fresh.nightsSinceUpdate, 0)
+        XCTAssertEqual(fresh.nValid, settled.nValid + 1)
+        XCTAssertEqual(fresh.status, .trusted)
+    }
+
+    func testAnOutlierAcceptedByTheExistingOptOutStillRefreshesTheBaseline() {
+        let settled = Baselines.foldHistory(Array(repeating: 50, count: Baselines.minNightsTrust), cfg: Baselines.hrvCfg)
+        let stale = Baselines.addingMissingNights(settled, count: Baselines.staleDays + 1)
+        let accepted = Baselines.update(stale, value: 200, cfg: Baselines.hrvCfg, rejectHardOutliers: false)
+        XCTAssertEqual(accepted.nightsSinceUpdate, 0)
+        XCTAssertEqual(accepted.nValid, settled.nValid + 1)
+        XCTAssertEqual(accepted.status, .trusted)
+        XCTAssertGreaterThan(accepted.baseline, settled.baseline)
+    }
+
     func testOutOfRangeValueSkipped() {
         let seed = Baselines.update(nil, value: 50, cfg: Baselines.hrvCfg)
         // 300 > hrv max 250 → skip-and-hold.

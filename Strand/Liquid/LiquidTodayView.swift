@@ -1189,59 +1189,28 @@ struct LiquidTodayView: View {
             .padding(.horizontal, 2)
             .padding(.top, 4)
 
-            Button { withAnimation(.easeInOut(duration: 0.2)) { synthesisExpanded.toggle() } } label: {
+            TodayOverviewCards(
+                briefSummary: LocalizedStringKey(chargeDisplay.calibrationDetail ?? synthLine),
+                briefExpanded: synthesisExpanded
+            ) { withAnimation(StrandMotion.interactive) { synthesisExpanded.toggle() } }
+            if let why = chargeDisplay.calibrationReason(
+                dayKeys: repo.days.map(\.day), nightlyHrv: repo.days.map(\.avgHrv),
+                today: Repository.logicalDayKey(Date())) {
+                Text(why).font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+            }
+            if let note = effortZeroNote {
+                Text(note).font(StrandFont.footnote).foregroundStyle(StrandPalette.textSecondary)
+            }
+            if synthesisExpanded {
                 card {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("SYNTHESIS").font(StrandFont.overline).tracking(1.6)
-                                .foregroundStyle(StrandPalette.textSecondary)
-                            Spacer()
-                            Text(synthesisExpanded
-                                 ? String(localized: "hide")
-                                 : String(localized: "show"))
-                                .font(StrandFont.caption)
-                                .foregroundStyle(StrandPalette.textTertiary)
-                        }
-                        // While the baseline calibrates, the honest "N of 4 nights" progress replaces the
-                        // readiness one-liner here — the same swap classic makes (`calibrationDetail ??
-                        // synthesisCardDetail`), so the count the short greeting pill can't carry lands in
-                        // the card and both Today screens read identically.
-                        Text(chargeDisplay.calibrationDetail ?? synthLine)
-                            .font(StrandFont.body).foregroundStyle(StrandPalette.textPrimary)
+                    VStack(alignment: .leading, spacing: NoopMetrics.space2) {
+                        Text(LocalizedStringKey(readiness.summary)).font(StrandFont.body)
+                            .foregroundStyle(StrandPalette.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
-                        // The reason the count is not moving, when nights are arriving empty. Sits under
-                        // the progress rather than replacing it: the wearer needs both the number and why.
-                        if let why = chargeDisplay.calibrationReason(
-                            dayKeys: repo.days.map(\.day), nightlyHrv: repo.days.map(\.avgHrv),
-                            today: Repository.logicalDayKey(Date())) {
-                            Text(why).font(StrandFont.caption)
-                                .foregroundStyle(StrandPalette.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        // #530 follow-up: the classic hero's "no cardio load yet" note (effortZeroNote),
-                        // shown on a calm day so today's ~0 Effort explains itself instead of a bare 0.
-                        if let note = effortZeroNote {
-                            HStack(alignment: .top, spacing: 6) {
-                                Image(systemName: "info.circle")
-                                    .font(StrandFont.footnote)
-                                    .foregroundStyle(StrandPalette.effortColor)
-                                    .accessibilityHidden(true)
-                                Text(note)
-                                    .font(StrandFont.footnote)
-                                    .foregroundStyle(StrandPalette.textTertiary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        if synthesisExpanded {
-                            Text(LocalizedStringKey(readiness.summary)).font(StrandFont.caption)
-                                .foregroundStyle(StrandPalette.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            synthesisEstimates
-                        }
+                        synthesisEstimates
                     }
                 }
             }
-            .buttonStyle(LiquidPressStyle())
         }
     }
 

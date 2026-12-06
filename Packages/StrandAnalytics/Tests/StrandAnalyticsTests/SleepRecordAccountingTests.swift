@@ -115,4 +115,40 @@ final class SleepRecordAccountingTests: XCTestCase {
         XCTAssertNil(SleepRecordAccounting.nightStart([]))
     }
 
+    func testMissingOrInvalidLeadingEvidenceCannotBecomeAnAwakeStub() throws {
+        let main = SleepRecordAccounting.Block(start: 3600, end: 25200,
+            stagesJSON: #"{"light":360}"#)
+        for json in [nil, "{}", "not-json", #"{"awake":-1,"light":61}"#] as [String?] {
+            let leading = SleepRecordAccounting.Block(start: 0, end: 3600, stagesJSON: json)
+            let blocks = [main, leading]
+            let start = try XCTUnwrap(SleepRecordAccounting.nightStart(blocks))
+            XCTAssertEqual(start, leading.start)
+            let night = SleepRecordAccounting(start: start, end: main.end, blocks: blocks)
+            XCTAssertEqual(night.asleepSeconds, 21600)
+            XCTAssertEqual(night.unknownSeconds, 3600)
+            XCTAssertNil(night.efficiency)
+            XCTAssertNil(try XCTUnwrap(SleepStageTotals.accountedDaily(
+                start: start, end: main.end, blocks: blocks)).efficiency)
+        }
+    }
+
+    func testPartiallyObservedLeadingWakeCannotHideUnknownTime() throws {
+        let main = SleepRecordAccounting.Block(start: 3600, end: 25200,
+            stagesJSON: #"{"light":360}"#)
+        for json in [
+            #"[{"start":0,"end":1800,"stage":"wake"}]"#,
+            #"{"awake":30}"#,
+            #"[{"start":0,"end":3600,"stage":"wake"},{"start":1800,"end":3600,"stage":"light"}]"#
+        ] {
+            let leading = SleepRecordAccounting.Block(start: 0, end: 3600, stagesJSON: json)
+            let blocks = [leading, main]
+            let start = try XCTUnwrap(SleepRecordAccounting.nightStart(blocks))
+            XCTAssertEqual(start, leading.start)
+            let night = SleepRecordAccounting(start: start, end: main.end, blocks: blocks)
+            XCTAssertEqual(night.seconds("wake"), 1800)
+            XCTAssertEqual(night.unknownSeconds, 1800)
+            XCTAssertNil(night.efficiency)
+        }
+    }
+
 }

@@ -255,6 +255,72 @@ final class ChargeBaselinesTests: XCTestCase {
 
     // MARK: - Diagnostic line
 
+    func testResolvedChargeBaselinesAgeThroughAnUnrecordedTrailingDrought() {
+        let own = (17...20).map { back in
+            DailyMetric(day: Self.dayKey(Self.anchorEpochDay - back), totalSleepMin: nil, efficiency: nil,
+                        deepMin: nil, remMin: nil, lightMin: nil, disturbances: nil, restingHr: 55,
+                        avgHrv: 50, recovery: nil, strain: nil, exerciseCount: nil, respRateBpm: 15)
+        }
+        let resolved = ChargeBaselines.resolve(imported: [], own: own, anchorDay: Self.anchor,
+                                               hrvEpoch: 0, recoveryEpoch: 0)
+        for baseline in [resolved.hrv, resolved.restingHR, resolved.resp] {
+            XCTAssertEqual(baseline.nValid, 4)
+            XCTAssertEqual(baseline.nightsSinceUpdate, 17)
+            XCTAssertEqual(baseline.status, .stale)
+            XCTAssertFalse(baseline.usable)
+        }
+        XCTAssertEqual(resolved.hrv.baseline, 50)
+        XCTAssertEqual(resolved.hrv.spread, hrvCfg.floorSpread)
+    }
+
+    func testCalendarGapsAndAnExplicitMissingNightCountOnlyOnce() {
+        let days = (17...20).reversed().map { Self.dayKey(Self.anchorEpochDay - $0) } + [Self.anchor]
+        let values: [Double?] = [50, 50, 50, 50, nil]
+        let folded = Baselines.foldHistory(values, dayKeys: days, cfg: hrvCfg,
+                                           baselineEpoch: 0, anchorDay: Self.anchor)
+        XCTAssertEqual(folded.nightsSinceUpdate, 17)
+        XCTAssertEqual(folded.nValid, 4)
+        XCTAssertEqual(folded.status, .stale)
+        let traced = Baselines.foldHistoryTrace(values, dayKeys: days, cfg: hrvCfg, metric: "hrv",
+                                                baselineEpoch: 0, tail: 2, anchorDay: Self.anchor)
+        XCTAssertEqual(traced.state, folded)
+        XCTAssertTrue(traced.lines.last?.contains("unrecordedNights=16 nightsSinceUpdate=17 status=stale") == true)
+    }
+
+    func testCalendarAgingPreservesTheExistingStaleBoundaryAndFreshReset() {
+        let values: [Double?] = [50, 52, 49, 51]
+        let days = (0..<4).map { Self.dayKey(Self.anchorEpochDay - 17 + $0) }
+        let unchanged = Baselines.foldHistory(values, dayKeys: days, cfg: hrvCfg, baselineEpoch: 0)
+        let fourteen = Baselines.foldHistory(values, dayKeys: days, cfg: hrvCfg,
+                                              baselineEpoch: 0, anchorDay: Self.anchor)
+        XCTAssertEqual(fourteen.nightsSinceUpdate, 14)
+        XCTAssertEqual(fourteen.status, .provisional)
+        XCTAssertEqual(fourteen.baseline, unchanged.baseline)
+        XCTAssertEqual(fourteen.spread, unchanged.spread)
+        let fifteen = Baselines.foldHistory(values, dayKeys: days, cfg: hrvCfg,
+                                             baselineEpoch: 0, anchorDay: Self.dayKey(Self.anchorEpochDay + 1))
+        XCTAssertEqual(fifteen.status, .stale)
+        let fresh = Baselines.foldHistory(values + [50], dayKeys: days + [Self.anchor], cfg: hrvCfg,
+                                          baselineEpoch: 0, anchorDay: Self.anchor)
+        XCTAssertEqual(fresh.nightsSinceUpdate, 0)
+        XCTAssertEqual(fresh.nValid, 5)
+        XCTAssertTrue(fresh.usable)
+    }
+
+    func testCalendarAgingHonorsRecalibrationAndTraceOnSparseHistory() {
+        let days = (17...20).reversed().map { Self.dayKey(Self.anchorEpochDay - $0) }
+        let values: [Double?] = [50, 50, 50, 50]
+        let epoch = Double(Self.anchorEpochDay - 18) * 86_400
+        let folded = Baselines.foldHistory(values, dayKeys: days, cfg: hrvCfg,
+                                           baselineEpoch: epoch, anchorDay: Self.anchor)
+        XCTAssertEqual(folded.nValid, 2)
+        XCTAssertEqual(folded.nightsSinceUpdate, 17)
+        XCTAssertEqual(folded.status, .calibrating)
+        let traced = Baselines.foldHistoryTrace(values, dayKeys: days, cfg: hrvCfg, metric: "hrv",
+                                                baselineEpoch: epoch, anchorDay: Self.anchor)
+        XCTAssertEqual(traced.state, folded)
+    }
+
     func testLogLineNamesEachMetricsComposition() {
         let seeded = ChargeBaselines.History(dayKeys: [], values: [], seededByImport: true,
                                              ownValidNights: 9, importedNights: 40)

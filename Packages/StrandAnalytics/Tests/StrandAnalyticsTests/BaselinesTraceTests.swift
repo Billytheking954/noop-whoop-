@@ -73,7 +73,7 @@ final class BaselinesTraceTests: XCTestCase {
         XCTAssertEqual(
             Baselines.updateTrace(settled, value: 150.0, cfg: hrv, metric: "hrv").lines[0],
             "baseline hrv night=rejected value=150.0 dev=90.0 > k=5.0*spread=5.0 (seen, NOT folded) "
-            + "-> mean=60.0 spread=5.0 nValid=10 status=provisional")
+            + "nightsSinceUpdate=1 -> mean=60.0 spread=5.0 nValid=10 status=provisional")
     }
 
     func testFoldedSettledUsesTheNormalHalfLifeAndBand() {

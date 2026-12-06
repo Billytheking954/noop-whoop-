@@ -500,6 +500,30 @@
       "identity_sha256": "69ba0afe586e95e76d46cb3b344a1a3db98490951724a6ea6b6ac6d0db366b3f",
       "platform": "swift",
       "rationale": "Protects genuine first sleep episodes under the existing iPhone onset policy. Android is not a release target of this selective fork; this entry does not assert matching Kotlin behavior."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-function",
+      "identity": "swift\u0000Packages/StrandAnalytics/Sources/StrandAnalytics/Baselines.swift::foldHistory/5#1",
+      "identity_sha256": "36ffa83d101e88fdb30155223012bf737a3751b5662d5e8a0f27ef45f6a950ad",
+      "platform": "swift",
+      "rationale": "The iPhone Charge fold accepts an explicit anchor day to age baseline freshness through unrecorded calendar nights without changing baseline values. Android is retired from this selective fork; no Kotlin behavioral parity is asserted."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-function",
+      "identity": "swift\u0000Packages/StrandAnalytics/Sources/StrandAnalytics/Baselines.swift::addingMissingNights/2#1",
+      "identity_sha256": "3d6c9ec6c9aab2e39e9a19abb41a4252ed2533933b4fdee015b276ca3c084b86",
+      "platform": "swift",
+      "rationale": "The iPhone Charge calendar-aging helper preserves the center, spread and valid-night count while advancing missing-night freshness. Android is not a release target of this selective fork; no Kotlin behavioral parity is asserted."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-function",
+      "identity": "swift\u0000Packages/StrandAnalytics/Sources/StrandAnalytics/Baselines+Trace.swift::foldHistoryTrace/7#1",
+      "identity_sha256": "8c3f08de70ebdd67bfddd2dc7170587778c1864b8879e06325b4ba7f1a75c4a9",
+      "platform": "swift",
+      "rationale": "The iPhone Recovery diagnostic trace accepts the same explicit anchor day as the Charge fold and reports missing-calendar-night aging. Android is not a release target of this selective fork; no Kotlin behavioral parity is asserted."
     }
   ]
 }

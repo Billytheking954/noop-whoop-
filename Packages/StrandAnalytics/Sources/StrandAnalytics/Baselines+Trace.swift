@@ -80,7 +80,7 @@ extension Baselines {
             if dev > hardOutlierK * state.spread {
                 return (next, ["\(head) night=rejected value=\(r2(value)) "
                                + "dev=\(r2(dev)) > k=\(r2(hardOutlierK))*spread=\(r2(state.spread)) "
-                               + "(seen, NOT folded) \(stateSuffix)"])
+                               + "(seen, NOT folded) nightsSinceUpdate=\(next.nightsSinceUpdate) \(stateSuffix)"])
             }
         }
 
@@ -153,7 +153,39 @@ extension Baselines {
                                         cfg: MetricCfg,
                                         metric: String,
                                         baselineEpoch: Double,
-                                        tail: Int? = nil) -> (state: BaselineState, lines: [String]) {
+                                        tail: Int? = nil,
+                                        anchorDay: String? = nil) -> (state: BaselineState, lines: [String]) {
+        if let anchorDay {
+            let anchor = isoEpochDay(anchorDay)
+            var state: BaselineState? = nil
+            var previousDay: Int? = nil
+            var lines: [String] = []
+            var missing = 0
+            for (index, value) in values.enumerated() {
+                guard let anchor, index < dayKeys.count, let day = isoEpochDay(dayKeys[index]),
+                      day <= anchor, Double(day) * 86_400 >= baselineEpoch else { continue }
+                let gap = previousDay.map { max(0, day - $0 - 1) } ?? 0
+                state = addingMissingNights(state, count: gap)
+                missing += gap
+                let step = updateTrace(state, value: value, cfg: cfg, metric: metric)
+                state = step.state
+                lines.append(contentsOf: step.lines)
+                previousDay = day
+            }
+            if let anchor, let previousDay {
+                let gap = max(0, anchor - previousDay)
+                state = addingMissingNights(state, count: gap)
+                missing += gap
+            }
+            let final = state ?? foldHistory([], cfg: cfg)
+            if let tail, tail >= 0, lines.count > tail {
+                let dropped = lines.count - tail
+                lines = ["baseline \(metric) (earlier \(dropped) night(s) omitted)"] + lines.suffix(tail)
+            }
+            lines.append("baseline \(metric) anchor=\(anchorDay) unrecordedNights=\(missing) "
+                + "nightsSinceUpdate=\(final.nightsSinceUpdate) status=\(final.status.rawValue)")
+            return (final, lines)
+        }
         guard baselineEpoch > 0 else {
             return foldHistoryTrace(values, cfg: cfg, metric: metric, tail: tail)
         }

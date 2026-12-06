@@ -38,22 +38,6 @@ jobs:
           NOOP_PUSH_BEFORE: ${{ github.event.before }}
         run: python3 Tools/i18n_audit.py --ci "${NOOP_PUSH_BEFORE:-HEAD~1}"
 
-  android:
-    runs-on: ubuntu-latest
-    timeout-minutes: 50
-    defaults:
-      run:
-        working-directory: android
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/wrapper-validation@v5
-      - uses: gradle/actions/setup-gradle@v5
-      - run: ./gradlew --no-build-cache --rerun-tasks assembleFullDebug testFullDebugUnitTest
-
   source-and-packages:
     runs-on: macos-15-intel
     timeout-minutes: 50
@@ -82,46 +66,14 @@ jobs:
             echo "::endgroup::"
           done
           exit "$FAILED"
+      - name: Test offline Jet Lag itinerary persistence
+        run: swift test --package-path Experiments/JetLagPlanner
       - name: Build shared Swift tools and run their supported tests
         run: |
           set -euo pipefail
           for TOOL in SleepBench SleepPSG Backfill; do
             ( cd "Tools/$TOOL" && swift build && if grep -q testTarget Package.swift; then swift test; fi )
           done
-
-  macos:
-    runs-on: macos-15-intel
-    timeout-minutes: 50
-    steps:
-      - uses: actions/checkout@v5
-      - run: brew install xcodegen
-      - run: xcodegen generate
-      - name: Build and link reference macOS app and tests
-        run: |
-          xcodebuild -scheme Strand -configuration Debug \
-            -destination 'platform=macOS' \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build-for-testing
-      # Hosted Intel runners can abort before XCTest starts if Metal reports
-      # no target architecture. Only that exact pre-test infrastructure abort
-      # is tolerated; any normal test failure still fails the job.
-      - name: Attempt hosted macOS tests
-        run: |
-          mkdir -p build
-          set +e
-          xcodebuild -scheme Strand -configuration Debug \
-            -destination 'platform=macOS' \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test-without-building \
-            > build/macos-tests.log 2>&1
-          status=$?
-          cat build/macos-tests.log
-          if [[ "$status" -ne 0 ]]; then
-            if grep -Fq 'Target device architecture is nil' build/macos-tests.log &&
-               grep -Fq 'before starting test execution' build/macos-tests.log; then
-              echo '::warning::Hosted Metal aborted before XCTest; macOS tests did not execute'
-            else
-              exit "$status"
-            fi
-          fi
 
   iphone-simulator:
     runs-on: macos-15-intel
@@ -197,7 +149,7 @@ jobs:
           retention-days: 14
 
   unsigned-iphone-ipa:
-    needs: [source-and-packages, macos, iphone-simulator, tools, android]
+    needs: [source-and-packages, iphone-simulator, tools]
     runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
@@ -205,39 +157,45 @@ jobs:
       - run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
       - run: brew install xcodegen
       - run: xcodegen generate
-      - name: Build unsigned iPhone Release device app with verified upstream identity
+      - name: Archive fresh unsigned physical-iPhone Release app
         run: |
           set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p build
+          test ! -e build/NOOPiOS.xcarchive
           BUILD_SETTINGS=(
             -scheme NOOPiOS -configuration Release
             -destination 'generic/platform=iOS'
+            -archivePath "$PWD/build/NOOPiOS.xcarchive"
             -derivedDataPath build/dd
             "BUNDLE_ID_PREFIX=$NOOP_BUNDLE_PREFIX"
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=
           )
-          xcodebuild "${BUILD_SETTINGS[@]}" build
+          xcodebuild "${BUILD_SETTINGS[@]}" archive
           xcodebuild "${BUILD_SETTINGS[@]}" -showBuildSettings -json > build/ios-release-settings.json
       - name: Inspect, prepare and package IPA
         run: |
           set -euo pipefail
-          APP=$(find build/dd/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -type d | head -1)
-          test -n "$APP"
+          APP="$PWD/build/NOOPiOS.xcarchive/Products/Applications/NOOP.app"
+          test -d "$APP"
           test -d "$APP/PlugIns/NOOPWidgets.appex"
-          rm -rf "$APP/Watch"
+          test ! -e "$APP/Watch"
           python3 - "$APP" <<'PY'
           import json, os, pathlib, plistlib, subprocess, sys
           app = pathlib.Path(sys.argv[1])
+          assert list(app.parent.glob('*.app')) == [app], 'Unexpected archived application'
+          assert not list(app.rglob('*.app')), 'Nested application payload'
+          assert list(app.rglob('*.appex')) == [app/'PlugIns/NOOPWidgets.appex'], 'Unexpected extension payload'
           info = plistlib.loads((app/'Info.plist').read_bytes())
           widget = plistlib.loads((app/'PlugIns/NOOPWidgets.appex/Info.plist').read_bytes())
           settings = json.loads(pathlib.Path('build/ios-release-settings.json').read_text())
           app_settings, = (item['buildSettings'] for item in settings if item['target'] == 'NOOPiOS')
-          assert info['CFBundleShortVersionString'] == widget['CFBundleShortVersionString'] == app_settings['MARKETING_VERSION']
-          assert info['CFBundleVersion'] == widget['CFBundleVersion'] == app_settings['CURRENT_PROJECT_VERSION']
-          assert info['AppGroupIdentifier'] == widget['AppGroupIdentifier'] == app_settings['APP_GROUP_ID']
+          assert info['CFBundleShortVersionString'] == widget['CFBundleShortVersionString'] == app_settings['MARKETING_VERSION'] == '12.0.0'
+          assert info['CFBundleVersion'] == widget['CFBundleVersion'] == app_settings['CURRENT_PROJECT_VERSION'] == '442'
+          assert info['AppGroupIdentifier'] == widget['AppGroupIdentifier'] == app_settings['APP_GROUP_ID'] == 'group.' + os.environ['NOOP_BUNDLE_PREFIX'] + '.noop.staging'
           assert info['CFBundleIdentifier'] == os.environ['NOOP_BUNDLE_PREFIX'] + '.noop'
           assert widget['CFBundleIdentifier'] == info['CFBundleIdentifier'] + '.widgets'
-          assert 1 in info['UIDeviceFamily'], 'iPhone device family missing'
+          assert info['UIDeviceFamily'] == widget['UIDeviceFamily'] == [1], 'Expected iPhone-only app and widget'
           def tool_version(*args):
               return subprocess.check_output(args, text=True).strip()
 
@@ -252,6 +210,12 @@ jobs:
           (app/'NOOPBuildProvenance.json').write_text(json.dumps({
               'repository':os.environ['GITHUB_REPOSITORY'],
               'source_sha':os.environ['GITHUB_SHA'],
+              'build_action':'archive',
+              'platform':'iOS',
+              'device_family':'iPhone',
+              'configuration':'Release',
+              'workflow_run_id':os.environ['GITHUB_RUN_ID'],
+              'workflow_run_attempt':os.environ['GITHUB_RUN_ATTEMPT'],
               'upstream_v12_sha':os.environ['NOOP_UPSTREAM_V12_SHA'],
               'marketing_version':info['CFBundleShortVersionString'],
               'build_number':info['CFBundleVersion'],
@@ -265,9 +229,12 @@ jobs:
           PY
           bash Tools/prepare-ios-sideload-app.sh "$APP"
           EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
-          lipo -archs "$APP/$EXEC" | grep -qw arm64
+          test "$(lipo -archs "$APP/$EXEC")" = arm64
+          WIDGET="$APP/PlugIns/NOOPWidgets.appex"
+          WIDGET_EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$WIDGET/Info.plist")
+          test "$(lipo -archs "$WIDGET/$WIDGET_EXEC")" = arm64
           mkdir -p release-out Payload
-          # Keep the archive directory canonical without changing the bundle identifier.
+          # Package the freshly validated archive without changing bundle identity.
           cp -R "$APP" "Payload/NOOP.app"
           SHORT=$(printf '%s' "$GITHUB_SHA" | cut -c 1-12)
           IPA="NOOP-Ryanbr12-selective-$SHORT-unsigned.ipa"
@@ -280,6 +247,11 @@ jobs:
               assert z.testzip() is None
               names=z.namelist()
               assert len(names)==len(set(names)), 'duplicate ZIP member name'
+              assert not any(n.startswith('/') or '..' in n.split('/') for n in names)
+              roots=[n for n in names if n.startswith('Payload/') and n.endswith('.app/Info.plist') and n.count('/')==2]
+              assert roots == ['Payload/NOOP.app/Info.plist'], 'Expected one iPhone app'
+              assert {p for n in names for p in n.split('/') if p.endswith('.app')} == {'NOOP.app'}
+              assert {p for n in names for p in n.split('/') if p.endswith('.appex')} == {'NOOPWidgets.appex'}
               root='Payload/NOOP.app/'
               app=plistlib.loads(z.read(root+'Info.plist'))
               widgetRoot=root+'PlugIns/NOOPWidgets.appex/'
@@ -287,9 +259,17 @@ jobs:
               provenance=json.loads(z.read(root+'NOOPBuildProvenance.json'))
               assert provenance['source_sha']==os.environ['GITHUB_SHA']
               assert provenance['upstream_v12_sha']==os.environ['NOOP_UPSTREAM_V12_SHA']
+              assert provenance['build_action']=='archive'
+              assert provenance['configuration']=='Release'
+              assert provenance['device_family']=='iPhone'
+              assert app['CFBundleIdentifier']==os.environ['NOOP_BUNDLE_PREFIX']+'.noop'
+              assert widget['CFBundleIdentifier']==app['CFBundleIdentifier']+'.widgets'
+              assert app['UIDeviceFamily']==widget['UIDeviceFamily']==[1]
+              assert app['CFBundleShortVersionString']==widget['CFBundleShortVersionString']=='12.0.0'
+              assert app['CFBundleVersion']==widget['CFBundleVersion']=='442'
               assert root+app['CFBundleExecutable'] in names
               assert widgetRoot+widget['CFBundleExecutable'] in names
-              assert app['AppGroupIdentifier']==widget['AppGroupIdentifier']
+              assert app['AppGroupIdentifier']==widget['AppGroupIdentifier']=='group.'+os.environ['NOOP_BUNDLE_PREFIX']+'.noop.staging'
               assert app['CFBundleVersion']==widget['CFBundleVersion']
               assert not any('/Watch/' in n for n in names)
               assert any(n.startswith(root+'_CodeSignature/') for n in names)
@@ -299,6 +279,11 @@ jobs:
           (file.parent/'manifest.json').write_text(json.dumps({
               'filename':name,'sha256':digest,
               'source_sha':provenance['source_sha'],
+              'build_action':provenance['build_action'],
+              'configuration':provenance['configuration'],
+              'device_family':provenance['device_family'],
+              'workflow_run_id':provenance['workflow_run_id'],
+              'workflow_run_attempt':provenance['workflow_run_attempt'],
               'upstream_v12_sha':provenance['upstream_v12_sha'],
               'marketing_version':provenance['marketing_version'],
               'build_number':provenance['build_number'],
