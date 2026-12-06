@@ -82,7 +82,7 @@ jobs:
             -resultBundlePath build/sleep-regression.xcresult \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test
 
-      - name: Capture consolidated Sleep
+      - name: Capture consolidated Sleep and Today
         run: |
           set -euo pipefail
           APP="$PWD/build/iphone/Build/Products/Debug-iphonesimulator/NOOP.app"
@@ -95,10 +95,12 @@ jobs:
           mkdir -p build/sleep-screenshots
           for APPEARANCE in dark light; do
             xcrun simctl ui "$NOOP_SLEEP_PHONE_ID" appearance "$APPEARANCE"
-            xcrun simctl launch --terminate-running-process "$NOOP_SLEEP_PHONE_ID" "$ID" \
-              --demo-seed --demo-screen sleep -theme.appearance "$APPEARANCE"
-            sleep 5
-            xcrun simctl io "$NOOP_SLEEP_PHONE_ID" screenshot "build/sleep-screenshots/sleep-$APPEARANCE.png"
+            for SCREEN in sleep liquidtoday today; do
+              xcrun simctl launch --terminate-running-process "$NOOP_SLEEP_PHONE_ID" "$ID" \
+                --demo-seed --demo-screen "$SCREEN" -theme.appearance "$APPEARANCE"
+              sleep 5
+              xcrun simctl io "$NOOP_SLEEP_PHONE_ID" screenshot "build/sleep-screenshots/$SCREEN-$APPEARANCE.png"
+            done
           done
 
       - name: Save iPhone regression results
