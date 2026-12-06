@@ -37,7 +37,7 @@ public enum BaselineStatus: String, Equatable, Sendable {
     case calibrating  // fewer than MIN_NIGHTS_SEED valid nights; no score yet
     case provisional  // between seed and trust thresholds; usable, higher uncertainty
     case trusted      // at least MIN_NIGHTS_TRUST valid nights
-    case stale        // usable but no update for > STALE_DAYS nights
+    case stale        // no accepted update for > STALE_DAYS nights; unusable for scoring
 }
 
 /// Immutable snapshot of a personal baseline for one metric after N nights.
@@ -49,7 +49,7 @@ public struct BaselineState: Equatable, Sendable {
     public let spread: Double
     /// Count of valid nights contributing to the state.
     public let nValid: Int
-    /// Consecutive nights with no valid value (staleness tracking).
+    /// Consecutive nights with no accepted baseline value (staleness tracking).
     public let nightsSinceUpdate: Int
     /// Cold-start / staleness status.
     public let status: BaselineStatus
@@ -389,9 +389,12 @@ public enum Baselines {
         if rejectHardOutliers && state.nValid >= minNightsSeed && !isYoung {
             let dev = abs(value - state.baseline)
             if dev > hardOutlierK * state.spread {
+                // A rejected observation did not refresh the baseline. Age it exactly as a
+                // missing/implausible night so an outlier cannot revive a stale score reference.
+                let missing = state.nightsSinceUpdate + 1
                 return BaselineState(baseline: state.baseline, spread: state.spread,
-                                     nValid: state.nValid, nightsSinceUpdate: 0,
-                                     status: computeStatus(nValid: state.nValid, nightsSinceUpdate: 0))
+                                     nValid: state.nValid, nightsSinceUpdate: missing,
+                                     status: computeStatus(nValid: state.nValid, nightsSinceUpdate: missing))
             }
         }
 

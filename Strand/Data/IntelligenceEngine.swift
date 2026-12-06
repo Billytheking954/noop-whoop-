@@ -3048,7 +3048,7 @@ final class IntelligenceEngine: ObservableObject {
     /// 21-day rescore; cleared implicitly by any scoring-stream insert (the fingerprint moves), so it self-heals.
     // Re-score the recent window after retaining unknown leading sleep evidence and aging Charge
     // baselines through missing calendar nights. Existing raw records and identity stay unchanged.
-    private static let analyzeWatermarkKey = "noop.analyzeWatermark.evidenceFreshness1"
+    private static let analyzeWatermarkKey = "noop.analyzeWatermark.evidenceFreshness2"
 
     /// CAPTURE-B (#814/#799): build the universal `dayOwner …` self-diagnostic line VERBATIM (the Test
     /// Centre export parser depends on this exact shape). `readId` is the owner this day was read+scored

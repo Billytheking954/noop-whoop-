@@ -80,7 +80,7 @@ extension Baselines {
             if dev > hardOutlierK * state.spread {
                 return (next, ["\(head) night=rejected value=\(r2(value)) "
                                + "dev=\(r2(dev)) > k=\(r2(hardOutlierK))*spread=\(r2(state.spread)) "
-                               + "(seen, NOT folded) \(stateSuffix)"])
+                               + "(seen, NOT folded) nightsSinceUpdate=\(next.nightsSinceUpdate) \(stateSuffix)"])
             }
         }
 
