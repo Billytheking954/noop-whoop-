@@ -112,13 +112,21 @@ struct RootTabView: View {
         atRoot && (2...4).contains(tab)
     }
 
+    /// Coach keeps its stable tag when enabled; swipes must skip that tag when its tab is absent.
+    nonisolated static func rootTabSwipeDestination(from tab: Int, forward: Bool, coachEnabled: Bool) -> Int {
+        let tabs = coachEnabled ? [0, 1, 2, 3, 4] : [0, 1, 2, 4]
+        guard let index = tabs.firstIndex(of: tab) else { return tab }
+        return tabs[min(tabs.count - 1, max(0, index + (forward ? 1 : -1)))]
+    }
+
     private var tabSwipeGesture: some Gesture {
         DragGesture(minimumDistance: 24)
             .onEnded { v in
                 guard Self.allowsRootTabSwipe(tab: selectedTab, atRoot: tabPaths[selectedTab].isEmpty) else { return }
                 let dx = v.translation.width, dy = v.translation.height
                 guard abs(dx) > 60, abs(dx) > abs(dy) * 1.6 else { return }
-                let next = min(4, max(0, selectedTab + (dx < 0 ? 1 : -1)))
+                let next = Self.rootTabSwipeDestination(from: selectedTab, forward: dx < 0,
+                                                       coachEnabled: coachEnabled)
                 if next != selectedTab {
                     withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.24)) { selectedTab = next }
                 }

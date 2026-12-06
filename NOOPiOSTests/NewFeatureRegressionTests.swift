@@ -12,6 +12,35 @@ final class NewFeatureRegressionTests: XCTestCase {
         }
     }
 
+    func testRootTabSwipeSkipsDisabledCoachInBothDirections() {
+        XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 2, forward: true, coachEnabled: false), 4)
+        XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 4, forward: false, coachEnabled: false), 2)
+    }
+
+    func testRootTabSwipeRetainsEnabledCoachInBothDirections() {
+        XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 2, forward: true, coachEnabled: true), 3)
+        XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 3, forward: true, coachEnabled: true), 4)
+        XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 4, forward: false, coachEnabled: true), 3)
+        XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 3, forward: false, coachEnabled: true), 2)
+    }
+
+    func testRootTabSwipesStayWithinVisibleTabsAtEitherEnd() {
+        for coachEnabled in [false, true] {
+            XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 0, forward: false,
+                                                              coachEnabled: coachEnabled), 0)
+            XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 4, forward: true,
+                                                              coachEnabled: coachEnabled), 4)
+            for tab in coachEnabled ? [0, 1, 2, 3, 4] : [0, 1, 2, 4] {
+                for forward in [false, true] {
+                    let destination = RootTabView.rootTabSwipeDestination(from: tab, forward: forward,
+                                                                        coachEnabled: coachEnabled)
+                    XCTAssertTrue((0...4).contains(destination))
+                    XCTAssertTrue(coachEnabled || destination != 3)
+                }
+            }
+        }
+    }
+
     func testDevicesProjectionIgnoresBiometricsButTracksCommandSafety() {
         let live = LiveState()
         let initial = DevicesLiveFields(live: live)
