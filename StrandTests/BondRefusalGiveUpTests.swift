@@ -1,5 +1,9 @@
 import XCTest
+#if os(iOS)
+@testable import NOOPiOS
+#else
 @testable import Strand
+#endif
 
 /// Pins the #747 / #750 bond-refusal give-up: a strap that keeps REFUSING the encrypted bond
 /// ("Encryption/Authentication is insufficient", no genuine bond between) eventually trips a give-up that

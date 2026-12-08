@@ -1,6 +1,10 @@
 import XCTest
 import CoreBluetooth
+#if os(iOS)
+@testable import NOOPiOS
+#else
 @testable import Strand
+#endif
 
 /// Pins the #78 give-up hardening added alongside #747/#750:
 ///

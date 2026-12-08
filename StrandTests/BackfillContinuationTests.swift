@@ -1,5 +1,9 @@
 import XCTest
+#if os(iOS)
+@testable import NOOPiOS
+#else
 @testable import Strand
+#endif
 import WhoopProtocol   // DeviceFamily, for the #1598 clock-correlation gate
 
 /// Pins the #364 historical-sync auto-continue decision. The real bug: the strap offloads OLDEST-first

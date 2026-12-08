@@ -1,6 +1,10 @@
 import XCTest
 import WhoopProtocol
+#if os(iOS)
+@testable import NOOPiOS
+#else
 @testable import Strand
+#endif
 
 /// The #1635 CLIENT_HELLO suppression, ported from Android.
 ///

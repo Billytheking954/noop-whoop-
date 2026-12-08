@@ -1,5 +1,9 @@
 import XCTest
+#if os(iOS)
+@testable import NOOPiOS
+#else
 @testable import Strand
+#endif
 
 /// A connect asked for before the radio is up is replayed against a FRESH retrieve, so a bonded device
 /// is connected by identifier instead of being left to a background scan (#2433).
