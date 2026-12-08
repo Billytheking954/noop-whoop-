@@ -1,5 +1,9 @@
 import XCTest
+#if os(iOS)
+@testable import NOOPiOS
+#else
 @testable import Strand
+#endif
 import WhoopProtocol
 import WhoopStore
 

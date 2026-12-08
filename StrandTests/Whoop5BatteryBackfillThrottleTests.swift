@@ -1,5 +1,9 @@
 import XCTest
+#if os(iOS)
+@testable import NOOPiOS
+#else
 @testable import Strand
+#endif
 
 /// #battery: pins the two 5/MG battery-drain fixes.
 ///

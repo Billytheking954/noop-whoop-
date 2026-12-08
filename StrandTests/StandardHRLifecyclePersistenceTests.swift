@@ -2,7 +2,11 @@ import XCTest
 import StrandAnalytics
 import WhoopProtocol
 import WhoopStore
+#if os(iOS)
+@testable import NOOPiOS
+#else
 @testable import Strand
+#endif
 
 @MainActor
 final class StandardHRLifecyclePersistenceTests: XCTestCase {

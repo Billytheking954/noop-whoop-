@@ -6437,6 +6437,24 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
         scheduleReconnect()
     }
 
+    // A restored transport must re-establish command readiness, even if the previous
+    // process had a working handshake. Do not clear the per-device suppression latch:
+    // a live-HR fallback must remain usable without retrying its failed hello.
+    func resetRestoredHandshake() {
+        didBond = false
+        state.bonded = false
+        state.encryptedBond = false
+        state.historyReady = false
+        connectHandshakeDone = false
+        whoop5SessionStarted = false
+        connectSettledSignaled = false
+        cmdNotifyConfirmedActive = false
+        clientHelloWriteAt = nil
+        bondedAt = nil
+        clockRequested = false
+        clockRetries = 0
+    }
+
     /// State restoration entry point (M3 background collection).
     /// Stores the restored peripheral and — if already connected — immediately
     /// re-discovers services so `cmdCharacteristic` is re-acquired and
@@ -6462,23 +6480,11 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
         router.family = selectedModel.deviceFamily
         router.deviceId = deviceId   // #1706: attribute this connection's alarm readback
         configureCollectorFamily()
-        // Collection only runs post-bond, so a restored link was already bonded;
-        // seed those flags now. `didWriteValueFor` won't re-fire on its own.
-        state.bonded = true
-        didBond = true
-        // #613: didConnect never fires for an ALREADY-connected restored peripheral, so publish the strap
-        // identity HERE — BEFORE encryptedBond flips true — so SourceCoordinator sees the ordinary
-        // (encryptedBond == false) identity semantics `didConnect` uses (adopt-if-unknown / never clobber a
-        // different registered strap), NOT the #52 post-bond re-adoption seam. Without it
-        // connectedPeripheralUUID stays nil the whole session: no identity to SourceCoordinator, and the
-        // alarm diagnostics read "strap not connected" though the link is up.
+        // CoreBluetooth restores transport state, including live-HR-only WHOOP 5 links.
+        // It does not attest a secure handshake. Re-discovery below uses the ordinary
+        // confirmed-write path; only that completion may publish encryptedBond/historyReady.
+        resetRestoredHandshake()
         if p.state == .connected { connectedPeripheralUUID = p.identifier.uuidString }
-        state.encryptedBond = true   // a restored link was genuinely encrypted-bonded before (#69)
-        noteGenuineBond(of: p)   // #52: a restored link was genuinely bonded; eligible as a re-adopt target
-        // clockRef is nil in the fresh process after restore, so we must re-request it.
-        // Reset the flag so the post-restore didWriteValueFor issues exactly one getClock.
-        clockRequested = false
-        clockRetries = 0
         // Ensure the store is ready before restored BLE data arrives (idempotent; no-op if already built).
         Task { @MainActor in
             await bootstrapStore()
@@ -6835,12 +6841,15 @@ extension BLEManager: @preconcurrency CBPeripheralDelegate {
                 // Declining must not be silent — see `ClientHelloOutcome.declinedLine`.
                 log(ClientHelloOutcome.declinedLine(charUuid: characteristic.uuid.uuidString, status: nil))
             }
-            if ClientHelloOutcome.isAck(
+            switch ClientHelloOutcome.classify(
                 isHelloChar: isHelloChar,
                 helloOutstanding: helloOutstanding,
                 alreadyBonded: didBond,
+                encryptedBond: state.encryptedBond,
+                samePeripheralAsBond: lastBondedPeripheralUUID == peripheral.identifier,
                 isWhoop5: true
             ) {
+            case .firstBond:
                 didBond = true
                 // #1635: the handshake demonstrably works on this strap - drop the latch so a later
                 // transient failure starts from a clean slate rather than inheriting an old verdict.
@@ -6865,7 +6874,29 @@ extension BLEManager: @preconcurrency CBPeripheralDelegate {
                 if let elapsed = helloElapsedMs, let timingLine = ClientHelloOutcome.unverifiedBondTimingLine(elapsedMs: elapsed) {
                     log(timingLine)
                 }
+            case .reprove:
+                // #2716's WHOOP 4.0 case on the other family: `didConnect` re-entered a live link with no
+                // disconnect before it (a Bluetooth power cycle) and cleared the flag, and this hello's own
+                // completion is the same proof the first bond recorded. Restore the flag ONLY. `didBond`,
+                // `bondedAt`, the suppression latch and the give-up counters all describe a bond this link
+                // already made, so re-running them would restart the bond-loop stopwatch and the #982
+                // never-bonded detector on a bond that never lapsed. See `ClientHelloOutcome.HelloAck`.
+                state.encryptedBond = true
+                noteGenuineBond(of: peripheral)
+                emitConnectionBondState("encryptedBond family=whoop5 (CLIENT_HELLO acked, re-entered link)")
+                log("WHOOP 5/MG: CLIENT_HELLO acked again on a re-entered link — encrypted bond restored.")
+                // The #1883 timing tell still applies: a re-entered link is no more able to verify the
+                // completion came from the strap than the first one was, and dropping the line here would
+                // leave the one tell Apple has missing from exactly the path that re-grants the bond.
+                if let elapsed = helloElapsedMs, let timingLine = ClientHelloOutcome.unverifiedBondTimingLine(elapsedMs: elapsed) {
+                    log(timingLine)
+                }
+            case .alreadyProven, .notAnAck:
+                break
             }
+            // A foreign completion cannot authorize history, including on a link
+            // re-entered before CoreBluetooth delivered a disconnect callback.
+            guard didBond, state.encryptedBond else { return }
             for c in whoop5NotifyCharacteristics where !c.isNotifying || restoreNeedsResubscribe {
                 requestNotify(c, on: peripheral, reason: "post-bond puffin")   // #613: force re-arm on restore
             }

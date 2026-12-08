@@ -1,5 +1,9 @@
 import XCTest
+#if os(iOS)
+@testable import NOOPiOS
+#else
 @testable import Strand
+#endif
 
 /// The WHOOP reconnect policy after an involuntary drop or a failed connect — twin of
 /// `OuraReconnectPolicyTests` (#1413).

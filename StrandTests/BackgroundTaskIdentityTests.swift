@@ -1,5 +1,9 @@
 import XCTest
+#if os(iOS)
+@testable import NOOPiOS
+#else
 @testable import Strand
+#endif
 
 /// A re-signed build whose bundle id no longer matches its Info.plist says so in the export.
 ///
