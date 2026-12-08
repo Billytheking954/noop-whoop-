@@ -21,8 +21,9 @@ merely because an audit branch contains them; current source and current tests r
 
 Baseline workflow `47719421369` completed all four selective jobs successfully at `bee33258`:
 packages/tools, repository checks, simulator/tests and unsigned device archive. Artifact ID
-`16019490365` exists, but this environment's direct artifact download returned HTTP 403; its bytes
-were not independently inspected. Published build 439's manifest and identity report were downloaded:
+`16019490365` was independently downloaded and inspected through the GitHub connector after direct
+CLI download returned HTTP 403. ZIP/CRC, SHA256, source provenance, arm64 binaries and app/widget
+entitlements passed; details are in the validation record. Published build 439's manifest and identity report were downloaded:
 source `c57f8452`, IPA SHA256 `8a6747ff62f19ba2e3f4b58f3a8d71aa8244b148cbb29513136e363ce3325429`.
 That older artifact is not this candidate. Baseline local repository suite: 342 passed.
 
@@ -39,18 +40,28 @@ That older artifact is not this candidate. Baseline local repository suite: 342 
    An explicit `didBond` guard now enforces that existing decision. Valid acknowledged handshakes
    retain their order and commands; there is no new opcode, encryption bypass or destructive action.
 
+3. Upstream's WHOOP 5 acknowledgement classification is selectively retained from `2a1de760`.
+   A re-entered link can have `didBond == true` while `encryptedBond == false` if no disconnect
+   callback preceded `didConnect`. The hello's own new completion can now re-establish the flag
+   without restarting first-bond counters, the bond-loop stopwatch or the once-only handshake.
+   Foreign completions cannot do so. The upstream classification and its additional tests are
+   credited to RyanBr NOOP; no unrelated ECG, analytics or broadcast changes were copied.
+
 Fourteen existing suites now participate in iPhone-hosted regression testing: hello attribution and
 suppression, refusal/backoff/timeout loops, background task identity, pending reconnect replay,
 WHOOP 5 battery/empty-history policies, historical continuation, forged metadata rejection, and
 sub-threshold HR lifecycle persistence. Two additional hosted regressions check restoration readiness
-and retention of the live-HR fallback. These tests cannot simulate actual CoreBluetooth restoration.
+and retention of the live-HR fallback. Two further fault-injection tests cover all three persistence
+failure stages, later metadata-only acknowledgements and a fresh-session replay. The replay fixture
+simulates a deduplicating store; actual SQLite behavior remains covered by package/store tests.
+These tests cannot simulate actual CoreBluetooth restoration.
 Build advances from 442 to 443; marketing version and app/widget/group identifiers are unchanged.
 
 ## Upstream and OpenStrap comparison
 
 | Area | Current NOOP and decision | Reference inspected |
 | --- | --- | --- |
-| Pairing | Keep family-specific framing, confirmed-write hello, suppression and manual retry; require current-session evidence | RyanBr NOOP `2a1de760` shares these mechanisms and the old restoration assumption; do not import its entire newer tree |
+| Pairing | Keep family-specific framing, confirmed-write hello, suppression and manual retry; require current-session evidence | RyanBr NOOP `2a1de760` supplies the selectively retained hello re-entry classifier/tests; its unconditional restoration assumption is corrected locally |
 | Reconnection | Keep one restoration-capable central and immediate standing connect; timer-only reconnect can die during suspension | OpenStrap/edge `a507f365` uses per-peripheral native restoration and an explicit ownership handoff to its Flutter central; copying that two-central architecture would add contention to NOOP |
 | History | Keep full frame integrity gates and existing decode → archive → cursor → acknowledgement ordering | Edge also persists raw frames before cursor advancement; its different framing/driver is not a drop-in WHOOP 5 implementation |
 | Storage/offline | Keep on-device SQLite and explicit user export; never replace it with a server-backed data store | Edge has a different raw-record/backend architecture and different retention semantics |
