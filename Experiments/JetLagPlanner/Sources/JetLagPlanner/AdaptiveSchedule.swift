@@ -185,6 +185,12 @@ public enum AdaptiveSchedule {
             }
         }
         if withheldLargeShift { notes.append("Timed light is withheld for shifts of eight hours or more: sleep alone cannot safely locate the light-response crossover. No rapid adaptation is predicted.") }
+        advice = advice.compactMap { item in
+            let end = min(item.end, finish)
+            guard item.start < end else { return nil }
+            return TravelAdvice(kind: item.kind, start: item.start, end: end,
+                                zoneIdentifier: item.zoneIdentifier, flightOpportunity: item.flightOpportunity)
+        }
         // Keep past recommendations for continuity only while the itinerary and preferences still match
         // at the controller level. Future advice is always replaced, never appended by notification code.
         var adviceIDs = Set<String>()

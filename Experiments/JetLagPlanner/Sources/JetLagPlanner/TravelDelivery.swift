@@ -9,6 +9,7 @@ public struct TravelWidgetSnapshot: Codable, Equatable, Sendable {
         self.plan = plan; self.destination = destination; self.destinationZone = destinationZone
     }
     public func boundaries(after now: Date, limit: Int = 64) -> [Date] {
+        guard now < plan.validUntil else { return [] }
         let dates = plan.advice.flatMap { [$0.start, $0.end] } + [plan.validUntil]
         return Array(Set(dates.filter { $0 > now })).sorted().prefix(max(0, limit)).map { $0 }
     }

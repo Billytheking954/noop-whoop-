@@ -139,7 +139,7 @@ public struct TravelPlan: Codable, Equatable, Sendable {
               acknowledgedAdviceIDs.count <= 200, generatedAt.timeIntervalSince1970.isFinite,
               validUntil.timeIntervalSince1970.isFinite,
               !days.isEmpty, advice.allSatisfy({
-                  $0.start < $0.end && $0.start.timeIntervalSince1970.isFinite &&
+                  $0.start < $0.end && $0.end <= validUntil && $0.start.timeIntervalSince1970.isFinite &&
                   $0.end.timeIntervalSince1970.isFinite && TimeZone(identifier: $0.zoneIdentifier) != nil
               }), days.allSatisfy({
                   $0.wake.timeIntervalSince1970.isFinite && $0.sleepHours.isFinite &&

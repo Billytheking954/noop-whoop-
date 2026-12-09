@@ -121,7 +121,7 @@ connections are excluded. These practical buffers are editable-ticket safeguards
   timelines and never open SQLite, call a network service or run circadian calculations. Stale/expired
   snapshots ask the user to reopen NOOP. OS refresh budgets can delay visual refresh.
 - Foreground/cache-change hooks coalesce identical sleep/day/zone inputs. There is no new background
-  task, live HR subscription, timer while backgrounded or location polling. Visible screen clock updates
+  task, live HR subscription, dedicated background timer or location polling. Visible screen clock updates
   do not recompute the schedule. Snapshot writes/reloads are deduplicated.
 - Up to twelve owned local reminders cover the next 48 hours, with a conservative aggregate pending
   budget and reserved room for other reminders. UTC calendar triggers preserve instants across timezone
@@ -141,6 +141,12 @@ an earlier failed compile/localization pass is not final-source evidence. Native
 ordering, save/import failure, stale-reminder cancellation, permission denial, widget failure, manual
 correction, bundled resources and the actual ticket-entry resolver. Pure tests cover clock arithmetic,
 adaptive continuity, age/safety gates, prior recommendations, persistence and reminder/widget policy.
+
+A focused forecast-expiry regression failed before its correction: an action could extend past
+`validUntil` and leave a widget boundary after expiry. Advice is now clipped to the forecast boundary,
+validation rejects out-of-window actions, and an expired widget has no future boundaries. The local
+pure suite then passed 49 tests and the 1,680-case simulation passed again. The retained before-fix
+log is development evidence; final native/archive results belong to the exact-source build manifest.
 
 The executable simulation covers synthetic London–Singapore–Sydney–Adelaide–Manila–Singapore–London
 tickets over Christmas/January, short sleep, a two-hour mid-journey delay, skipped recommendations,

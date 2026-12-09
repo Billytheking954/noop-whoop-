@@ -112,4 +112,14 @@ final class TravelClockScheduleTests: XCTestCase {
         XCTAssertEqual(caffeine.days, p.days)
         XCTAssertNotEqual(caffeine.inputKey, p.inputKey)
     }
+
+    func testForecastExpiryCannotLeaveAnActionOrWidgetBoundaryBeyondItsValidity() throws {
+        let now = date("2026-12-23T07:00:00Z")
+        let t = try timeline(from: "Europe/London", to: "Europe/Paris", departure: date("2026-12-24T18:00:00Z"))
+        let p = try AdaptiveSchedule.make(timeline: t,
+            settings: TravelSettings(ageGroup: .adult, usesCaffeine: true, cautiousMode: false), sleeps: [], now: now)
+        XCTAssertTrue(p.advice.allSatisfy { $0.end <= p.validUntil })
+        let widget = TravelWidgetSnapshot(plan: p, destination: "Paris", destinationZone: "Europe/Paris")
+        XCTAssertTrue(widget.boundaries(after: p.validUntil).isEmpty)
+    }
 }
