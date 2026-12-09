@@ -133,40 +133,66 @@ connections are excluded. These practical buffers are editable-ticket safeguards
   This is not a live airline delay service. Enter changes manually, review date/time settings, and
   recheck tickets after government timezone-rule changes. Stored ticket instants are preserved.
 
-## Verification status
+## Final verification status
 
-Local package regressions and synthetic simulations have been run during implementation. Exact final
-test/source/IPA results are recorded in the delivered verification manifest after native CI finishes;
-an earlier failed compile/localization pass is not final-source evidence. Native tests cover queue
-ordering, save/import failure, stale-reminder cancellation, permission denial, widget failure, manual
-correction, bundled resources and the actual ticket-entry resolver. Pure tests cover clock arithmetic,
-adaptive continuity, age/safety gates, prior recommendations, persistence and reminder/widget policy.
+Verified product/test source: `7119c6a3244a54d1d830c56e4451d57ed614f34c`.
+[Primary CI run 48321503495](https://github.com/Billytheking954/noop-whoop-/actions/runs/48321503495)
+completed successfully: repository/tools, source/packages, iPhone simulator and unsigned iPhone Release
+archive. [Draft PR 76](https://github.com/Billytheking954/noop-whoop-/pull/76) remains separate from main.
+Later evidence-only edits to this report change no product/test input or archive source.
 
-A focused forecast-expiry regression failed before its correction: an action could extend past
-`validUntil` and leave a widget boundary after expiry. Advice is now clipped to the forecast boundary,
-validation rejects out-of-window actions, and an expired widget has no future boundaries. The local
-pure suite then passed 49 tests and the 1,680-case simulation passed again. The retained before-fix
-log is development evidence; final native/archive results belong to the exact-source build manifest.
+| Area | Final status and evidence |
+| --- | --- |
+| iPhone build and hosted regressions | Completed: 324 tests, zero failures, all 38 expected classes including 15 new Jet Lag integration tests. Saved XCTest ZIP CRC/SHA256 verified; its retained log independently confirms 324 unique passes and preservation of all baseline classes. Simulator evidence only |
+| Planner and journey simulations | Completed: 50 pure tests and 1,680 recalculations; Linux/macOS simulation outputs are identical |
+| Package/shared-tool regressions | Completed: all 11 suites, 4,572 tests, two intentional skips, zero failures. Includes the 50 planner tests; do not add them again. Backfill tool is build-only |
+| Repository/capture checks | Completed: 342 repository tests plus 234 capture/decoder tests with one intentional skip; localization and source hygiene passed |
+| Simulator launch/preservation | Completed: install, launch and synthetic same-candidate Documents retention. This does not establish an original-app signed upgrade or personal database preservation |
+| Identity/database compatibility | Completed in source/archive: original-v12 identities and entitlements match; BLE, collection, health storage, analytics and identity configuration remain unchanged |
+| Offline planner UI, widgets and reminders | Implemented; native/pure failure and lifecycle tests passed. Actual Lock Screen refresh, Focus behavior and notification delivery remain physical acceptance work |
+| Adaptive/light guidance | Experimental heuristic, not clinical validation. Unknown/pediatric age and uncertain/large shifts deliberately restrict automatic advice |
+| Signed installation and physical acceptance | Blocked/unverified: no signing material or installed identity verified; supplied IPA requires re-signing. Build 444 must pass physical acceptance before promotion |
+| Enforced remote checkpoint protection | Blocked: GitHub ruleset write returned HTTP 403. Verified tag, original artifact hashes and restored source backups are retained |
 
-A further focused regression demonstrated that a shorter manual sleep correction could lose priority
-to a longer detected block. Manual input now wins independently of array order, and overlapping travel
-inputs are replaced without writing health history. The pure suite passed 50 tests after that fix.
-Native coverage also distinguishes an unavailable health cache from an authoritative empty snapshot:
-saved travel sleep inputs survive initial hydration/read failure, while a later valid snapshot can
-reflect real deletions. Foreground reminder renewal observes permission/capacity changes without
-advancing an unchanged sleep schedule. These behaviors require the final exact-source native result.
+The separate, duplicate planner-only PR workflow on `macos-15` failed to acquire a runner in its
+initial attempts (empty runner name and no executed steps). It was retried without changing source.
+That is an infrastructure failure, not a passed test run; its status is recorded separately from the
+successful primary workflow, which ran the same planner suite and simulation on `macos-15-intel`.
 
-The executable simulation covers synthetic London–Singapore–Sydney–Adelaide–Manila–Singapore–London
-tickets over Christmas/January, short sleep, a two-hour mid-journey delay, skipped recommendations,
-four age groups, three device zones and 35 daily recalculations (1,680 cases). It checks clock-zone
-invariance, reopen idempotence, conflicting advice, boarding/landing buffers, reminder capacity and
-offline serialization. Additional clock fixtures cover UK/Australian DST, Sydney/Los Angeles date-line
-crossings, Adelaide/Darwin/Lord Howe and quarter-hour zones. These are implementation invariants, not
-simulated human adaptation or real flight performance measurements.
+Regression discovery included a reproducible forecast-expiry failure: actions could extend beyond
+`validUntil` and leave widget boundaries after expiry. Advice is now clipped and validated; expired
+widgets have no future boundaries. Another focused regression failed in both array orders when a
+shorter manual correction lost priority to a longer detected block. Manual travel input now wins.
+The before-fix logs and subsequent passing results are retained. Native regressions additionally cover
+rapid queued edits, failed/partial saving, corrupt imports, original-v1 itinerary import, permission
+and capacity reconciliation, cold notification taps, partial reminder failures, bundled resources,
+manual correction/removal and unavailable repository caches. Empty data during hydration/read failure
+preserves saved travel inputs; an authoritative snapshot can reflect actual deletions.
 
-**Unverified:** clinical benefit, phase accuracy, actual light response, physical notification delivery,
-Lock Screen widget refresh, signed upgrade/data retention, current iOS/WHOOP behavior and battery cost.
-No claim is made that existing Build 444 pairing/background reliability has passed device validation.
+The executable simulation uses synthetic London–Singapore–Sydney–Adelaide–Manila–Singapore–London
+tickets over Christmas/January, short sleep, a two-hour mid-journey delay and skipped recommendations,
+with four age groups, three device zones and 35 daily recalculations (1,680 cases). Assertions cover
+clock-zone invariance, reopen idempotence, conflicting advice, boarding/landing buffers, reminder
+capacity and offline serialization. Additional fixtures cover UK/Australian DST, Sydney/Los Angeles
+date-line crossings, Adelaide/Darwin/Lord Howe and quarter-hour zones. These verify implementation
+invariants, not human adaptation or actual airline performance.
+
+## Independently checked experimental IPA
+
+Version `12.0.0`, Build `445`; artifact `16300707229`, `jetlag-experimental-445-unsigned-iphone`.
+Filename: `NOOP-JetLag-experimental-445-7119c6a3244a-unsigned.ipa` (16,863,092 bytes).
+SHA256: `eca8c470989c4e6d1d1e32ef7edf88ae03dae459e26bc0eb74343dac8335937d`.
+
+The downloaded archive passed ZIP/CRC, duplicate/path checks, manifest and sidecar SHA256, embedded
+source/version/Release provenance, iPhone-only arm64 app/widget payload, original-v12 identity and
+entitlement comparison, and travel-catalog presence in both app and widget. App `com.noopapp.noop`,
+widget `com.noopapp.noop.widgets`, group `group.com.noopapp.noop.staging` remain unchanged. No Watch app
+or personal provisioning profile is included. An ad-hoc payload signature is not a device signing route.
+
+**Unverified:** clinical benefit, circadian-phase accuracy, actual light response, physical notifications,
+widget refresh, signed upgrade/history retention, current iOS/WHOOP behavior and battery consumption.
+Installed-signed-identity, physical-validation, safe-in-place-migration and measured-battery-improvement
+flags remain false. No app was installed on the owner's phone, main merge made or release published.
 
 ## Concise iPhone 16 Pro checklist
 
