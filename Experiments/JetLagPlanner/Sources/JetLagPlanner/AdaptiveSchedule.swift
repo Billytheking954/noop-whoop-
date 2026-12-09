@@ -19,9 +19,13 @@ public enum AdaptiveSchedule {
         let recent = mainSleeps(sleeps, now: now, homeZone: settings.homeZone)
         let itineraryData = try ItineraryStore.encode(timeline)
         var keyData = itineraryData
-        keyData.append(try encoder.encode(settings))
+        var trajectorySettings = settings
+        trajectorySettings.notifications = false
+        trajectorySettings.usesCaffeine = false
+        keyData.append(try encoder.encode(trajectorySettings))
         let configurationKey = TravelFingerprint.of(keyData)
         let previous = previous?.configurationKey == configurationKey ? previous : nil
+        keyData.append(try encoder.encode(settings.usesCaffeine))
         keyData.append(try encoder.encode(recent))
         keyData.append(try encoder.encode(feedback))
         // Reopening on the same UTC day does not apply another daily step. All event times are absolute.
@@ -56,13 +60,15 @@ public enum AdaptiveSchedule {
         var alreadyScheduled = false
         var preservedFirstShift: Double?
         if let previous, previous.lastSleepEnd == latest?.end,
-           let old = previous.days.first(where: { $0.wake >= start }) {
+           let old = previous.days.first(where: { $0.wake >= start.addingTimeInterval(-3600) }) {
             anchor = old.wake
             alreadyScheduled = true
             preservedFirstShift = old.shiftMinutes
         }
-        while anchor < start { anchor = anchor.addingTimeInterval(day) }
-        while anchor.addingTimeInterval(-day) >= start { anchor = anchor.addingTimeInterval(-day) }
+        if !alreadyScheduled {
+            while anchor < start { anchor = anchor.addingTimeInterval(day) }
+            while anchor.addingTimeInterval(-day) >= start { anchor = anchor.addingTimeInterval(-day) }
+        }
 
         let fresh = latest.map { now.timeIntervalSince($0.end) <= 48 * 3600 } ?? false
         let missedLight = feedback.contains { ($0.kind == .seekLight || $0.kind == .avoidLight) &&
@@ -72,7 +78,7 @@ public enum AdaptiveSchedule {
         let lightEligible = settings.ageGroup.supportsTimedLight && !settings.cautiousMode &&
             recent.count >= 3 && variability <= 90 && fresh && !missedLight && stableZone
         var notes = ["Experimental schedule; sleep timing is not a measured circadian phase. Follow tiredness and safety needs before the plan."]
-        if !lightEligible { notes.append("Targeted light timing is withheld: confirm adult safety settings and provide at least three stable, recent nights. General sleep and caffeine-avoidance guidance remains available.") }
+        if !lightEligible { notes.append("Targeted light timing is withheld. It requires adult safety settings and at least three stable, recent nights in one known zone. Sleep and caffeine guidance is shown only when age-appropriate.") }
         if recent.contains(where: { $0.zoneIdentifier == nil }) {
             notes.append("Some recording time zones are unknown. Home time is used only for the habitual-time summary; no acquisition zone is reconstructed.")
         }
@@ -82,6 +88,12 @@ public enum AdaptiveSchedule {
         }
         if settings.ageGroup == .olderAdult {
             notes.append("Use smaller schedule changes and protect sleep. Consider medication, eye conditions, falls and caffeine sensitivity with a clinician; age does not establish a personal adaptation rate.")
+        }
+        if settings.ageGroup == .child {
+            notes.append("For children under 13, only ticket times and user-selected rests are supported. Sleep needs vary widely; no automatic sleep, light or caffeine schedule is prescribed.")
+        }
+        if settings.ageGroup == .unknown {
+            notes.append("Confirm an age group in Travel preferences before automatic sleep guidance is enabled. Ticket times and user-selected rests remain available.")
         }
 
         var days: [TravelScheduleDay] = []
@@ -114,7 +126,7 @@ public enum AdaptiveSchedule {
         let caffeineBlocks = days.map { d in
             Span(start: d.wake.addingTimeInterval(-d.sleepHours * 3600 - 8 * 3600), end: d.wake)
         }
-        for d in days {
+        for d in days where settings.ageGroup != .child && settings.ageGroup != .unknown {
             let span = Span(start: d.wake.addingTimeInterval(-d.sleepHours * 3600), end: d.wake)
             for part in subtract(span, blocked: blocked) where part.end.timeIntervalSince(part.start) >= 1800 {
                 sleepSpans.append(part)
@@ -135,7 +147,7 @@ public enum AdaptiveSchedule {
         }
 
         var withheldLargeShift = false
-        for d in days {
+        for d in days where settings.ageGroup != .child && settings.ageGroup != .unknown {
             let beforeSleep = d.wake.addingTimeInterval(-d.sleepHours * 3600)
             advice.append(TravelAdvice(kind: .avoidCaffeine, start: beforeSleep.addingTimeInterval(-8 * 3600),
                                        end: d.wake, zoneIdentifier: d.zoneIdentifier))
@@ -152,20 +164,20 @@ public enum AdaptiveSchedule {
             // a precise PRC crossover for UK–Australia. Eight hours is a conservative product gate.
             let zone = TimeZone(identifier: d.zoneIdentifier)!
             let observedZone = latest.zoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? origin.zone
-            let jump = abs(zone.secondsFromGMT(for: d.wake) - observedZone.secondsFromGMT(for: d.wake))
-            if jump >= 8 * 3600 {
+            let jump = abs(wrappedMinutes(Double(zone.secondsFromGMT(for: d.wake) - observedZone.secondsFromGMT(for: d.wake)) / 60))
+            if jump >= 8 * 60 {
                 withheldLargeShift = true
                 continue
             }
             guard abs(d.shiftMinutes) > 0.01 else { continue }
             // Review literature places Tmin roughly 3–4.5 hours before habitual waking. This is only
-            // a scheduling proxy; broad windows stay two hours away from its uncertain crossover.
+            // a scheduling proxy; broad windows stay three hours away from its uncertain crossover.
             let proxy = d.wake.addingTimeInterval(-3.75 * 3600)
             let advance = d.shiftMinutes < 0
-            let seek = Span(start: proxy.addingTimeInterval((advance ? 2 : -5) * 3600),
-                            end: proxy.addingTimeInterval((advance ? 5 : -2) * 3600))
-            let avoid = Span(start: proxy.addingTimeInterval((advance ? -5 : 2) * 3600),
-                             end: proxy.addingTimeInterval((advance ? -2 : 5) * 3600))
+            let seek = Span(start: proxy.addingTimeInterval((advance ? 3 : -6) * 3600),
+                            end: proxy.addingTimeInterval((advance ? 6 : -3) * 3600))
+            let avoid = Span(start: proxy.addingTimeInterval((advance ? -6 : 3) * 3600),
+                             end: proxy.addingTimeInterval((advance ? -3 : 6) * 3600))
             for (kind, span) in [(TravelAdvice.Kind.seekLight, seek), (.avoidLight, avoid)] {
                 for part in subtract(span, blocked: sleepSpans + blocked) where part.end.timeIntervalSince(part.start) >= 1800 {
                     advice.append(TravelAdvice(kind: kind, start: part.start, end: part.end, zoneIdentifier: d.zoneIdentifier))
@@ -175,12 +187,14 @@ public enum AdaptiveSchedule {
         if withheldLargeShift { notes.append("Timed light is withheld for shifts of eight hours or more: sleep alone cannot safely locate the light-response crossover. No rapid adaptation is predicted.") }
         // Keep past recommendations for continuity only while the itinerary and preferences still match
         // at the controller level. Future advice is always replaced, never appended by notification code.
-        advice = Array(Set(advice.map(\.id))).compactMap { id in advice.first { $0.id == id } }
+        var adviceIDs = Set<String>()
+        advice = advice.filter { adviceIDs.insert($0.id).inserted }
             .sorted { $0.start == $1.start ? $0.id < $1.id : $0.start < $1.start }
         let plan = TravelPlan(version: 1, inputKey: key, configurationKey: configurationKey, generatedAt: now, validUntil: finish,
                               lastSleepEnd: latest?.end, recordedNights: recent.count,
                               timedLightAvailable: advice.contains { $0.kind == .seekLight },
-                              notes: notes, days: days, advice: advice)
+                              notes: notes, days: days, advice: advice,
+                              acknowledgedAdviceIDs: Array(Set(feedback.map(\.adviceID))).sorted())
         try plan.validate()
         return plan
     }
@@ -210,10 +224,16 @@ public enum AdaptiveSchedule {
             var cal = Calendar(identifier: .gregorian)
             cal.timeZone = TimeZone(identifier: sleep.zoneIdentifier ?? homeZone)!
             let c = cal.dateComponents([.year, .month, .day], from: sleep.end)
-            let key = "\(c.year!)-\(c.month!)-\(c.day!)"
+            let key = "\(c.year!)-\(c.month!)-\(c.day!)-\(cal.timeZone.identifier)"
             if byDay[key] == nil || byDay[key]!.hours < sleep.hours { byDay[key] = sleep }
         }
-        return byDay.values.sorted { $0.end < $1.end }
+        var nights: [TravelSleep] = []
+        for sleep in byDay.values.sorted(by: { $0.end < $1.end }) {
+            if let last = nights.last, sleep.end.timeIntervalSince(last.end) < 18 * 3600 {
+                if sleep.manual || (!last.manual && sleep.hours > last.hours) { nights[nights.count - 1] = sleep }
+            } else { nights.append(sleep) }
+        }
+        return nights
     }
 
     private static func wakeMinute(_ sleep: TravelSleep, zone: String) -> Double {

@@ -489,7 +489,7 @@ struct RootTabView: View {
                     VStack(spacing: 0) {
                         MoreRow("Sleep", "bed.double", .sleep)
                         MoreRow("Alarms", "alarm.fill", .alarms)
-                        MoreRow("Jet Lag", "airplane", .jetLag)
+                        MoreRow(LocalizedStringKey(travelText("Jet Lag", table: "JetLag")), "airplane", .jetLag)
                     }
                 }
             }

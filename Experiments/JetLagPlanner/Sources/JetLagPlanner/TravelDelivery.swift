@@ -29,7 +29,8 @@ public enum TravelDelivery {
         let count = max(0, min(12, 60 - max(0, otherPendingCount)))
         guard now < plan.validUntil else { return [] }
         return plan.advice.compactMap { advice -> TravelReminder? in
-            guard advice.kind != .caffeine, advice.kind != .rest else { return nil }
+            guard advice.kind != .caffeine, advice.kind != .rest,
+                  !plan.acknowledgedAdviceIDs.contains(advice.id) else { return nil }
             let fire = advice.start.addingTimeInterval(advice.kind == .sleep ? -900 : 0)
             guard fire > now.addingTimeInterval(60), fire < now.addingTimeInterval(48 * 3600),
                   !sleep.contains(where: { $0.start <= fire && fire < $0.end }) else { return nil }

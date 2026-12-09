@@ -123,18 +123,21 @@ public struct TravelPlan: Codable, Equatable, Sendable {
     public let notes: [String]
     public let days: [TravelScheduleDay]
     public let advice: [TravelAdvice]
+    public let acknowledgedAdviceIDs: [String]
 
     public func active(at now: Date) -> [TravelAdvice] {
         guard now < validUntil else { return [] }
-        return advice.filter { $0.start <= now && now < $0.end }
+        return advice.filter { $0.start <= now && now < $0.end && !acknowledgedAdviceIDs.contains($0.id) }
     }
     public func next(at now: Date) -> TravelAdvice? {
         guard now < validUntil else { return nil }
-        return advice.first { $0.start > now }
+        return advice.first { $0.start > now && !acknowledgedAdviceIDs.contains($0.id) }
     }
 
     public func validate() throws {
         guard version == 1, generatedAt < validUntil, days.count <= 45, advice.count <= 1000,
+              acknowledgedAdviceIDs.count <= 200, generatedAt.timeIntervalSince1970.isFinite,
+              validUntil.timeIntervalSince1970.isFinite,
               !days.isEmpty, advice.allSatisfy({
                   $0.start < $0.end && $0.start.timeIntervalSince1970.isFinite &&
                   $0.end.timeIntervalSince1970.isFinite && TimeZone(identifier: $0.zoneIdentifier) != nil
@@ -142,7 +145,8 @@ public struct TravelPlan: Codable, Equatable, Sendable {
                   $0.wake.timeIntervalSince1970.isFinite && $0.sleepHours.isFinite &&
                   (7...12).contains($0.sleepHours) && $0.shiftMinutes.isFinite &&
                   abs($0.shiftMinutes) <= 60.001 && TimeZone(identifier: $0.zoneIdentifier) != nil
-              }), zip(advice, advice.dropFirst()).allSatisfy({ $0.start <= $1.start }),
+              }), zip(days, days.dropFirst()).allSatisfy({ $0.wake < $1.wake }),
+              zip(advice, advice.dropFirst()).allSatisfy({ $0.start <= $1.start }),
               Set(advice.map(\.id)).count == advice.count else { throw TravelFailure.invalidPlan }
     }
 }

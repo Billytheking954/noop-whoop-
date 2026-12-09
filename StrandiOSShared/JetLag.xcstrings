@@ -1,0 +1,3916 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%lld recent main sleep records · %lld previous recommendations retained": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld recent main sleep records · %lld previous recommendations retained"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld aktuelle Hauptschlafaufzeichnungen · %lld frühere Empfehlungen gespeichert"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld registros recientes de sueño principal · %lld recomendaciones anteriores conservadas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld nuits principales récentes · %lld recommandations précédentes conservées"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld registos recentes de sono principal · %lld recomendações anteriores guardadas"
+          }
+        }
+      }
+    },
+    "%lld upcoming local reminders · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld upcoming local reminders · %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld anstehende lokale Erinnerungen · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld próximos recordatorios locales · %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld rappels locaux à venir · %@"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld próximos lembretes locais · %@"
+          }
+        }
+      }
+    },
+    "13–17": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "13–17"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "13–17"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "13–17"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "13–17"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "13–17"
+          }
+        }
+      }
+    },
+    "18–64": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "18–64"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "18–64"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "18–64"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "18–64"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "18–64"
+          }
+        }
+      }
+    },
+    "65 or older": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "65 or older"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ab 65 Jahren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "65 años o más"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "65 ans ou plus"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "65 anos ou mais"
+          }
+        }
+      }
+    },
+    "Add journey": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add journey"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reise hinzufügen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir viaje"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter un voyage"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar viagem"
+          }
+        }
+      }
+    },
+    "Add onward flight": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add onward flight"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weiterflug hinzufügen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir vuelo de continuación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter un vol suivant"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar voo seguinte"
+          }
+        }
+      }
+    },
+    "Add optional flight or connection rest": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add optional flight or connection rest"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optionale Ruhezeit im Flug oder beim Umstieg hinzufügen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir descanso opcional en vuelo o conexión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter un repos facultatif en vol ou en correspondance"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar descanso opcional em voo ou escala"
+          }
+        }
+      }
+    },
+    "Age and safety": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Age and safety"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alter und Sicherheit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edad y seguridad"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Âge et sécurité"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idade e segurança"
+          }
+        }
+      }
+    },
+    "Age group": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Age group"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altersgruppe"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grupo de edad"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tranche d’âge"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grupo etário"
+          }
+        }
+      }
+    },
+    "Approximate guidance. Open NOOP daily and after changes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approximate guidance. Open NOOP daily and after changes."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ungefähre Hinweise. NOOP täglich und nach Änderungen öffnen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orientación aproximada. Abre NOOP a diario y tras los cambios."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conseils approximatifs. Ouvrez NOOP chaque jour et après un changement."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orientação aproximada. Abra o NOOP diariamente e após alterações."
+          }
+        }
+      }
+    },
+    "Arrival time zone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrival time zone"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeitzone bei Ankunft"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zona horaria de llegada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuseau horaire d’arrivée"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuso horário de chegada"
+          }
+        }
+      }
+    },
+    "Arrival: YYYY-MM-DD HH:mm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrival: YYYY-MM-DD HH:mm"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ankunft: YYYY-MM-DD HH:mm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Llegada: YYYY-MM-DD HH:mm"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrivée : YYYY-MM-DD HH:mm"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chegada: YYYY-MM-DD HH:mm"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abbrechen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar"
+          }
+        }
+      }
+    },
+    "Dated ticket times": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dated ticket times"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ticketzeiten mit Datum"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Horarios del billete con fecha"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Horaires datés du billet"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Horários do bilhete com data"
+          }
+        }
+      }
+    },
+    "Departure time zone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Departure time zone"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeitzone bei Abflug"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zona horaria de salida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuseau horaire de départ"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuso horário de partida"
+          }
+        }
+      }
+    },
+    "Departure: YYYY-MM-DD HH:mm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Departure: YYYY-MM-DD HH:mm"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abflug: YYYY-MM-DD HH:mm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salida: YYYY-MM-DD HH:mm"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Départ : YYYY-MM-DD HH:mm"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partida: YYYY-MM-DD HH:mm"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erledigt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hecho"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminé"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Concluído"
+          }
+        }
+      }
+    },
+    "Earlier occurrence": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earlier occurrence"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Früheres Vorkommen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primera aparición"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Première occurrence"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primeira ocorrência"
+          }
+        }
+      }
+    },
+    "Edit ticket": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit ticket"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ticket bearbeiten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar billete"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifier le billet"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar bilhete"
+          }
+        }
+      }
+    },
+    "Enable approximate light timing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable approximate light timing"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ungefähre Lichtzeiten aktivieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activar horarios aproximados de luz"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activer les horaires approximatifs de lumière"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ativar horários aproximados de luz"
+          }
+        }
+      }
+    },
+    "Enable travel reminders": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable travel reminders"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reiseerinnerungen aktivieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activar recordatorios de viaje"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activer les rappels de voyage"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ativar lembretes de viagem"
+          }
+        }
+      }
+    },
+    "Enter dated ticket times in each airport's time zone. No internet or flight lookup is needed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter dated ticket times in each airport's time zone. No internet or flight lookup is needed."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ticketzeiten mit Datum in der jeweiligen Flughafen-Zeitzone eingeben. Internet und Flugsuche sind nicht erforderlich."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce los horarios con fecha en la zona horaria de cada aeropuerto. No se necesita internet ni buscar vuelos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez les horaires datés dans le fuseau de chaque aéroport. Aucune connexion ni recherche de vol n’est nécessaire."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduza os horários com data no fuso de cada aeroporto. Não é necessária internet nem pesquisa de voos."
+          }
+        }
+      }
+    },
+    "Enter the dates printed on the ticket, including a different arrival date. Times are resolved in each named zone. Skipped DST times are rejected; repeated hours need an explicit choice. Check all times against your airline.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the dates printed on the ticket, including a different arrival date. Times are resolved in each named zone. Skipped DST times are rejected; repeated hours need an explicit choice. Check all times against your airline."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die auf dem Ticket angegebenen Daten eingeben, auch ein abweichendes Ankunftsdatum. Zeiten werden in der benannten Zeitzone aufgelöst. Ausgelassene Sommerzeit-Stunden werden abgelehnt; bei wiederholten Stunden ist eine Auswahl nötig. Alle Zeiten bei der Fluggesellschaft prüfen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce las fechas del billete, incluida una fecha de llegada distinta. Las horas se interpretan en cada zona indicada. Se rechazan las horas omitidas por el cambio horario; las repetidas requieren una elección. Comprueba todo con tu aerolínea."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez les dates du billet, y compris une date d’arrivée différente. Les heures sont interprétées dans chaque fuseau indiqué. Les heures inexistantes sont refusées ; les heures répétées exigent un choix. Vérifiez tous les horaires auprès de la compagnie."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduza as datas do bilhete, incluindo uma data de chegada diferente. As horas são interpretadas em cada fuso indicado. As horas omitidas pela mudança de hora são rejeitadas; as repetidas exigem uma escolha. Confirme todos os horários com a companhia aérea."
+          }
+        }
+      }
+    },
+    "Enter the rest using the destination zone of the selected flight, or the connection's own zone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the rest using the destination zone of the selected flight, or the connection's own zone."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruhezeit in der Ziel-Zeitzone des gewählten Flugs oder in der Zeitzone des Umsteigeorts eingeben."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce el descanso en la zona del destino del vuelo elegido o en la zona de la conexión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez le repos dans le fuseau de destination du vol choisi ou dans celui de la correspondance."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduza o descanso no fuso do destino do voo selecionado ou no da própria escala."
+          }
+        }
+      }
+    },
+    "Experimental travel guidance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experimental travel guidance"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experimentelle Reisehinweise"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orientación de viaje experimental"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conseils de voyage expérimentaux"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orientação de viagem experimental"
+          }
+        }
+      }
+    },
+    "Export travel backup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export travel backup"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reisesicherung exportieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportar copia del viaje"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exporter la sauvegarde du voyage"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportar cópia da viagem"
+          }
+        }
+      }
+    },
+    "Flight or connection number": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flight or connection number"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flug- oder Umstiegsnummer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Número de vuelo o conexión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Numéro du vol ou de la correspondance"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Número do voo ou da escala"
+          }
+        }
+      }
+    },
+    "Flight ticket": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flight ticket"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flugticket"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Billete de avión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Billet d’avion"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilhete de avião"
+          }
+        }
+      }
+    },
+    "Flights and stays": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flights and stays"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flüge und Aufenthalte"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelos y estancias"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vols et séjours"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voos e estadias"
+          }
+        }
+      }
+    },
+    "Habitual sleep": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habitual sleep"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gewohnter Schlaf"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sueño habitual"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sommeil habituel"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sono habitual"
+          }
+        }
+      }
+    },
+    "Home time zone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home time zone"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heimat-Zeitzone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zona horaria de origen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuseau horaire habituel"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuso horário habitual"
+          }
+        }
+      }
+    },
+    "I already use caffeine and it is suitable for me": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I already use caffeine and it is suitable for me"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich konsumiere bereits Koffein und es ist für mich geeignet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya consumo cafeína y es adecuada para mí"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je consomme déjà de la caféine et elle me convient"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Já consumo cafeína e é adequada para mim"
+          }
+        }
+      }
+    },
+    "If a clock hour repeats": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If a clock hour repeats"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn sich eine Stunde wiederholt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si se repite una hora"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si une heure se répète"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se uma hora se repetir"
+          }
+        }
+      }
+    },
+    "Import travel document": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import travel document"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reisedokument importieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importar documento de viaje"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importer un document de voyage"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importar documento de viagem"
+          }
+        }
+      }
+    },
+    "Jet Lag": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jet Lag"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetlag"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desfase horario"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Décalage horaire"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desfasamento horário"
+          }
+        }
+      }
+    },
+    "Jet Lag · Experimental": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jet Lag · Experimental"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetlag · Experimentell"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desfase horario · Experimental"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Décalage horaire · Expérimental"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desfasamento horário · Experimental"
+          }
+        }
+      }
+    },
+    "Later occurrence": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Later occurrence"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Späteres Vorkommen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Segunda aparición"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seconde occurrence"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Segunda ocorrência"
+          }
+        }
+      }
+    },
+    "Leave light timing off with an uncertain sleep pattern, eye disease, bipolar disorder, photosensitive medication or clinician concerns. Only ordinary, comfortable daylight is suggested; no treatment lamp is prescribed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave light timing off with an uncertain sleep pattern, eye disease, bipolar disorder, photosensitive medication or clinician concerns. Only ordinary, comfortable daylight is suggested; no treatment lamp is prescribed."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lichtzeiten bei unklarem Schlafmuster, Augenerkrankung, bipolarer Störung, lichtsensibilisierenden Medikamenten oder ärztlichen Bedenken ausgeschaltet lassen. Empfohlen wird nur normales, angenehmes Tageslicht; keine Therapielampe."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantén los horarios de luz desactivados si tu sueño es incierto, tienes una enfermedad ocular, trastorno bipolar, medicación fotosensibilizante o dudas médicas. Solo se sugiere luz diurna habitual y cómoda; no se prescribe ninguna lámpara terapéutica."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laissez les horaires de lumière désactivés si votre sommeil est incertain, en cas de maladie oculaire, de trouble bipolaire, de médicament photosensibilisant ou de réserve médicale. Seule une lumière du jour ordinaire et confortable est suggérée ; aucune lampe thérapeutique n’est prescrite."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantenha os horários de luz desligados se o sono for incerto, em caso de doença ocular, perturbação bipolar, medicação fotossensibilizante ou reservas médicas. Sugere-se apenas luz diurna normal e confortável; não se prescreve qualquer lâmpada terapêutica."
+          }
+        }
+      }
+    },
+    "Log or correct travel sleep": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log or correct travel sleep"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reiseschlaf erfassen oder korrigieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registrar o corregir sueño de viaje"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noter ou corriger le sommeil en voyage"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registar ou corrigir sono de viagem"
+          }
+        }
+      }
+    },
+    "Next": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Nächstes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siguiente"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ensuite"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seguinte"
+          }
+        }
+      }
+    },
+    "No timed action now": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No timed action now"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt keine zeitgebundene Aktion"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninguna acción programada ahora"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune action programmée maintenant"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma ação programada agora"
+          }
+        }
+      }
+    },
+    "No timed action now. Rest if you need it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No timed action now. Rest if you need it."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt keine zeitgebundene Aktion. Bei Bedarf ausruhen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninguna acción programada ahora. Descansa si lo necesitas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune action programmée maintenant. Reposez-vous si nécessaire."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma ação programada agora. Descanse se precisar."
+          }
+        }
+      }
+    },
+    "Now and next": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now and next"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt und danach"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahora y después"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maintenant et ensuite"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agora e a seguir"
+          }
+        }
+      }
+    },
+    "Offline now and next travel guidance. Open NOOP daily to refresh reminders and recorded sleep.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline now and next travel guidance. Open NOOP daily to refresh reminders and recorded sleep."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline-Reisehinweise für jetzt und danach. NOOP täglich öffnen, um Erinnerungen und Schlafaufzeichnungen zu aktualisieren."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orientación de viaje actual y próxima sin conexión. Abre NOOP a diario para actualizar recordatorios y sueño registrado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conseils de voyage actuels et à venir hors ligne. Ouvrez NOOP chaque jour pour actualiser les rappels et le sommeil enregistré."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orientação de viagem atual e seguinte sem internet. Abra o NOOP diariamente para atualizar lembretes e sono registado."
+          }
+        }
+      }
+    },
+    "Open NOOP to create or refresh your travel plan.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open NOOP to create or refresh your travel plan."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NOOP öffnen, um den Reiseplan zu erstellen oder zu aktualisieren."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre NOOP para crear o actualizar tu plan de viaje."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrez NOOP pour créer ou actualiser votre plan de voyage."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abra o NOOP para criar ou atualizar o plano de viagem."
+          }
+        }
+      }
+    },
+    "Optional rest": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional rest"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optionale Ruhezeit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descanso opcional"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repos facultatif"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descanso opcional"
+          }
+        }
+      }
+    },
+    "Preferred wake hour: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferred wake hour: %lld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bevorzugte Aufwachstunde: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hora de despertar preferida: %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heure de réveil souhaitée : %lld"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hora de acordar preferida: %lld"
+          }
+        }
+      }
+    },
+    "Preferred wake minute": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferred wake minute"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bevorzugte Aufwachminute"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minuto de despertar preferido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minute de réveil souhaitée"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minuto de acordar preferido"
+          }
+        }
+      }
+    },
+    "Protect sleep. Treat timing as approximate.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protect sleep. Treat timing as approximate."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlaf schützen. Zeiten als ungefähr betrachten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protege el sueño. Considera los horarios aproximados."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préservez le sommeil. Les horaires restent approximatifs."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proteja o sono. Considere os horários aproximados."
+          }
+        }
+      }
+    },
+    "Recorded as completed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorded as completed"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als erledigt erfasst"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registrado como completado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noté comme terminé"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registado como concluído"
+          }
+        }
+      }
+    },
+    "Recorded as skipped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorded as skipped"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als ausgelassen erfasst"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registrado como omitido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noté comme ignoré"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registado como ignorado"
+          }
+        }
+      }
+    },
+    "Recording zones during stays are inferred from your tickets. Review them after diversions or unrecorded travel. A logged sleep with an explicit zone takes priority for the travel plan.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording zones during stays are inferred from your tickets. Review them after diversions or unrecorded travel. A logged sleep with an explicit zone takes priority for the travel plan."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufzeichnungs-Zeitzonen während Aufenthalten werden aus den Tickets abgeleitet. Nach Umleitungen oder nicht erfassten Reisen prüfen. Ein erfasster Schlaf mit ausdrücklicher Zeitzone hat für den Reiseplan Vorrang."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las zonas de registro durante las estancias se deducen de los billetes. Revísalas tras desvíos o viajes no registrados. Un sueño anotado con zona explícita tiene prioridad en el plan."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les fuseaux d’enregistrement pendant les séjours sont déduits des billets. Vérifiez-les après un déroutement ou un déplacement non noté. Un sommeil saisi avec un fuseau explicite est prioritaire pour le plan."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os fusos de registo durante as estadias são inferidos dos bilhetes. Reveja-os após desvios ou viagens não registadas. Um sono registado com fuso explícito tem prioridade no plano."
+          }
+        }
+      }
+    },
+    "Refresh travel plan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh travel plan"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reiseplan aktualisieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizar plan de viaje"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualiser le plan de voyage"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atualizar plano de viagem"
+          }
+        }
+      }
+    },
+    "Reminders cover the next 48 hours. Open NOOP after new sleep, a flight change or at least daily to refresh them. Permission, Focus and iOS policy can silence delivery. These reminders do not set a strap or phone wake alarm.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminders cover the next 48 hours. Open NOOP after new sleep, a flight change or at least daily to refresh them. Permission, Focus and iOS policy can silence delivery. These reminders do not set a strap or phone wake alarm."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erinnerungen decken die nächsten 48 Stunden ab. NOOP nach neuem Schlaf, einer Flugänderung oder mindestens täglich öffnen. Berechtigung, Fokus und iOS können die Zustellung unterdrücken. Diese Erinnerungen stellen keinen Wecker am Band oder Telefon."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los recordatorios cubren las próximas 48 horas. Abre NOOP tras dormir, cambiar un vuelo o al menos a diario. Los permisos, Concentración e iOS pueden silenciarlos. No configuran una alarma de despertar en la pulsera ni el teléfono."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les rappels couvrent les 48 prochaines heures. Ouvrez NOOP après une nouvelle nuit, un changement de vol ou au moins chaque jour. Les autorisations, Concentration et iOS peuvent les rendre silencieux. Ils ne règlent aucun réveil sur le bracelet ou le téléphone."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os lembretes abrangem as próximas 48 horas. Abra o NOOP após novo sono, uma alteração de voo ou pelo menos diariamente. Permissões, Concentração e iOS podem silenciá-los. Não definem alarmes de despertar na bracelete ou no telefone."
+          }
+        }
+      }
+    },
+    "Remove last leg": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove last leg"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzten Abschnitt entfernen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar último tramo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer la dernière étape"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remover último trajeto"
+          }
+        }
+      }
+    },
+    "Remove optional rest": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove optional rest"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optionale Ruhezeit entfernen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar descanso opcional"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer le repos facultatif"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remover descanso opcional"
+          }
+        }
+      }
+    },
+    "Require a choice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Require a choice"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswahl verlangen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exigir una elección"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exiger un choix"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exigir uma escolha"
+          }
+        }
+      }
+    },
+    "Rest end: YYYY-MM-DD HH:mm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rest end: YYYY-MM-DD HH:mm"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruheende: YYYY-MM-DD HH:mm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fin del descanso: YYYY-MM-DD HH:mm"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fin du repos : YYYY-MM-DD HH:mm"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fim do descanso: YYYY-MM-DD HH:mm"
+          }
+        }
+      }
+    },
+    "Rest on a flight": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rest on a flight"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Flug ruhen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descansar en un vuelo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repos en vol"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descansar num voo"
+          }
+        }
+      }
+    },
+    "Rest start: YYYY-MM-DD HH:mm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rest start: YYYY-MM-DD HH:mm"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruhebeginn: YYYY-MM-DD HH:mm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicio del descanso: YYYY-MM-DD HH:mm"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Début du repos : YYYY-MM-DD HH:mm"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Início do descanso: YYYY-MM-DD HH:mm"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speichern"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar"
+          }
+        }
+      }
+    },
+    "Saving travel plan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving travel plan"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reiseplan wird gespeichert"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardando plan de viaje"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrement du plan de voyage"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A guardar plano de viagem"
+          }
+        }
+      }
+    },
+    "Selected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgewählt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seleccionado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sélectionné"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecionado"
+          }
+        }
+      }
+    },
+    "Skipped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgelassen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omitido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignoré"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignorado"
+          }
+        }
+      }
+    },
+    "Sleep opportunity: %.1f hours": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sleep opportunity: %.1f hours"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlafgelegenheit: %.1f Stunden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oportunidad de sueño: %.1f horas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Possibilité de sommeil : %.1f heures"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oportunidade de sono: %.1f horas"
+          }
+        }
+      }
+    },
+    "Sleep recording time zone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sleep recording time zone"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeitzone der Schlafaufzeichnung"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zona horaria del registro de sueño"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuseau d’enregistrement du sommeil"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuso do registo de sono"
+          }
+        }
+      }
+    },
+    "Sleep records do not measure your body-clock phase. Follow tiredness, cabin instructions and safety needs before this plan. No medication or light-therapy dose is prescribed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sleep records do not measure your body-clock phase. Follow tiredness, cabin instructions and safety needs before this plan. No medication or light-therapy dose is prescribed."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlafaufzeichnungen messen nicht die Phase der inneren Uhr. Müdigkeit, Kabinenanweisungen und Sicherheit haben Vorrang. Es werden weder Medikamente noch Lichttherapie-Dosen verordnet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los registros de sueño no miden la fase del reloj biológico. La somnolencia, las instrucciones de cabina y la seguridad tienen prioridad. No se prescriben medicamentos ni dosis de fototerapia."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les enregistrements de sommeil ne mesurent pas la phase de l’horloge biologique. La fatigue, les consignes en cabine et la sécurité priment sur ce plan. Aucun médicament ni aucune dose de luminothérapie n’est prescrit."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os registos de sono não medem a fase do relógio biológico. O cansaço, as instruções de cabine e a segurança têm prioridade. Não se prescrevem medicamentos nem doses de fototerapia."
+          }
+        }
+      }
+    },
+    "Sleep start: YYYY-MM-DD HH:mm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sleep start: YYYY-MM-DD HH:mm"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlafbeginn: YYYY-MM-DD HH:mm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicio del sueño: YYYY-MM-DD HH:mm"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Début du sommeil : YYYY-MM-DD HH:mm"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Início do sono: YYYY-MM-DD HH:mm"
+          }
+        }
+      }
+    },
+    "The plan protects age-related minimum sleep opportunity and never recommends caffeine to minors or an unconfirmed age. It does not certify fitness to drive or treat a sleep disorder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The plan protects age-related minimum sleep opportunity and never recommends caffeine to minors or an unconfirmed age. It does not certify fitness to drive or treat a sleep disorder."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Plan schützt die altersbezogene Mindest-Schlafgelegenheit und empfiehlt Minderjährigen oder Personen mit unbestätigtem Alter niemals Koffein. Er bescheinigt keine Fahrtüchtigkeit und behandelt keine Schlafstörung."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El plan protege una oportunidad mínima de sueño según la edad y nunca recomienda cafeína a menores ni con edad sin confirmar. No certifica aptitud para conducir ni trata trastornos del sueño."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le plan préserve une possibilité minimale de sommeil selon l’âge et ne recommande jamais de caféine aux mineurs ou si l’âge n’est pas confirmé. Il ne certifie pas l’aptitude à conduire et ne traite aucun trouble du sommeil."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O plano protege uma oportunidade mínima de sono adequada à idade e nunca recomenda cafeína a menores ou com idade por confirmar. Não certifica aptidão para conduzir nem trata perturbações do sono."
+          }
+        }
+      }
+    },
+    "This plan needs an update. Reopen NOOP to refresh recorded sleep and advice.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This plan needs an update. Reopen NOOP to refresh recorded sleep and advice."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Plan muss aktualisiert werden. NOOP erneut öffnen, um Schlafaufzeichnungen und Hinweise zu erneuern."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este plan necesita actualizarse. Vuelve a abrir NOOP para renovar el sueño registrado y la orientación."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce plan doit être actualisé. Rouvrez NOOP pour mettre à jour le sommeil enregistré et les conseils."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este plano precisa de atualização. Reabra o NOOP para atualizar o sono registado e a orientação."
+          }
+        }
+      }
+    },
+    "This record updates travel guidance only. It does not rewrite your recorded health history.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This record updates travel guidance only. It does not rewrite your recorded health history."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Eintrag aktualisiert nur die Reisehinweise. Die gespeicherte Gesundheitsgeschichte wird nicht umgeschrieben."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este registro solo actualiza la orientación de viaje. No modifica tu historial de salud."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette saisie actualise uniquement les conseils de voyage. Elle ne réécrit pas votre historique de santé."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este registo atualiza apenas a orientação de viagem. Não reescreve o histórico de saúde."
+          }
+        }
+      }
+    },
+    "Timing and safety": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timing and safety"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeiten und Sicherheit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Horarios y seguridad"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Horaires et sécurité"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Horários e segurança"
+          }
+        }
+      }
+    },
+    "Travel exports contain tickets, sleep inputs and advice. Keep a separate health-data backup; travel documents do not replace it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Travel exports contain tickets, sleep inputs and advice. Keep a separate health-data backup; travel documents do not replace it."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reiseexporte enthalten Tickets, Schlafdaten und Hinweise. Eine separate Gesundheitsdatensicherung aufbewahren; Reisedokumente ersetzen sie nicht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las exportaciones incluyen billetes, datos de sueño y orientación. Conserva una copia separada de salud; los documentos de viaje no la sustituyen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les exports contiennent les billets, les données de sommeil et les conseils. Conservez une sauvegarde de santé séparée ; les documents de voyage ne la remplacent pas."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As exportações incluem bilhetes, dados de sono e orientação. Guarde uma cópia separada dos dados de saúde; os documentos de viagem não a substituem."
+          }
+        }
+      }
+    },
+    "Travel preferences": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Travel preferences"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reiseeinstellungen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferencias de viaje"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préférences de voyage"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferências de viagem"
+          }
+        }
+      }
+    },
+    "Travel sleep": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Travel sleep"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reiseschlaf"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sueño de viaje"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sommeil en voyage"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sono de viagem"
+          }
+        }
+      }
+    },
+    "Turn travel reminders off": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn travel reminders off"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reiseerinnerungen ausschalten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivar recordatorios de viaje"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactiver les rappels de voyage"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desativar lembretes de viagem"
+          }
+        }
+      }
+    },
+    "Unconfirmed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unconfirmed"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unbestätigt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin confirmar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non confirmé"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por confirmar"
+          }
+        }
+      }
+    },
+    "Under 13": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Under 13"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unter 13"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menos de 13"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moins de 13 ans"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menos de 13"
+          }
+        }
+      }
+    },
+    "Upcoming guidance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upcoming guidance"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anstehende Hinweise"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Próximas recomendaciones"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conseils à venir"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Próxima orientação"
+          }
+        }
+      }
+    },
+    "Wake: YYYY-MM-DD HH:mm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wake: YYYY-MM-DD HH:mm"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufwachen: YYYY-MM-DD HH:mm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Despertar: YYYY-MM-DD HH:mm"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réveil : YYYY-MM-DD HH:mm"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acordar: YYYY-MM-DD HH:mm"
+          }
+        }
+      }
+    },
+    "Your journey stays on this iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your journey stays on this iPhone."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Reise bleibt auf diesem iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu viaje permanece en este iPhone."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre voyage reste sur cet iPhone."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A sua viagem fica neste iPhone."
+          }
+        }
+      }
+    },
+    "notification permission unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "notification permission unavailable"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benachrichtigungsberechtigung fehlt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sin permiso de notificaciones"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "autorisation de notification indisponible"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "permissão de notificações indisponível"
+          }
+        }
+      }
+    },
+    "permission available": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "permission available"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berechtigung vorhanden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "permiso disponible"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "autorisation disponible"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "permissão disponível"
+          }
+        }
+      }
+    },
+    "In-flight sleep opportunity": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In-flight sleep opportunity"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlafgelegenheit im Flug"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oportunidad de dormir en vuelo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Possibilité de dormir en vol"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oportunidade de dormir em voo"
+          }
+        }
+      }
+    },
+    "Sleep opportunity": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sleep opportunity"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlafgelegenheit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oportunidad de sueño"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Possibilité de sommeil"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oportunidade de sono"
+          }
+        }
+      }
+    },
+    "Comfortable daylight": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comfortable daylight"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angenehmes Tageslicht"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luz diurna cómoda"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lumière du jour confortable"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luz diurna confortável"
+          }
+        }
+      }
+    },
+    "Keep light low": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep light low"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Licht gedämpft halten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantén luz tenue"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gardez une lumière faible"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantenha a luz reduzida"
+          }
+        }
+      }
+    },
+    "Optional usual caffeine": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional usual caffeine"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optionales gewohntes Koffein"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cafeína habitual opcional"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caféine habituelle facultative"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cafeína habitual opcional"
+          }
+        }
+      }
+    },
+    "Avoid caffeine": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avoid caffeine"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koffein vermeiden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evita la cafeína"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Évitez la caféine"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evite a cafeína"
+          }
+        }
+      }
+    },
+    "Protect your sleep need. Travel may shorten this opportunity; rest if sleepy and never drive drowsy. This does not set a wake alarm.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protect your sleep need. Travel may shorten this opportunity; rest if sleepy and never drive drowsy. This does not set a wake alarm."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den Schlafbedarf schützen. Reisen kann diese Gelegenheit verkürzen; bei Müdigkeit ausruhen und niemals schläfrig fahren. Es wird kein Wecker gestellt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protege tu necesidad de sueño. El viaje puede acortar esta oportunidad; descansa si tienes sueño y nunca conduzcas con somnolencia. No se configura una alarma."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préservez votre besoin de sommeil. Le voyage peut réduire cette possibilité ; reposez-vous si vous avez sommeil et ne conduisez jamais somnolent. Aucun réveil n’est réglé."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proteja a sua necessidade de sono. A viagem pode reduzir esta oportunidade; descanse se tiver sono e nunca conduza com sonolência. Não é definido um alarme."
+          }
+        }
+      }
+    },
+    "Rest if needed. A short opportunity does not replace a full night's sleep; cabin and airport safety take priority.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rest if needed. A short opportunity does not replace a full night's sleep; cabin and airport safety take priority."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei Bedarf ausruhen. Eine kurze Ruhezeit ersetzt keinen vollständigen Nachtschlaf; Sicherheit in Kabine und Flughafen hat Vorrang."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descansa si lo necesitas. Una oportunidad breve no sustituye una noche completa; la seguridad en cabina y aeropuerto tiene prioridad."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reposez-vous si nécessaire. Une courte pause ne remplace pas une nuit complète ; la sécurité en cabine et à l’aéroport est prioritaire."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descanse se precisar. Uma oportunidade curta não substitui uma noite completa; a segurança na cabine e no aeroporto tem prioridade."
+          }
+        }
+      }
+    },
+    "If daylight is available, spend comfortable time outside. This is an approximate sleep-based window, not a light-therapy dose. Never look at the sun.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If daylight is available, spend comfortable time outside. This is an approximate sleep-based window, not a light-therapy dose. Never look at the sun."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei Tageslicht eine angenehme Zeit im Freien verbringen. Dieses ungefähre Zeitfenster beruht auf Schlafzeiten und ist keine Lichttherapie-Dosis. Niemals in die Sonne sehen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si hay luz diurna, pasa un rato cómodo al aire libre. Es una franja aproximada basada en el sueño, no una dosis de fototerapia. Nunca mires al sol."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si la lumière du jour est disponible, passez un moment confortable dehors. Ce créneau approximatif repose sur le sommeil ; ce n’est pas une dose de luminothérapie. Ne regardez jamais le soleil."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se houver luz diurna, passe algum tempo confortável no exterior. É uma janela aproximada baseada no sono, não uma dose de fototerapia. Nunca olhe para o sol."
+          }
+        }
+      }
+    },
+    "Dim unnecessary light or use an eye mask when safe. Keep enough light for walking, driving and other safety needs.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dim unnecessary light or use an eye mask when safe. Keep enough light for walking, driving and other safety needs."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unnötiges Licht dimmen oder bei sicherer Gelegenheit eine Schlafmaske nutzen. Für Gehen, Fahren und andere Sicherheitsanforderungen genügend Licht beibehalten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atenúa la luz innecesaria o usa antifaz cuando sea seguro. Mantén luz suficiente para caminar, conducir y otras necesidades de seguridad."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réduisez la lumière inutile ou utilisez un masque lorsque c’est sûr. Gardez assez de lumière pour marcher, conduire et assurer votre sécurité."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduza a luz desnecessária ou use uma máscara quando for seguro. Mantenha luz suficiente para caminhar, conduzir e outras necessidades de segurança."
+          }
+        }
+      }
+    },
+    "Only if you already use it and it is suitable for you. No dose is prescribed. Skip it with sensitivity, pregnancy, medication concerns or clinician advice.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only if you already use it and it is suitable for you. No dose is prescribed. Skip it with sensitivity, pregnancy, medication concerns or clinician advice."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur bei gewohntem Konsum und persönlicher Eignung. Keine Dosis wird verordnet. Bei Empfindlichkeit, Schwangerschaft, Medikamentenbedenken oder ärztlichem Rat darauf verzichten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo si ya la consumes y es adecuada para ti. No se prescribe ninguna dosis. Evítala con sensibilidad, embarazo, dudas sobre medicación o consejo médico."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uniquement si vous en consommez déjà et qu’elle vous convient. Aucune dose n’est prescrite. Évitez-la en cas de sensibilité, de grossesse, de doute sur un médicament ou d’avis médical."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apenas se já a consumir e for adequada para si. Não é prescrita uma dose. Evite-a em caso de sensibilidade, gravidez, dúvidas sobre medicação ou conselho médico."
+          }
+        }
+      }
+    },
+    "Leave at least eight hours before planned sleep. Caffeine can disturb sleep even when you do not notice it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave at least eight hours before planned sleep. Caffeine can disturb sleep even when you do not notice it."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mindestens acht Stunden vor dem geplanten Schlaf darauf verzichten. Koffein kann den Schlaf stören, ohne dass es bemerkt wird."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deja al menos ocho horas antes del sueño previsto. La cafeína puede alterar el sueño aunque no lo notes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laissez au moins huit heures avant le sommeil prévu. La caféine peut perturber le sommeil sans que vous le remarquiez."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deixe pelo menos oito horas antes do sono previsto. A cafeína pode perturbar o sono mesmo sem dar por isso."
+          }
+        }
+      }
+    },
+    "Remove travel sleep entry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove travel sleep entry"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reiseschlafeintrag entfernen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar registro de sueño de viaje"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer le sommeil saisi pour le voyage"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remover registo de sono de viagem"
+          }
+        }
+      }
+    },
+    "Guidance day": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guidance day"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag der Hinweise"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Día de la orientación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jour des conseils"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dia da orientação"
+          }
+        }
+      }
+    },
+    "Upcoming": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upcoming"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demnächst"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Próximamente"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À venir"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Em breve"
+          }
+        }
+      }
+    },
+    "Departure repeated hour": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Departure repeated hour"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederholte Abflugstunde"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hora de salida repetida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heure de départ répétée"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hora de partida repetida"
+          }
+        }
+      }
+    },
+    "Arrival repeated hour": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrival repeated hour"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederholte Ankunftsstunde"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hora de llegada repetida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heure d’arrivée répétée"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hora de chegada repetida"
+          }
+        }
+      }
+    },
+    "Sleep-start repeated hour": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sleep-start repeated hour"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederholte Stunde beim Schlafbeginn"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hora repetida al empezar el sueño"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heure répétée au début du sommeil"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hora repetida no início do sono"
+          }
+        }
+      }
+    },
+    "Wake repeated hour": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wake repeated hour"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederholte Aufwachstunde"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hora de despertar repetida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heure de réveil répétée"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hora de acordar repetida"
+          }
+        }
+      }
+    },
+    "Rest-start repeated hour": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rest-start repeated hour"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederholte Stunde beim Ruhebeginn"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hora repetida al empezar el descanso"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heure répétée au début du repos"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hora repetida no início do descanso"
+          }
+        }
+      }
+    },
+    "Rest-end repeated hour": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rest-end repeated hour"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederholte Stunde beim Ruheende"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hora repetida al terminar el descanso"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heure répétée à la fin du repos"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hora repetida no fim do descanso"
+          }
+        }
+      }
+    },
+    "Experimental schedule; sleep timing is not a measured circadian phase. Follow tiredness and safety needs before the plan.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experimental schedule; sleep timing is not a measured circadian phase. Follow tiredness and safety needs before the plan."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experimenteller Plan; Schlafzeiten sind keine gemessene zirkadiane Phase. Müdigkeit und Sicherheit haben Vorrang."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan experimental; los horarios de sueño no son una fase circadiana medida. La somnolencia y la seguridad tienen prioridad."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Programme expérimental ; les horaires de sommeil ne sont pas une phase circadienne mesurée. La fatigue et la sécurité priment."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plano experimental; os horários de sono não são uma fase circadiana medida. O cansaço e a segurança têm prioridade."
+          }
+        }
+      }
+    },
+    "Targeted light timing is withheld. It requires adult safety settings and at least three stable, recent nights in one known zone. Sleep and caffeine guidance is shown only when age-appropriate.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Targeted light timing is withheld. It requires adult safety settings and at least three stable, recent nights in one known zone. Sleep and caffeine guidance is shown only when age-appropriate."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gezielte Lichtzeiten werden zurückgehalten. Erforderlich sind Sicherheitsangaben für Erwachsene und mindestens drei stabile, aktuelle Nächte in einer bekannten Zeitzone. Schlaf- und Koffeinhinweise erscheinen nur altersgerecht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se omiten los horarios específicos de luz. Requieren ajustes de seguridad de adulto y al menos tres noches recientes y estables en una zona conocida. Solo se muestra orientación de sueño y cafeína apropiada para la edad."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les horaires ciblés de lumière sont suspendus. Ils exigent des réglages de sécurité adultes et au moins trois nuits récentes et stables dans un fuseau connu. Les conseils de sommeil et de caféine ne sont affichés que s’ils conviennent à l’âge."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os horários específicos de luz são omitidos. Exigem definições de segurança de adulto e pelo menos três noites recentes e estáveis num fuso conhecido. A orientação de sono e cafeína só é apresentada quando adequada à idade."
+          }
+        }
+      }
+    },
+    "Some recording time zones are unknown. Home time is used only for the habitual-time summary; no acquisition zone is reconstructed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some recording time zones are unknown. Home time is used only for the habitual-time summary; no acquisition zone is reconstructed."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Aufzeichnungs-Zeitzonen sind unbekannt. Die Heimatzeit wird nur für die Zusammenfassung gewohnter Zeiten verwendet; es wird keine Aufzeichnungs-Zeitzone rekonstruiert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se desconocen algunas zonas horarias de registro. La hora de origen solo se usa en el resumen habitual; no se reconstruye la zona de adquisición."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certains fuseaux d’enregistrement sont inconnus. L’heure habituelle sert uniquement au résumé ; aucun fuseau d’acquisition n’est reconstitué."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alguns fusos de registo são desconhecidos. A hora habitual é usada apenas no resumo; não se reconstrói o fuso de aquisição."
+          }
+        }
+      }
+    },
+    "A recent light recommendation was skipped. Targeted light is paused for a day; new sleep records can inform the next schedule. Completing a recommendation is not treated as proof of adaptation.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A recent light recommendation was skipped. Targeted light is paused for a day; new sleep records can inform the next schedule. Completing a recommendation is not treated as proof of adaptation."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine aktuelle Lichtempfehlung wurde ausgelassen. Gezielte Lichtzeiten pausieren einen Tag; neue Schlafdaten können den nächsten Plan informieren. Eine erledigte Empfehlung gilt nicht als Anpassungsnachweis."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se omitió una recomendación reciente de luz. Se pausa un día la luz dirigida; nuevos registros de sueño pueden informar el siguiente plan. Completar una recomendación no demuestra adaptación."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une recommandation récente de lumière a été ignorée. Les horaires ciblés sont suspendus un jour ; de nouveaux enregistrements peuvent guider le programme suivant. Une action terminée ne prouve pas l’adaptation."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foi ignorada uma recomendação recente de luz. Os horários específicos ficam suspensos um dia; novos registos de sono podem informar o plano seguinte. Concluir uma recomendação não prova adaptação."
+          }
+        }
+      }
+    },
+    "No targeted phase shifting or caffeine encouragement for children, teenagers or an unconfirmed age. Younger children need an individual sleep plan with a parent and clinician.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No targeted phase shifting or caffeine encouragement for children, teenagers or an unconfirmed age. Younger children need an individual sleep plan with a parent and clinician."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine gezielte Phasenverschiebung oder Koffeinempfehlung für Kinder, Jugendliche oder bei unbestätigtem Alter. Jüngere Kinder benötigen einen individuellen Schlafplan mit Eltern und ärztlicher Begleitung."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se fomenta el cambio dirigido de fase ni la cafeína en niños, adolescentes o con edad sin confirmar. Los niños pequeños necesitan un plan individual con sus padres y un profesional sanitario."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun décalage ciblé de phase ni encouragement à la caféine pour les enfants, adolescents ou si l’âge est inconnu. Les jeunes enfants ont besoin d’un programme individuel avec un parent et un professionnel de santé."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não há mudança dirigida de fase nem incentivo à cafeína para crianças, adolescentes ou com idade por confirmar. As crianças mais novas precisam de um plano individual com um progenitor e um profissional de saúde."
+          }
+        }
+      }
+    },
+    "Use smaller schedule changes and protect sleep. Consider medication, eye conditions, falls and caffeine sensitivity with a clinician; age does not establish a personal adaptation rate.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use smaller schedule changes and protect sleep. Consider medication, eye conditions, falls and caffeine sensitivity with a clinician; age does not establish a personal adaptation rate."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kleinere Zeitänderungen wählen und Schlaf schützen. Medikamente, Augenprobleme, Sturzgefahr und Koffeinempfindlichkeit ärztlich besprechen; das Alter bestimmt keine persönliche Anpassungsrate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa cambios menores y protege el sueño. Consulta medicación, afecciones oculares, caídas y sensibilidad a la cafeína; la edad no determina una velocidad personal de adaptación."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privilégiez de petits changements et préservez le sommeil. Discutez médicaments, yeux, chutes et sensibilité à la caféine avec un professionnel ; l’âge ne détermine pas une vitesse personnelle d’adaptation."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use alterações menores e proteja o sono. Discuta medicação, problemas oculares, quedas e sensibilidade à cafeína com um profissional; a idade não determina uma velocidade pessoal de adaptação."
+          }
+        }
+      }
+    },
+    "For children under 13, only ticket times and user-selected rests are supported. Sleep needs vary widely; no automatic sleep, light or caffeine schedule is prescribed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For children under 13, only ticket times and user-selected rests are supported. Sleep needs vary widely; no automatic sleep, light or caffeine schedule is prescribed."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für Kinder unter 13 werden nur Ticketzeiten und selbst gewählte Ruhezeiten unterstützt. Der Schlafbedarf variiert stark; es gibt keinen automatischen Schlaf-, Licht- oder Koffeinplan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para menores de 13 años solo se admiten horarios de billetes y descansos elegidos. Las necesidades de sueño varían mucho; no se prescribe un plan automático de sueño, luz ni cafeína."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pour les moins de 13 ans, seuls les horaires des billets et les repos choisis sont pris en charge. Les besoins de sommeil varient beaucoup ; aucun programme automatique de sommeil, lumière ou caféine n’est prescrit."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para menores de 13 anos só são suportados os horários dos bilhetes e descansos escolhidos. As necessidades de sono variam muito; não é prescrito um plano automático de sono, luz ou cafeína."
+          }
+        }
+      }
+    },
+    "Confirm an age group in Travel preferences before automatic sleep guidance is enabled. Ticket times and user-selected rests remain available.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm an age group in Travel preferences before automatic sleep guidance is enabled. Ticket times and user-selected rests remain available."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vor automatischen Schlafhinweisen eine Altersgruppe in den Reiseeinstellungen bestätigen. Ticketzeiten und gewählte Ruhezeiten bleiben verfügbar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirma un grupo de edad en Preferencias de viaje para activar la orientación automática de sueño. Los horarios y descansos elegidos siguen disponibles."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmez une tranche d’âge dans les préférences de voyage pour activer les conseils automatiques de sommeil. Les horaires et repos choisis restent disponibles."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirme um grupo etário nas preferências de viagem para ativar a orientação automática de sono. Os horários e descansos escolhidos continuam disponíveis."
+          }
+        }
+      }
+    },
+    "Timed light is withheld for shifts of eight hours or more: sleep alone cannot safely locate the light-response crossover. No rapid adaptation is predicted.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timed light is withheld for shifts of eight hours or more: sleep alone cannot safely locate the light-response crossover. No rapid adaptation is predicted."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gezielte Lichtzeiten werden bei Verschiebungen ab acht Stunden zurückgehalten: Schlaf allein kann den Umschlagpunkt der Lichtreaktion nicht sicher bestimmen. Eine schnelle Anpassung wird nicht vorhergesagt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se omiten horarios de luz para cambios de ocho horas o más: el sueño por sí solo no localiza con seguridad el punto de cambio de respuesta a la luz. No se predice adaptación rápida."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les horaires de lumière sont suspendus pour les décalages d’au moins huit heures : le sommeil seul ne situe pas sûrement le point d’inversion de la réponse à la lumière. Aucune adaptation rapide n’est prédite."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os horários de luz são omitidos para mudanças de oito horas ou mais: o sono por si só não localiza com segurança o ponto de inversão da resposta à luz. Não se prevê adaptação rápida."
+          }
+        }
+      }
+    },
+    "With this off, sleep changes stay within 30 minutes per day and targeted light and caffeine encouragement are withheld.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With this off, sleep changes stay within 30 minutes per day and targeted light and caffeine encouragement are withheld."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei ausgeschalteter Option bleiben Schlafänderungen innerhalb von 30 Minuten täglich; gezielte Lichtzeiten und Koffeinempfehlungen entfallen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con esta opción desactivada, el sueño cambia como máximo 30 minutos al día y se omiten la luz dirigida y el fomento de cafeína."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lorsque cette option est désactivée, les changements de sommeil restent limités à 30 minutes par jour, sans lumière ciblée ni encouragement à la caféine."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Com esta opção desligada, as mudanças de sono ficam limitadas a 30 minutos por dia, sem luz dirigida nem incentivo à cafeína."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

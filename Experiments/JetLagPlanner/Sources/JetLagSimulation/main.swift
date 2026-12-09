@@ -37,14 +37,15 @@ func run() throws {
     let base = try point("Europe/London", 2026, 12, 22, 12).instant
     var results: [Result] = []
     for variant in ["normal", "short-sleep", "delayed-flight", "missed-light"] {
-        let timeline = try fixture(delay: variant == "delayed-flight" ? 2 : 0)
         for age in [TravelAgeGroup.unknown, .teen, .adult, .olderAdult] {
+            var oracle: [Int: TravelPlan] = [:]
             for deviceZone in ["Europe/London", "Australia/Adelaide", "Asia/Manila"] {
                 NSTimeZone.default = TimeZone(identifier: deviceZone)!
                 var previous: TravelPlan?
                 var observations: [TravelSleep] = []
                 var feedback: [TravelFeedback] = []
                 for n in -7...34 {
+                    let timeline = try fixture(delay: variant == "delayed-flight" && n >= 4 ? 2 : 0)
                     let now = base.addingTimeInterval(Double(n) * 86400)
                     let p = AdaptiveSchedule.place(at: now, in: timeline)
                     var cal = Calendar(identifier: .gregorian); cal.timeZone = p.zone
@@ -63,6 +64,8 @@ func run() throws {
                     let plan = try AdaptiveSchedule.make(timeline: timeline, settings: settings,
                         sleeps: observations, now: now, previous: previous, feedback: feedback)
                     try plan.validate()
+                    if let expected = oracle[n] { try require(expected == plan, "Device timezone changed absolute advice") }
+                    else { oracle[n] = plan }
                     let repeated = try AdaptiveSchedule.make(timeline: timeline, settings: settings,
                         sleeps: observations, now: now.addingTimeInterval(60), previous: plan, feedback: feedback)
                     try require(plan == repeated, "Non-idempotent reopen")

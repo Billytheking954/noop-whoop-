@@ -29,7 +29,7 @@ final class SystemJetLagNotificationClient: JetLagNotificationClient {
     }
     func pending() async -> [JetLagPendingRequest] {
         await center.pendingNotificationRequests().map {
-            JetLagPendingRequest(id: $0.identifier, fire: $0.trigger?.nextTriggerDate())
+            JetLagPendingRequest(id: $0.identifier, fire: ($0.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate())
         }
     }
     func remove(_ ids: [String]) {
@@ -38,8 +38,8 @@ final class SystemJetLagNotificationClient: JetLagNotificationClient {
     }
     func add(_ reminder: TravelReminder) async throws {
         let content = UNMutableNotificationContent()
-        content.title = "Jet Lag · " + reminder.advice.title
-        content.body = JetLagClock.range(reminder.advice) + ". " + reminder.advice.detail
+        content.title = travelText("Jet Lag", table: "JetLag") + " · " + travelText(reminder.advice.title)
+        content.body = JetLagClock.range(reminder.advice) + ". " + travelText(reminder.advice.detail)
         content.categoryIdentifier = "noop.jetlag"
         content.userInfo = ["url": "noop://jetlag", "adviceID": reminder.advice.id]
         content.sound = .default

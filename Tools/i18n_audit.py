@@ -679,6 +679,7 @@ CATALOGS = [
     ([], ROOT / "Strand/Resources/WorkoutExport.xcstrings"),
     ([], ROOT / "Strand/Resources/Reliability.xcstrings"),
     ([], ROOT / "StrandiOS/App/SleepV3.xcstrings"),
+    ([], ROOT / "StrandiOSShared/JetLag.xcstrings"),
 ]
 SWIFT_CATALOG_TABLE = re.compile(r',\s*(?:table|tableName)\s*:\s*"([^"]+)"')
 

@@ -15,13 +15,14 @@ struct JetLagView: View {
     @State private var importing = false
     @State private var exportFile = JetLagExport(data: Data())
     @State private var localError: String?
+    @State private var selectedGuidanceDay: Date?
 
     var body: some View {
-        ScreenScaffold(title: "Jet Lag", subtitle: "Experimental travel guidance") {
+        ScreenScaffold(title: LocalizedStringKey(travelText("Jet Lag", table: "JetLag")), subtitle: LocalizedStringKey(travelText("Experimental travel guidance", table: "JetLag"))) {
             NoopCard {
                 VStack(alignment: .leading, spacing: NoopMetrics.space2) {
-                    Text("Protect sleep. Treat timing as approximate.").font(StrandFont.headline)
-                    Text("Sleep records do not measure your body-clock phase. Follow tiredness, cabin instructions and safety needs before this plan. No medication or light-therapy dose is prescribed.")
+                    Text(travelText("Protect sleep. Treat timing as approximate.", table: "JetLag")).font(StrandFont.headline)
+                    Text(travelText("Sleep records do not measure your body-clock phase. Follow tiredness, cabin instructions and safety needs before this plan. No medication or light-therapy dose is prescribed.", table: "JetLag"))
                         .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
                 }
             }
@@ -35,13 +36,13 @@ struct JetLagView: View {
                     advice(plan)
                     NoopCard {
                         VStack(alignment: .leading, spacing: NoopMetrics.space2) {
-                            Text("Timing and safety").font(StrandFont.headline)
-                            Text(verbatim: "\(plan.recordedNights) recent main sleep records · \(document.history.count) previous recommendations retained")
+                            Text(travelText("Timing and safety", table: "JetLag")).font(StrandFont.headline)
+                            Text(verbatim: String(format: travelText("%lld recent main sleep records · %lld previous recommendations retained", table: "JetLag"), Int64(plan.recordedNights), Int64(document.history.count)))
                                 .font(StrandFont.caption)
-                            ForEach(plan.notes, id: \.self) { Text(verbatim: $0).font(StrandFont.caption) }
-                            Text("Recording zones during stays are inferred from your tickets. Review them after diversions or unrecorded travel. A logged sleep with an explicit zone takes priority for the travel plan.")
+                            ForEach(plan.notes, id: \.self) { Text(verbatim: travelText($0)).font(StrandFont.caption) }
+                            Text(travelText("Recording zones during stays are inferred from your tickets. Review them after diversions or unrecorded travel. A logged sleep with an explicit zone takes priority for the travel plan.", table: "JetLag"))
                                 .font(StrandFont.caption)
-                            Text("Reminders cover the next 48 hours. Open NOOP after new sleep, a flight change or at least daily to refresh them. Permission, Focus and iOS policy can silence delivery. These reminders do not set a strap or phone wake alarm.")
+                            Text(travelText("Reminders cover the next 48 hours. Open NOOP after new sleep, a flight change or at least daily to refresh them. Permission, Focus and iOS policy can silence delivery. These reminders do not set a strap or phone wake alarm.", table: "JetLag"))
                                 .font(StrandFont.caption)
                         }.foregroundStyle(StrandPalette.textSecondary)
                     }
@@ -49,14 +50,14 @@ struct JetLagView: View {
             } else {
                 NoopCard {
                     VStack(alignment: .leading, spacing: NoopMetrics.space3) {
-                        Text("Your journey stays on this iPhone.").font(StrandFont.headline)
-                        Text("Enter dated ticket times in each airport's time zone. No internet or flight lookup is needed.").font(StrandFont.body)
-                        Button("Add journey") { editingIndex = nil; flightEditor = true }
-                        Button("Import travel document") { importing = true }
+                        Text(travelText("Your journey stays on this iPhone.", table: "JetLag")).font(StrandFont.headline)
+                        Text(travelText("Enter dated ticket times in each airport's time zone. No internet or flight lookup is needed.", table: "JetLag")).font(StrandFont.body)
+                        Button(travelText("Add journey", table: "JetLag")) { editingIndex = nil; flightEditor = true }
+                        Button(travelText("Import travel document", table: "JetLag")) { importing = true }
                     }
                 }
             }
-            if travel.busy { ProgressView().accessibilityLabel("Saving travel plan") }
+            if travel.busy { ProgressView().accessibilityLabel(travelText("Saving travel plan", table: "JetLag")) }
         }
         .sheet(isPresented: $flightEditor) {
             JetLagFlightEditor(existing: editingIndex.flatMap { travel.timeline?.itinerary.flights[$0] },
@@ -111,22 +112,29 @@ struct JetLagView: View {
     private func controls(_ document: TravelDocument) -> some View {
         NoopCard {
             VStack(alignment: .leading, spacing: NoopMetrics.space3) {
-                Button("Travel preferences") { preferences = true }
-                Button("Refresh travel plan") { travel.forceRefresh() }
-                Button("Log or correct travel sleep") { sleepEditor = true }
-                Button(document.settings.notifications ? "Turn travel reminders off" : "Enable travel reminders") {
+                Button(travelText("Travel preferences", table: "JetLag")) { preferences = true }
+                Button(travelText("Refresh travel plan", table: "JetLag")) { travel.forceRefresh() }
+                Button(travelText("Log or correct travel sleep", table: "JetLag")) { sleepEditor = true }
+                ForEach(document.sleeps.filter(\.manual), id: \.id) { sleep in
+                    Text(verbatim: JetLagClock.label(sleep.end, zone: sleep.zoneIdentifier ?? document.settings.homeZone))
+                        .font(StrandFont.caption)
+                    Button(travelText("Remove travel sleep entry", table: "JetLag"), role: .destructive) {
+                        travel.removeTravelSleep(id: sleep.id)
+                    }.font(StrandFont.caption)
+                }
+                Button(document.settings.notifications ? travelText("Turn travel reminders off", table: "JetLag") : travelText("Enable travel reminders", table: "JetLag")) {
                     travel.setNotifications(!document.settings.notifications)
                 }
-                Text(verbatim: "\(travel.reminderCount) upcoming local reminders · " +
-                     (travel.reminderPermission ? "permission available" : "notification permission unavailable"))
+                Text(verbatim: String(format: travelText("%lld upcoming local reminders · %@", table: "JetLag"), Int64(travel.reminderCount),
+                     travel.reminderPermission ? travelText("permission available", table: "JetLag") : travelText("notification permission unavailable", table: "JetLag")))
                     .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
-                Button("Export travel backup") {
+                Button(travelText("Export travel backup", table: "JetLag")) {
                     do {
                         exportFile = JetLagExport(data: try TravelDocumentStore.encode(document)); exporting = true
                     } catch { localError = String(describing: error) }
                 }
-                Button("Import travel document") { importing = true }
-                Text("Travel exports contain tickets, sleep inputs and advice. Keep a separate health-data backup; travel documents do not replace it.")
+                Button(travelText("Import travel document", table: "JetLag")) { importing = true }
+                Text(travelText("Travel exports contain tickets, sleep inputs and advice. Keep a separate health-data backup; travel documents do not replace it.", table: "JetLag"))
                     .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
             }
         }
@@ -135,25 +143,25 @@ struct JetLagView: View {
     private func itinerary(_ timeline: JourneyTimeline) -> some View {
         NoopCard {
             VStack(alignment: .leading, spacing: NoopMetrics.space3) {
-                Text("Flights and stays").font(StrandFont.headline)
+                Text(travelText("Flights and stays", table: "JetLag")).font(StrandFont.headline)
                 ForEach(Array(timeline.itinerary.flights.enumerated()), id: \.offset) { i, flight in
                     VStack(alignment: .leading, spacing: NoopMetrics.space1) {
                         Text(verbatim: flight.departure.place.name + " → " + flight.arrival.place.name).font(StrandFont.body)
                         Text(verbatim: JetLagClock.label(flight.departure.instant, zone: flight.departure.place.zone.identifier)).font(StrandFont.caption)
                         Text(verbatim: JetLagClock.label(flight.arrival.instant, zone: flight.arrival.place.zone.identifier)).font(StrandFont.caption)
                         HStack(spacing: NoopMetrics.space3) {
-                            Button("Edit ticket") { editingIndex = i; flightEditor = true }
+                            Button(travelText("Edit ticket", table: "JetLag")) { editingIndex = i; flightEditor = true }
                             if timeline.itinerary.flights.count > 1 && i == timeline.itinerary.flights.count - 1 {
-                                Button("Remove last leg", role: .destructive) { removeLastLeg(timeline) }
+                                Button(travelText("Remove last leg", table: "JetLag"), role: .destructive) { removeLastLeg(timeline) }
                             }
                         }.font(StrandFont.caption)
                     }
                 }
-                Button("Add onward flight") { editingIndex = nil; flightEditor = true }
-                Button("Add optional flight or connection rest") { restEditor = true }
+                Button(travelText("Add onward flight", table: "JetLag")) { editingIndex = nil; flightEditor = true }
+                Button(travelText("Add optional flight or connection rest", table: "JetLag")) { restEditor = true }
                 ForEach(Array(timeline.rests.enumerated()), id: \.offset) { i, rest in
                     Text(verbatim: JetLagClock.label(rest.window.starts.instant, zone: rest.window.starts.place.zone.identifier)).font(StrandFont.caption)
-                    Button("Remove optional rest", role: .destructive) {
+                    Button(travelText("Remove optional rest", table: "JetLag"), role: .destructive) {
                         do {
                             var rests = timeline.rests; rests.remove(at: i)
                             travel.save(timeline: try JourneyTimeline(itinerary: timeline.itinerary, rests: rests), settings: travel.document!.settings)
@@ -177,15 +185,15 @@ struct JetLagView: View {
             let now = context.date
             NoopCard {
                 VStack(alignment: .leading, spacing: NoopMetrics.space3) {
-                    Text("Now and next").font(StrandFont.headline)
+                    Text(travelText("Now and next", table: "JetLag")).font(StrandFont.headline)
                     if now >= plan.validUntil {
-                        Text("This plan needs an update. Reopen NOOP to refresh recorded sleep and advice.").font(StrandFont.body)
+                        Text(travelText("This plan needs an update. Reopen NOOP to refresh recorded sleep and advice.", table: "JetLag")).font(StrandFont.body)
                     } else {
                         let current = plan.active(at: now)
-                        if current.isEmpty { Text("No timed action now. Rest if you need it.").font(StrandFont.body) }
+                        if current.isEmpty { Text(travelText("No timed action now. Rest if you need it.", table: "JetLag")).font(StrandFont.body) }
                         ForEach(current) { adviceRow($0) }
                         if let next = plan.next(at: now) {
-                            Text("Next").strandOverline()
+                            Text(travelText("Next", table: "JetLag")).strandOverline()
                             adviceRow(next)
                         }
                     }
@@ -193,25 +201,42 @@ struct JetLagView: View {
             }
             NoopCard {
                 VStack(alignment: .leading, spacing: NoopMetrics.space3) {
-                    Text("Upcoming guidance").font(StrandFont.headline)
-                    ForEach(Array(plan.advice.filter { $0.end > now }.prefix(60))) { adviceRow($0) }
+                    Text(travelText("Upcoming guidance", table: "JetLag")).font(StrandFont.headline)
+                    Picker(travelText("Guidance day", table: "JetLag"), selection: $selectedGuidanceDay) {
+                        Text(travelText("Upcoming", table: "JetLag")).tag(Optional<Date>.none)
+                        ForEach(plan.days, id: \.wake) { day in
+                            Text(verbatim: JetLagClock.label(day.wake, zone: day.zoneIdentifier)).tag(Optional(day.wake))
+                        }
+                    }
+                    ForEach(guidance(plan, now: now)) { adviceRow($0) }
                 }
             }
         }
     }
 
+    private func guidance(_ plan: TravelPlan, now: Date) -> [TravelAdvice] {
+        guard let selectedGuidanceDay, let day = plan.days.first(where: { $0.wake == selectedGuidanceDay }),
+              let zone = TimeZone(identifier: day.zoneIdentifier) else {
+            return Array(plan.advice.filter { $0.end > now }.prefix(60))
+        }
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = zone
+        let start = cal.startOfDay(for: day.wake)
+        let end = cal.date(byAdding: .day, value: 1, to: start)!
+        return plan.advice.filter { $0.start < end && start < $0.end }
+    }
+
     private func adviceRow(_ item: TravelAdvice) -> some View {
         VStack(alignment: .leading, spacing: NoopMetrics.space1) {
-            Text(verbatim: item.title).font(StrandFont.headline)
+            Text(verbatim: travelText(item.title)).font(StrandFont.headline)
             Text(verbatim: JetLagClock.range(item)).font(StrandFont.caption).monospacedDigit()
-            Text(verbatim: item.detail).font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+            Text(verbatim: travelText(item.detail)).font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
             if let feedback = travel.document?.feedback.last(where: { $0.adviceID == item.id }) {
-                Text(verbatim: feedback.outcome == .completed ? "Recorded as completed" : "Recorded as skipped")
+                Text(verbatim: feedback.outcome == .completed ? travelText("Recorded as completed", table: "JetLag") : travelText("Recorded as skipped", table: "JetLag"))
                     .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
             } else {
                 HStack(spacing: NoopMetrics.space3) {
-                    Button("Done") { travel.feedback(item, outcome: .completed) }
-                    Button("Skipped") { travel.feedback(item, outcome: .skipped) }
+                    Button(travelText("Done", table: "JetLag")) { travel.feedback(item, outcome: .completed) }
+                    Button(travelText("Skipped", table: "JetLag")) { travel.feedback(item, outcome: .skipped) }
                 }.font(StrandFont.caption)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -234,41 +259,42 @@ private struct JetLagPreferences: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Habitual sleep") {
-                    JetLagZonePicker(label: "Home time zone", selection: $settings.homeZone)
-                    Stepper("Preferred wake hour: \(settings.wakeMinutes / 60)", value: Binding(
+                Section(travelText("Habitual sleep", table: "JetLag")) {
+                    JetLagZonePicker(label: travelText("Home time zone", table: "JetLag"), selection: $settings.homeZone)
+                    Stepper(String(format: travelText("Preferred wake hour: %lld", table: "JetLag"), Int64(settings.wakeMinutes / 60)), value: Binding(
                         get: { settings.wakeMinutes / 60 }, set: { settings.wakeMinutes = $0 * 60 + settings.wakeMinutes % 60 }), in: 0...23)
-                    Picker("Preferred wake minute", selection: Binding(get: { settings.wakeMinutes % 60 },
+                    Picker(travelText("Preferred wake minute", table: "JetLag"), selection: Binding(get: { settings.wakeMinutes % 60 },
                         set: { settings.wakeMinutes = settings.wakeMinutes / 60 * 60 + $0 })) {
                         ForEach(0..<60, id: \.self) { Text(verbatim: String(format: "%02d", $0)).tag($0) }
                     }
-                    Stepper("Sleep opportunity: \(settings.sleepHours, specifier: "%.1f") hours", value: $settings.sleepHours,
+                    Stepper(String(format: travelText("Sleep opportunity: %.1f hours", table: "JetLag"), settings.sleepHours), value: $settings.sleepHours,
                             in: settings.ageGroup.minimumSleepHours...12, step: 0.5)
                 }
-                Section("Age and safety") {
-                    Picker("Age group", selection: $settings.ageGroup) {
-                        Text("Unconfirmed").tag(TravelAgeGroup.unknown)
-                        Text("Under 13").tag(TravelAgeGroup.child)
-                        Text("13–17").tag(TravelAgeGroup.teen)
-                        Text("18–64").tag(TravelAgeGroup.adult)
-                        Text("65 or older").tag(TravelAgeGroup.olderAdult)
+                Section(travelText("Age and safety", table: "JetLag")) {
+                    Picker(travelText("Age group", table: "JetLag"), selection: $settings.ageGroup) {
+                        Text(travelText("Unconfirmed", table: "JetLag")).tag(TravelAgeGroup.unknown)
+                        Text(travelText("Under 13", table: "JetLag")).tag(TravelAgeGroup.child)
+                        Text(travelText("13–17", table: "JetLag")).tag(TravelAgeGroup.teen)
+                        Text(travelText("18–64", table: "JetLag")).tag(TravelAgeGroup.adult)
+                        Text(travelText("65 or older", table: "JetLag")).tag(TravelAgeGroup.olderAdult)
                     }.onChange(of: settings.ageGroup) { _, age in
                         settings.sleepHours = max(settings.sleepHours, age.minimumSleepHours)
                         if age != .adult { settings.usesCaffeine = false }
                     }
                     if settings.ageGroup.supportsTimedLight {
-                        Toggle("Enable approximate light timing", isOn: Binding(get: { !settings.cautiousMode }, set: { settings.cautiousMode = !$0 }))
+                        Toggle(travelText("Enable approximate light timing", table: "JetLag"), isOn: Binding(get: { !settings.cautiousMode }, set: { settings.cautiousMode = !$0 }))
+                        Text(travelText("With this off, sleep changes stay within 30 minutes per day and targeted light and caffeine encouragement are withheld.", table: "JetLag"))
                     }
-                    Text("Leave light timing off with an uncertain sleep pattern, eye disease, bipolar disorder, photosensitive medication or clinician concerns. Only ordinary, comfortable daylight is suggested; no treatment lamp is prescribed.")
-                    if settings.ageGroup == .adult { Toggle("I already use caffeine and it is suitable for me", isOn: $settings.usesCaffeine) }
-                    Text("The plan protects age-related minimum sleep opportunity and never recommends caffeine to minors or an unconfirmed age. It does not certify fitness to drive or treat a sleep disorder.")
+                    Text(travelText("Leave light timing off with an uncertain sleep pattern, eye disease, bipolar disorder, photosensitive medication or clinician concerns. Only ordinary, comfortable daylight is suggested; no treatment lamp is prescribed.", table: "JetLag"))
+                    if settings.ageGroup == .adult { Toggle(travelText("I already use caffeine and it is suitable for me", table: "JetLag"), isOn: $settings.usesCaffeine) }
+                    Text(travelText("The plan protects age-related minimum sleep opportunity and never recommends caffeine to minors or an unconfirmed age. It does not certify fitness to drive or treat a sleep disorder.", table: "JetLag"))
                 }
                 if let error { Text(verbatim: error) }
             }
-            .navigationTitle("Travel preferences")
+            .navigationTitle(travelText("Travel preferences", table: "JetLag"))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") {
+                ToolbarItem(placement: .cancellationAction) { Button(travelText("Cancel", table: "JetLag")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(travelText("Save", table: "JetLag")) {
                     do { try settings.validate(); save(settings); dismiss() }
                     catch { self.error = String(describing: error) }
                 } }
@@ -288,7 +314,7 @@ struct JetLagZonePicker: View {
                     Button { selection = zone } label: {
                         HStack {
                             Text(verbatim: zone.replacingOccurrences(of: "_", with: " "))
-                            if selection == zone { Image(systemName: "checkmark").accessibilityLabel("Selected") }
+                            if selection == zone { Image(systemName: "checkmark").accessibilityLabel(travelText("Selected", table: "JetLag")) }
                         }
                     }
                 }
@@ -311,7 +337,8 @@ private struct JetLagFlightEditor: View {
     @State private var to: String
     @State private var departure: String
     @State private var arrival: String
-    @State private var occurrence = "ask"
+    @State private var departureOccurrence = "ask"
+    @State private var arrivalOccurrence = "ask"
     @State private var error: String?
     init(existing: Flight?, previous: Flight?, save: @escaping (Flight) throws -> Void) {
         self.existing = existing; self.save = save
@@ -326,24 +353,25 @@ private struct JetLagFlightEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Dated ticket times") {
-                    JetLagZonePicker(label: "Departure time zone", selection: $from)
-                    TextField("Departure: YYYY-MM-DD HH:mm", text: $departure).textInputAutocapitalization(.never)
-                    JetLagZonePicker(label: "Arrival time zone", selection: $to)
-                    TextField("Arrival: YYYY-MM-DD HH:mm", text: $arrival).textInputAutocapitalization(.never)
-                    JetLagOccurrencePicker(value: $occurrence)
-                    Text("Enter the dates printed on the ticket, including a different arrival date. Times are resolved in each named zone. Skipped DST times are rejected; repeated hours need an explicit choice. Check all times against your airline.")
+                Section(travelText("Dated ticket times", table: "JetLag")) {
+                    JetLagZonePicker(label: travelText("Departure time zone", table: "JetLag"), selection: $from)
+                    TextField(travelText("Departure: YYYY-MM-DD HH:mm", table: "JetLag"), text: $departure).textInputAutocapitalization(.never)
+                    JetLagOccurrencePicker(value: $departureOccurrence, label: travelText("Departure repeated hour", table: "JetLag"))
+                    JetLagZonePicker(label: travelText("Arrival time zone", table: "JetLag"), selection: $to)
+                    TextField(travelText("Arrival: YYYY-MM-DD HH:mm", table: "JetLag"), text: $arrival).textInputAutocapitalization(.never)
+                    JetLagOccurrencePicker(value: $arrivalOccurrence, label: travelText("Arrival repeated hour", table: "JetLag"))
+                    Text(travelText("Enter the dates printed on the ticket, including a different arrival date. Times are resolved in each named zone. Skipped DST times are rejected; repeated hours need an explicit choice. Check all times against your airline.", table: "JetLag"))
                     if let error { Text(verbatim: error) }
                 }
-            }.navigationTitle("Flight ticket")
+            }.navigationTitle(travelText("Flight ticket", table: "JetLag"))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") {
+                ToolbarItem(placement: .cancellationAction) { Button(travelText("Cancel", table: "JetLag")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(travelText("Save", table: "JetLag")) {
                     do {
                         let origin = try JetLagEntry.place(from, preserving: originIdentity)
                         let dest = try JetLagEntry.place(to, preserving: existing?.arrival.place)
-                        let flight = try Flight(departure: JetLagEntry.endpoint(departure, place: origin, occurrence: occurrence),
-                                                arrival: JetLagEntry.endpoint(arrival, place: dest, occurrence: occurrence))
+                        let flight = try Flight(departure: JetLagEntry.endpoint(departure, place: origin, occurrence: departureOccurrence),
+                                                arrival: JetLagEntry.endpoint(arrival, place: dest, occurrence: arrivalOccurrence))
                         try save(flight); dismiss()
                     } catch { self.error = JetLagEntry.message(error) }
                 } }
@@ -358,25 +386,27 @@ private struct JetLagSleepEditor: View {
     @State private var zone = TimeZone.current.identifier
     @State private var start = ""
     @State private var end = ""
-    @State private var occurrence = "ask"
+    @State private var startOccurrence = "ask"
+    @State private var endOccurrence = "ask"
     @State private var error: String?
     var body: some View {
         NavigationStack {
             Form {
-                JetLagZonePicker(label: "Sleep recording time zone", selection: $zone)
-                TextField("Sleep start: YYYY-MM-DD HH:mm", text: $start)
-                TextField("Wake: YYYY-MM-DD HH:mm", text: $end)
-                JetLagOccurrencePicker(value: $occurrence)
-                Text("This record updates travel guidance only. It does not rewrite your recorded health history.")
+                JetLagZonePicker(label: travelText("Sleep recording time zone", table: "JetLag"), selection: $zone)
+                TextField(travelText("Sleep start: YYYY-MM-DD HH:mm", table: "JetLag"), text: $start)
+                JetLagOccurrencePicker(value: $startOccurrence, label: travelText("Sleep-start repeated hour", table: "JetLag"))
+                TextField(travelText("Wake: YYYY-MM-DD HH:mm", table: "JetLag"), text: $end)
+                JetLagOccurrencePicker(value: $endOccurrence, label: travelText("Wake repeated hour", table: "JetLag"))
+                Text(travelText("This record updates travel guidance only. It does not rewrite your recorded health history.", table: "JetLag"))
                 if let error { Text(verbatim: error) }
-            }.navigationTitle("Travel sleep")
+            }.navigationTitle(travelText("Travel sleep", table: "JetLag"))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") {
+                ToolbarItem(placement: .cancellationAction) { Button(travelText("Cancel", table: "JetLag")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(travelText("Save", table: "JetLag")) {
                     do {
                         let p = try JetLagEntry.place(zone)
-                        let sleep = try TravelSleep(start: JetLagEntry.endpoint(start, place: p, occurrence: occurrence).instant,
-                                                    end: JetLagEntry.endpoint(end, place: p, occurrence: occurrence).instant,
+                        let sleep = try TravelSleep(start: JetLagEntry.endpoint(start, place: p, occurrence: startOccurrence).instant,
+                                                    end: JetLagEntry.endpoint(end, place: p, occurrence: endOccurrence).instant,
                                                     zoneIdentifier: zone, manual: true)
                         try sleep.validate()
                         guard sleep.end <= Date() else { throw TravelFailure.invalidSleep }
@@ -396,25 +426,27 @@ private struct JetLagRestEditor: View {
     @State private var index = 0
     @State private var start = ""
     @State private var end = ""
-    @State private var occurrence = "ask"
+    @State private var startOccurrence = "ask"
+    @State private var endOccurrence = "ask"
     @State private var error: String?
     var body: some View {
         NavigationStack {
             Form {
-                Toggle("Rest on a flight", isOn: $flight).onChange(of: flight) { _, _ in index = 0 }
+                Toggle(travelText("Rest on a flight", table: "JetLag"), isOn: $flight).onChange(of: flight) { _, _ in index = 0 }
                 let count = flight ? timeline.itinerary.flights.count : timeline.itinerary.connections.count
-                Picker("Flight or connection number", selection: $index) {
+                Picker(travelText("Flight or connection number", table: "JetLag"), selection: $index) {
                     ForEach(0..<count, id: \.self) { Text(verbatim: String($0 + 1)).tag($0) }
                 }
-                Text("Enter the rest using the destination zone of the selected flight, or the connection's own zone.")
-                TextField("Rest start: YYYY-MM-DD HH:mm", text: $start)
-                TextField("Rest end: YYYY-MM-DD HH:mm", text: $end)
-                JetLagOccurrencePicker(value: $occurrence)
+                Text(travelText("Enter the rest using the destination zone of the selected flight, or the connection's own zone.", table: "JetLag"))
+                TextField(travelText("Rest start: YYYY-MM-DD HH:mm", table: "JetLag"), text: $start)
+                JetLagOccurrencePicker(value: $startOccurrence, label: travelText("Rest-start repeated hour", table: "JetLag"))
+                TextField(travelText("Rest end: YYYY-MM-DD HH:mm", table: "JetLag"), text: $end)
+                JetLagOccurrencePicker(value: $endOccurrence, label: travelText("Rest-end repeated hour", table: "JetLag"))
                 if let error { Text(verbatim: error) }
-            }.navigationTitle("Optional rest")
+            }.navigationTitle(travelText("Optional rest", table: "JetLag"))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") {
+                ToolbarItem(placement: .cancellationAction) { Button(travelText("Cancel", table: "JetLag")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(travelText("Save", table: "JetLag")) {
                     do {
                         let p: Place
                         if flight { p = timeline.itinerary.flights[index].arrival.place }
@@ -422,8 +454,8 @@ private struct JetLagRestEditor: View {
                             guard timeline.itinerary.connections.indices.contains(index) else { throw PlannerError.invalidRestDuration }
                             p = timeline.itinerary.connections[index].arrival.place
                         }
-                        let rest = try PlannedRest(window: RestWindow(starts: JetLagEntry.endpoint(start, place: p, occurrence: occurrence),
-                                                                      ends: JetLagEntry.endpoint(end, place: p, occurrence: occurrence)),
+                        let rest = try PlannedRest(window: RestWindow(starts: JetLagEntry.endpoint(start, place: p, occurrence: startOccurrence),
+                                                                      ends: JetLagEntry.endpoint(end, place: p, occurrence: endOccurrence)),
                                                    placement: flight ? .onFlight(index: index) : .connection(index: index))
                         try save(rest); dismiss()
                     } catch { self.error = JetLagEntry.message(error) }
@@ -435,11 +467,12 @@ private struct JetLagRestEditor: View {
 
 private struct JetLagOccurrencePicker: View {
     @Binding var value: String
+    var label: String = travelText("If a clock hour repeats", table: "JetLag")
     var body: some View {
-        Picker("If a clock hour repeats", selection: $value) {
-            Text("Require a choice").tag("ask")
-            Text("Earlier occurrence").tag("earlier")
-            Text("Later occurrence").tag("later")
+        Picker(label, selection: $value) {
+            Text(travelText("Require a choice", table: "JetLag")).tag("ask")
+            Text(travelText("Earlier occurrence", table: "JetLag")).tag("earlier")
+            Text(travelText("Later occurrence", table: "JetLag")).tag("later")
         }
     }
 }

@@ -31,21 +31,21 @@ struct TravelWidgetView: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: NoopMetrics.space1) {
-            Text("Jet Lag · Experimental").font(StrandFont.caption).foregroundStyle(StrandPalette.accent)
+            Text(travelText("Jet Lag · Experimental", table: "JetLag")).font(StrandFont.caption).foregroundStyle(StrandPalette.accent)
             if let snapshot = entry.snapshot, entry.date < snapshot.plan.validUntil {
                 if family != .accessoryRectangular {
-                    Text(verbatim: snapshot.destination).font(StrandFont.headline)
+                    Text(verbatim: advice.map { $0.zoneIdentifier.replacingOccurrences(of: "_", with: " ") } ?? snapshot.destination).font(StrandFont.headline)
                 }
                 if let advice {
-                    Text(verbatim: advice.title).font(StrandFont.body).lineLimit(2)
+                    Text(verbatim: travelText(advice.title)).font(StrandFont.body).lineLimit(2)
                     Text(verbatim: Self.label(advice.start, zone: advice.zoneIdentifier)).font(StrandFont.caption).lineLimit(2)
-                } else { Text("No timed action now").font(StrandFont.caption) }
+                } else { Text(travelText("No timed action now", table: "JetLag")).font(StrandFont.caption) }
                 if family != .accessoryRectangular {
-                    Text("Approximate guidance. Open NOOP daily and after changes.")
+                    Text(travelText("Approximate guidance. Open NOOP daily and after changes.", table: "JetLag"))
                         .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
                 }
             } else {
-                Text("Open NOOP to create or refresh your travel plan.").font(StrandFont.caption)
+                Text(travelText("Open NOOP to create or refresh your travel plan.", table: "JetLag")).font(StrandFont.caption)
             }
         }
         .containerBackground(StrandPalette.surfaceBase, for: .widget)
@@ -53,7 +53,7 @@ struct TravelWidgetView: View {
     }
     private static func label(_ date: Date, zone: String) -> String {
         let f = DateFormatter(); f.locale = .autoupdatingCurrent
-        f.timeZone = TimeZone(identifier: zone); f.dateFormat = "EEE d MMM HH:mm zzz"
+        f.timeZone = TimeZone(identifier: zone); f.dateFormat = "EEE d MMM HH:mm ZZZZZ"
         return f.string(from: date)
     }
 }
@@ -61,8 +61,8 @@ struct TravelWidgetView: View {
 struct TravelWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: TravelWidgetStorage.kind, provider: TravelWidgetProvider()) { TravelWidgetView(entry: $0) }
-            .configurationDisplayName("Jet Lag")
-            .description("Offline now and next travel guidance. Open NOOP daily to refresh reminders and recorded sleep.")
+            .configurationDisplayName(Text(travelText("Jet Lag", table: "JetLag")))
+            .description(Text(travelText("Offline now and next travel guidance. Open NOOP daily to refresh reminders and recorded sleep.", table: "JetLag")))
             .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
     }
 }

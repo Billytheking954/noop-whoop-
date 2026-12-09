@@ -36,7 +36,8 @@ final class JetLagController: ObservableObject {
             guard let defaults = UserDefaults(suiteName: WidgetSnapshot.suiteName) else {
                 throw JetLagUIFailure.widgetContainerUnavailable
             }
-            let data = try snapshot.map { try JSONEncoder().encode($0) }
+            let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+            let data = try snapshot.map { try encoder.encode($0) }
             if defaults.data(forKey: TravelWidgetStorage.key) != data {
                 if let data { defaults.set(data, forKey: TravelWidgetStorage.key) }
                 else { defaults.removeObject(forKey: TravelWidgetStorage.key) }
@@ -59,12 +60,17 @@ final class JetLagController: ObservableObject {
             do {
                 if !loaded {
                     do { document = try await store.load(); loaded = true }
-                    catch { loadFailed = true; throw error }
+                    catch {
+                        loadFailed = true
+                        _ = try? await JetLagNotifications.reconcile(plan: nil, enabled: false, now: now, client: client)
+                        try? publish(nil)
+                        throw error
+                    }
                 }
                 guard var candidate = document else {
                     // No saved plan is an explicit empty snapshot, never a sample itinerary.
-                    try publish(nil)
                     reminderCount = try await JetLagNotifications.reconcile(plan: nil, enabled: false, now: now, client: client)
+                    try publish(nil)
                     return
                 }
                 let original = try TravelDocumentStore.encode(candidate)
@@ -90,10 +96,12 @@ final class JetLagController: ObservableObject {
                 if let current = document {
                     candidate.sleeps = current.sleeps; candidate.history = current.history
                     candidate.feedback = current.feedback
-                    // Previous advice is retained for continuity only if ticket times/settings match.
-                    if current.itineraryData == candidate.itineraryData && current.settings == settings { candidate.plan = current.plan }
+                    // The engine separately checks its trajectory configuration. Reminder permission
+                    // or optional caffeine changes must not advance the proposed sleep schedule.
+                    if current.itineraryData == candidate.itineraryData { candidate.plan = current.plan }
                     candidate.history += current.plan?.advice.filter { $0.start <= now } ?? []
-                    candidate.history = Array(candidate.history.suffix(200))
+                    var seen = Set<String>()
+                    candidate.history = Array(candidate.history.reversed().filter { seen.insert($0.id).inserted }.prefix(200).reversed())
                 }
                 candidate.sleeps = observations(for: candidate, now: now)
                 try await commit(candidate, now: now)
@@ -106,9 +114,24 @@ final class JetLagController: ObservableObject {
             do {
                 try sleep.validate()
                 guard var candidate = document else { return }
-                candidate.sleeps.removeAll { $0.id == sleep.id }
+                candidate.sleeps.removeAll { old in
+                    let overlap = min(old.end, sleep.end).timeIntervalSince(max(old.start, sleep.start))
+                    return old.id == sleep.id || (old.manual && overlap > 0 &&
+                        overlap >= min(old.end.timeIntervalSince(old.start), sleep.end.timeIntervalSince(sleep.start)) * 0.5)
+                }
                 candidate.sleeps.append(sleep)
                 candidate.sleeps = Array(candidate.sleeps.sorted { $0.end < $1.end }.suffix(100))
+                try await commit(candidate, now: now)
+            } catch { fail(error) }
+        }
+    }
+
+    func removeTravelSleep(id: String, now: Date = Date()) {
+        enqueue { [self] in
+            do {
+                guard var candidate = document else { return }
+                candidate.sleeps.removeAll { $0.manual && $0.id == id }
+                candidate.sleeps = observations(for: candidate, now: now)
                 try await commit(candidate, now: now)
             } catch { fail(error) }
         }
@@ -166,8 +189,14 @@ final class JetLagController: ObservableObject {
             }
             return TravelSleep(start: start, end: end, zoneIdentifier: zone)
         }
+        let notOverridden = records.filter { record in
+            !manual.contains { m in
+                let overlap = min(m.end, record.end).timeIntervalSince(max(m.start, record.start))
+                return overlap > 0 && overlap >= min(m.end.timeIntervalSince(m.start), record.end.timeIntervalSince(record.start)) * 0.5
+            }
+        }
         var ids = Set<String>()
-        return Array((manual + records).filter { ids.insert($0.id).inserted }
+        return Array((manual + notOverridden).filter { ids.insert($0.id).inserted }
             .sorted { $0.end < $1.end }.suffix(100))
     }
 
@@ -218,7 +247,7 @@ enum JetLagClock {
     static func label(_ date: Date, zone: String) -> String {
         let f = DateFormatter(); f.locale = .autoupdatingCurrent
         f.timeZone = TimeZone(identifier: zone); f.dateFormat = "EEE d MMM yyyy HH:mm zzz"
-        return f.string(from: date)
+        return f.string(from: date) + " [" + zone + "]"
     }
     static func range(_ advice: TravelAdvice) -> String {
         label(advice.start, zone: advice.zoneIdentifier) + " – " + label(advice.end, zone: advice.zoneIdentifier)
