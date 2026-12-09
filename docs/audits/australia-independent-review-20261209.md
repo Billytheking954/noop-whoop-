@@ -39,6 +39,15 @@ and resume both success and failure, plus reject metadata after timeout. These u
 they do not establish physical disk or radio behavior. New tests are pending native execution at this
 checkpoint; no pre-fix failing CI run is claimed.
 
+## Additional historical clock correction
+
+`AppModel.computeCircadianPhase` and `habitualWakeHour` used today's fixed UTC offset for older
+samples. A lookback spanning DST could bin historical HR and wake time in the wrong local hour/day.
+The shared date-aware Gregorian clock helper now resolves each instant in the selected zone, retaining
+the established hourly binning and phase formulas. Native regressions cover Sydney's fold/gap and
+Adelaide/Darwin date rollover. Current-zone interpretation is not a reconstruction of the wearer's
+acquisition zone; that history is unavailable. No physiological phase validation follows from this fix.
+
 ## Australia clocks, offline storage and scientific review
 
 The existing isolated JetLagPlanner uses absolute instants plus named zones, validates connected
@@ -54,7 +63,17 @@ Darwin half-hour/date-dependent offsets. They check absolute duration and exact 
 Existing corruption/version/atomic-replacement persistence tests remain required. Device timezone
 changes, offline relaunch and actual iPhone backup/restore remain manual acceptance work.
 
-The previous `travel-planner-benchmark-20261208.md` remains the capability/source comparison. Aura's
+The previous benchmark omitted a second, dormant implementation: `CircadianEngine.planShift`.
+It steps sleep/wake roughly one hour per day and chooses morning/evening light heuristically.
+Production Health mounts `BodyClockCard(estimate:)` without a plan or planner route; `planShift` has
+no production caller in this checkout. Its cosinor phase input is pooled HR, not a measured CBT minimum
+or DLMO, and `planShift` is not personalized by phase, light history, multi-leg timing or observed
+adherence. It lacks validation for direction/crossover effects on large shifts. Keep that prototype
+unpromoted; do not connect it to the itinerary clock core or call it scientifically accurate adaptive
+travel guidance. The existing approximate phase card is retained. This corrects the prior review's
+incomplete inventory, without rewriting its model or thresholds.
+
+The previous `travel-planner-benchmark-20261208.md` supplies the external capability comparison. Aura's
 latest published release is independently confirmed still v12.2.3 (7 December); its public distribution
 repository exposes no planner source. Daily adaptation/light/sleep/coffee/meal claims are publisher
 claims, not verified algorithms. Timeshifter's public light-avoidance/circadian/practicality and

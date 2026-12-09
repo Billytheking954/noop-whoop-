@@ -2276,16 +2276,16 @@ final class AppModel: ObservableObject {
         let from = now - 14 * 86_400
         let buckets = await repo.hrBuckets(from: from, to: now, bucketSeconds: 3_600)
         guard buckets.count >= 24 else { circadianPhase = nil; return }
-        let tz = TimeZone.current.secondsFromGMT()
+        let tz = TimeZone.current
         // Pool HR by LOCAL hour-of-day → mean bpm per hour as the activity proxy (higher HR ≈ more active).
         var sums = [Double](repeating: 0, count: 24)
         var counts = [Int](repeating: 0, count: 24)
         var daySet = Set<Int>()
         for b in buckets {
-            let local = b.ts + tz
-            let hour = (local % 86_400 + 86_400) % 86_400 / 3_600
+            let local = CircadianLocalClock.components(at: b.ts, in: tz)
+            let hour = Int(local.hour)
             sums[hour] += b.bpm; counts[hour] += 1
-            daySet.insert(local / 86_400)
+            daySet.insert(local.day)
         }
         let bins: [CircadianEngine.ActivityBin] = (0..<24).compactMap { h in
             counts[h] > 0 ? CircadianEngine.ActivityBin(hour: Double(h), activity: sums[h] / Double(counts[h])) : nil
@@ -2301,9 +2301,7 @@ final class AppModel: ObservableObject {
     /// circadian schedule-offset comparison. nil when no sleep is banked.
     private func habitualWakeHour() -> Double? {
         guard let last = repo.sleeps.last else { return nil }
-        let tz = TimeZone.current.secondsFromGMT()
-        let local = (last.endTs + tz) % 86_400
-        return Double((local + 86_400) % 86_400) / 3_600.0
+        return CircadianLocalClock.components(at: last.endTs, in: .current).hour
     }
 
     // MARK: - v5 local multi-device fusion adapter
