@@ -6,6 +6,8 @@ import StrandDesign
 /// natural analogue is a `TabView` with the most-used screens as tabs and everything else under a
 /// "More" list. Every screen is the same `StrandDesign`-built view the macOS app uses.
 struct RootTabView: View {
+    @StateObject private var travel = JetLagController()
+    @Environment(\.scenePhase) private var travelScenePhase
     /// #1841: shared with Android by NAME and meaning, not by storage — the two platforms keep their own
     /// stores, exactly as the Clock format setting does.
     ///
@@ -196,6 +198,11 @@ struct RootTabView: View {
             }
         }
         .task {
+            travel.refresh(sleeps: repo.sleeps, updateRecordedSleep: repo.loaded && repo.lastRefreshError == nil)
+            NotificationPresenter.shared.onJetLagTapped = {
+                selectedTab = 2
+                tabPaths[2].append(MoreDestination.jetLag)
+            }
             // AppModel owns initial hydration; avoid a competing full-history launch read.
 
             // Backup & Sync: on-launch catch-up (see RootView). Detached + utility priority so a
@@ -203,6 +210,24 @@ struct RootTabView: View {
             let backupRepo = repo
             Task.detached(priority: .utility) {
                 await FolderBackup.catchUpIfDue(checkpoint: { await backupRepo.checkpointForBackup() })
+            }
+        }
+        .onChange(of: repo.refreshSeq) { _, _ in
+            travel.refresh(sleeps: repo.sleeps, updateRecordedSleep: repo.loaded && repo.lastRefreshError == nil)
+        }
+        .onChange(of: repo.loaded) { _, _ in
+            travel.refresh(sleeps: repo.sleeps, updateRecordedSleep: repo.loaded && repo.lastRefreshError == nil)
+        }
+        .onChange(of: travelScenePhase) { _, phase in
+            if phase == .active {
+                travel.refresh(sleeps: repo.sleeps, reconcileDelivery: true,
+                               updateRecordedSleep: repo.loaded && repo.lastRefreshError == nil)
+            }
+        }
+        .onOpenURL { url in
+            if url.scheme == "noop" && url.host == "jetlag" {
+                selectedTab = 2
+                tabPaths[2].append(MoreDestination.jetLag)
             }
         }
         // Quick-action sheet presents with the calm easing (~0.42s) per the README sheet spec —
@@ -299,6 +324,7 @@ struct RootTabView: View {
         .sheet(isPresented: $liftSession.isPresented) {
             LiftSessionView { }
         }
+        .environmentObject(travel)
     }
 
     /// Mandatory launch gates defer an external action. Once the shell is available, an explicit Home
@@ -471,6 +497,7 @@ struct RootTabView: View {
                     VStack(spacing: 0) {
                         MoreRow("Sleep", "bed.double", .sleep)
                         MoreRow("Alarms", "alarm.fill", .alarms)
+                        MoreRow(LocalizedStringKey(travelText("Jet Lag", table: "JetLag")), "airplane", .jetLag)
                     }
                 }
             }
@@ -645,7 +672,7 @@ enum MoreDestination: Hashable {
     case insightsHub, intelligence, coach, insights, explore, compare
     case live, workouts, liftLog, health, labBook, stress, breathe, intervals, rhythm
     case fusedRecord, appleHealth, miBand, dataSources, backupSync, shortcutsExport, noopLimitations
-    case sleep, alarms, automations, testCentre, siriShortcuts, powerSaving, settings
+    case sleep, alarms, jetLag, automations, testCentre, siriShortcuts, powerSaving, settings
 
     @ViewBuilder var destination: some View {
         switch self {
@@ -673,6 +700,7 @@ enum MoreDestination: Hashable {
         case .shortcutsExport: ShortcutExportSettingsView()
         case .sleep:           SleepView()
         case .alarms:          SmartAlarmView()
+        case .jetLag:          JetLagView()
         case .automations:     AutomationsView()
         case .testCentre:      TestCentreView()
         case .siriShortcuts:   SiriShortcutsSettingsView()

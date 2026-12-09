@@ -1,53 +1,44 @@
-# Jet lag planner experiment
+# Experimental offline Jet Lag planner
 
-First implementation slice: an offline Swift core that turns dated ticket times into an ordered
-itinerary, separates elapsed time from local clocks, and checks whether a user-selected rest
-window fits a connection or flight. A Now / Next state reports the current travel phase, the
-next flight time and any optional rest blocks. All sample data are synthetic. This package is not linked to NOOP and
-does not change the current app or release workflow. No network or external dependencies. Versioned local document storage is available only inside this isolated experiment.
+Build 445 develops this feature separately from the verified Build 444 stability checkpoint.
+It is not production-ready or clinically validated. Do not merge into main before Build 444 passes
+physical-device validation. The full [scientific rationale, benchmark and device checklist](../../docs/audits/jetlag-scientific-validation-20261209.md)
+separates published findings, product policies, software tests and unverified human outcomes.
 
-## What we took from the reference
+The original dated-ticket/itinerary/rest types and version-one itinerary format are retained. New
+pure Swift components provide conservative sleep-based scheduling, previous-recommendation feedback,
+age/safety gates, an isolated atomic travel document and shared widget/reminder policies. They have no
+network, database, UI, Bluetooth or third-party dependencies.
 
-[Timeshifter's product overview](https://www.timeshifter.com/jet-lag-app) and [support guide](https://www.timeshifter.com/support/jet-lag)
-emphasise the next action, plans specific to individual legs, and practical alternatives when a
-plan changes. This experiment follows that information hierarchy. It does not reproduce their
-algorithm, predict adaptation, or replace their individually timed circadian guidance.
+The iPhone integration lives in `StrandiOS/Travel`, Plan → Jet Lag. It supports offline flight editing,
+multi-city stays, independent DST-fold choices for each endpoint, manual travel-only sleep corrections,
+optional flight/connection rests, day-by-day guidance and explicit travel JSON export/import. The new
+Home Screen/Lock Screen widget reads the same immutable plan as the app. Local reminders cover a
+rolling 48 hours; open NOOP at least daily and after sleep/travel changes to renew them. No background
+task, location polling or network flight lookup is added.
 
-## Council decision
+Schedules are proposals, not measured circadian phase or predicted adaptation. Timed light is withheld
+for uncertain/large shifts. Unknown age and children under 13 get itinerary/manual-rest support only;
+teenagers get no automatic phase shift or caffeine encouragement. Adults must explicitly opt in to
+approximate light guidance. Caffeine is optional only for suitable habitual adult users, never dosed.
+The planner does not alter phone/strap alarms, existing health history, schema or `.noopbak` contracts.
+Keep a separate travel export alongside the existing health backup.
 
-1. **Clock safety first:** resolve each endpoint in its own named time zone. Store absolute
-   timestamps separately from display labels. Reject skipped hours and ask which occurrence of
-   a repeated hour the user means. Never infer duration by subtracting clocks.
-2. **First iPhone screen:** editable legs and optional rest blocks, a clear next event, and explicit
-   date, city, and clock labels. Show a destination clock alongside the local clock without moving
-   the event. Keep the familiar screen usable at large text sizes and with VoiceOver.
-3. **Keep guidance flexible:** use chosen sleep windows, with a fallback if travel changes or the
-   user is too tired for the plan. Civil time difference is not a circadian-phase estimate.
-   No calculated bright-light schedules, supplements, scoring, syncing, or reminders in this slice.
-
-## Offline document storage
-
-`ItineraryStore(fileURL:)` serializes access to one caller-owned local JSON file. Version 1 stores
-absolute instants, named time zones, place labels, ordered flights and optional user-selected rest
-blocks. Loading and importing reconstruct the validated domain types; empty/disconnected journeys,
-invalid places or instants, and invalid/overlapping rests fail before replacement. Saves use
-Foundation's atomic file replacement. Unknown versions and corruption throw without silently
-resetting the document. A missing file means no saved plan.
-
-The caller supplies an existing private directory and should reuse one store per document. This
-slice has no app linkage, automatic backup, multi-process coordination or persistent notification
-scheduling. It preserves resolved ticket instants; future time-zone database changes can affect their
-displayed local clocks and require review before travel. Tests exercise reopening through a new store,
-not physical iPhone process termination or device backup/restore.
-
-Next: after persistence tests pass, build one itinerary editor and timeline inside NOOP’s Plan
-section, then verify offline relaunch, large text and VoiceOver on iPhone before enabling it.
-
-Run the package tests from the repo root:
+The iPhone-only experiment deliberately does not add Android/macOS feature parity or alter shared
+health analytics. New travel copy has English plus German, Spanish, French and Portuguese translations;
+other languages fall back to English for this feature. Translation coverage is not a medical review.
 
 ```sh
 swift test --package-path Experiments/JetLagPlanner
+swift run --package-path Experiments/JetLagPlanner jetlag-simulate > simulation.json
 ```
 
-General background: [NHS jet lag guidance](https://www.nhs.uk/conditions/jet-lag/) and
-[CDC Yellow Book](https://www.cdc.gov/yellow-book/hcp/travel-air-sea/jet-lag-disorder.html).
+The executable uses synthetic London–Singapore–Sydney–Adelaide–Manila–Singapore–London tickets.
+It tests 1,680 daily recalculations across normal/disrupted travel, age groups and device zones, with
+assertions for clock invariance, reopen idempotence, conflicting advice, buffers, reminder capacity
+and offline snapshots. This is a software simulation, not a human circadian model or efficacy study.
+Native controller/persistence/notification/resource tests live in `NOOPiOSTests/JetLagIntegrationTests.swift`.
+
+The experimental iPhone workflow builds an unsigned IPA with Build 445 provenance. Re-signing is
+required; physical installability, notification delivery, battery cost and signed data retention must
+be checked on the iPhone 16 Pro. Build 444 source/artifacts remain separate and unchanged.

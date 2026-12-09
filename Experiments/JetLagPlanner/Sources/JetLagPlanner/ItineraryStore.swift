@@ -34,11 +34,19 @@ public actor ItineraryStore {
         try save(Self.decode(data))
     }
 
-    private static func decode(_ data: Data) throws -> JourneyTimeline {
+    public nonisolated static func decode(_ data: Data) throws -> JourneyTimeline {
         // Read the version before the payload so future schemas fail explicitly.
         let version = try JSONDecoder().decode(Version.self, from: data).version
         guard version == 1 else { throw Failure.unsupportedVersion(version) }
         return try JSONDecoder().decode(Document.self, from: data).timeline()
+    }
+
+    /// The original version-one format, also used inside the experimental travel document.
+    public nonisolated static func encode(_ timeline: JourneyTimeline) throws -> Data {
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        let data = try encoder.encode(Document(timeline))
+        _ = try decode(data)
+        return data
     }
 
     private struct Version: Decodable {

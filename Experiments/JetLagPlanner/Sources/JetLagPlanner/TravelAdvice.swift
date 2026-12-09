@@ -1,0 +1,161 @@
+import Foundation
+
+public enum TravelAgeGroup: String, Codable, CaseIterable, Sendable {
+    case unknown, child, teen, adult, olderAdult
+
+    public var minimumSleepHours: Double {
+        switch self {
+        case .child: return 10
+        case .teen, .unknown: return 8
+        case .adult, .olderAdult: return 7
+        }
+    }
+    public var supportsTimedLight: Bool { self == .adult || self == .olderAdult }
+}
+
+public struct TravelSettings: Codable, Equatable, Sendable {
+    public var homeZone: String
+    public var wakeMinutes: Int
+    public var sleepHours: Double
+    public var ageGroup: TravelAgeGroup
+    public var usesCaffeine: Bool
+    public var cautiousMode: Bool
+    public var notifications: Bool
+
+    public init(homeZone: String = "Europe/London", wakeMinutes: Int = 420,
+                sleepHours: Double = 8, ageGroup: TravelAgeGroup = .unknown,
+                usesCaffeine: Bool = false, cautiousMode: Bool = true,
+                notifications: Bool = false) {
+        self.homeZone = homeZone; self.wakeMinutes = wakeMinutes; self.sleepHours = sleepHours
+        self.ageGroup = ageGroup; self.usesCaffeine = usesCaffeine
+        self.cautiousMode = cautiousMode; self.notifications = notifications
+    }
+
+    public func validate() throws {
+        guard TimeZone(identifier: homeZone) != nil, (0..<1440).contains(wakeMinutes),
+              sleepHours.isFinite, (ageGroup.minimumSleepHours...12).contains(sleepHours) else {
+            throw TravelFailure.invalidSettings
+        }
+    }
+}
+
+public enum TravelFailure: Error, Equatable {
+    case invalidSettings, invalidSleep, excessiveJourney, invalidPlan, unsupportedVersion(Int)
+}
+
+/// A sleep interval, not a circadian-phase measurement. Unknown recording zones remain explicit.
+public struct TravelSleep: Codable, Equatable, Sendable {
+    public let start: Date
+    public let end: Date
+    public let zoneIdentifier: String?
+    public let manual: Bool
+    public var id: String { "\(Int(start.timeIntervalSince1970))-\(Int(end.timeIntervalSince1970))" }
+
+    public init(start: Date, end: Date, zoneIdentifier: String? = nil, manual: Bool = false) {
+        self.start = start; self.end = end; self.zoneIdentifier = zoneIdentifier; self.manual = manual
+    }
+    public var hours: Double { end.timeIntervalSince(start) / 3600 }
+    public func validate() throws {
+        guard start.timeIntervalSince1970.isFinite, end.timeIntervalSince1970.isFinite,
+              start < end, hours <= 24,
+              zoneIdentifier == nil || TimeZone(identifier: zoneIdentifier!) != nil else {
+            throw TravelFailure.invalidSleep
+        }
+    }
+}
+
+public struct TravelAdvice: Codable, Equatable, Identifiable, Sendable {
+    public enum Kind: String, Codable, CaseIterable, Sendable {
+        case sleep, rest, seekLight, avoidLight, caffeine, avoidCaffeine
+    }
+    public let id: String
+    public let kind: Kind
+    public let start: Date
+    public let end: Date
+    public let zoneIdentifier: String
+    public let flightOpportunity: Bool
+
+    public init(kind: Kind, start: Date, end: Date, zoneIdentifier: String, flightOpportunity: Bool = false) {
+        self.kind = kind; self.start = start; self.end = end
+        self.zoneIdentifier = zoneIdentifier; self.flightOpportunity = flightOpportunity
+        id = "\(kind.rawValue)-\(Int(start.timeIntervalSince1970))-\(Int(end.timeIntervalSince1970))-\(zoneIdentifier)"
+    }
+
+    public var title: String {
+        switch kind {
+        case .sleep: return flightOpportunity ? "In-flight sleep opportunity" : "Sleep opportunity"
+        case .rest: return "Optional rest"
+        case .seekLight: return "Comfortable daylight"
+        case .avoidLight: return "Keep light low"
+        case .caffeine: return "Optional usual caffeine"
+        case .avoidCaffeine: return "Avoid caffeine"
+        }
+    }
+    public var detail: String {
+        switch kind {
+        case .sleep: return "Protect your sleep need. Travel may shorten this opportunity; rest if sleepy and never drive drowsy. This does not set a wake alarm."
+        case .rest: return "Rest if needed. A short opportunity does not replace a full night's sleep; cabin and airport safety take priority."
+        case .seekLight: return "If daylight is available, spend comfortable time outside. This is an approximate sleep-based window, not a light-therapy dose. Never look at the sun."
+        case .avoidLight: return "Dim unnecessary light or use an eye mask when safe. Keep enough light for walking, driving and other safety needs."
+        case .caffeine: return "Only if you already use it and it is suitable for you. No dose is prescribed. Skip it with sensitivity, pregnancy, medication concerns or clinician advice."
+        case .avoidCaffeine: return "Leave at least eight hours before planned sleep. Caffeine can disturb sleep even when you do not notice it."
+        }
+    }
+}
+
+public struct TravelScheduleDay: Codable, Equatable, Sendable {
+    public let wake: Date
+    public let sleepHours: Double
+    public let zoneIdentifier: String
+    /// Change to a proposed schedule, not a predicted physiological response.
+    public let shiftMinutes: Double
+}
+
+public struct TravelPlan: Codable, Equatable, Sendable {
+    public let version: Int
+    public let inputKey: String
+    public let configurationKey: String
+    public let generatedAt: Date
+    public let validUntil: Date
+    public let lastSleepEnd: Date?
+    public let recordedNights: Int
+    public let timedLightAvailable: Bool
+    public let notes: [String]
+    public let days: [TravelScheduleDay]
+    public let advice: [TravelAdvice]
+    public let acknowledgedAdviceIDs: [String]
+
+    public func active(at now: Date) -> [TravelAdvice] {
+        guard now < validUntil else { return [] }
+        return advice.filter { $0.start <= now && now < $0.end && !acknowledgedAdviceIDs.contains($0.id) }
+    }
+    public func next(at now: Date) -> TravelAdvice? {
+        guard now < validUntil else { return nil }
+        return advice.first { $0.start > now && !acknowledgedAdviceIDs.contains($0.id) }
+    }
+
+    public func validate() throws {
+        guard version == 1, generatedAt < validUntil, days.count <= 45, advice.count <= 1000,
+              acknowledgedAdviceIDs.count <= 200, generatedAt.timeIntervalSince1970.isFinite,
+              validUntil.timeIntervalSince1970.isFinite,
+              !days.isEmpty, advice.allSatisfy({
+                  $0.start < $0.end && $0.end <= validUntil && $0.start.timeIntervalSince1970.isFinite &&
+                  $0.end.timeIntervalSince1970.isFinite && TimeZone(identifier: $0.zoneIdentifier) != nil
+              }), days.allSatisfy({
+                  $0.wake.timeIntervalSince1970.isFinite && $0.sleepHours.isFinite &&
+                  (7...12).contains($0.sleepHours) && $0.shiftMinutes.isFinite &&
+                  abs($0.shiftMinutes) <= 60.001 && TimeZone(identifier: $0.zoneIdentifier) != nil
+              }), zip(days, days.dropFirst()).allSatisfy({ $0.wake < $1.wake }),
+              zip(advice, advice.dropFirst()).allSatisfy({ $0.start <= $1.start }),
+              Set(advice.map(\.id)).count == advice.count else { throw TravelFailure.invalidPlan }
+    }
+}
+
+/// Stable across processes, unlike Swift's randomized Hasher. Not a security primitive.
+public enum TravelFingerprint {
+    public static func of(_ data: Data) -> String {
+        var value: UInt64 = 14695981039346656037
+        for byte in data { value = (value ^ UInt64(byte)) &* 1099511628211 }
+        return String(value, radix: 16)
+    }
+}

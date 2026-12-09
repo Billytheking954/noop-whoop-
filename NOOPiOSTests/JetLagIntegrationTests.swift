@@ -1,0 +1,239 @@
+import XCTest
+import JetLagPlanner
+@testable import NOOPiOS
+
+@MainActor
+final class JetLagIntegrationTests: XCTestCase {
+    private final class Client: JetLagNotificationClient {
+        enum Failure: Error { case injected }
+        var authorized = true
+        var permissionRequests = 0
+        var requests: [JetLagPendingRequest] = []
+        var removed: [String] = []
+        var added: [TravelReminder] = []
+        var failAdd = false
+        var successfulAddLimit: Int?
+        func isAuthorized() async -> Bool { authorized }
+        func requestPermission() async throws -> Bool { permissionRequests += 1; return authorized }
+        func pending() async -> [JetLagPendingRequest] { requests }
+        func remove(_ ids: [String]) { removed += ids; requests.removeAll { ids.contains($0.id) } }
+        func add(_ r: TravelReminder) async throws {
+            if failAdd || successfulAddLimit.map({ added.count >= $0 }) == true { throw Failure.injected }
+            added.append(r); requests.removeAll { $0.id == r.id }
+            requests.append(JetLagPendingRequest(id: r.id, fire: r.fire))
+        }
+    }
+    private func now() -> Date { ISO8601DateFormatter().date(from: "2026-12-23T07:00:00Z")! }
+    private func timeline() throws -> JourneyTimeline {
+        let origin = try JetLagEntry.place("Europe/London"), dest = try JetLagEntry.place("Europe/Paris")
+        return try JourneyTimeline(itinerary: Itinerary(flights: [Flight(
+            departure: JetLagEntry.endpoint("2026-12-25 20:00", place: origin, occurrence: "ask"),
+            arrival: JetLagEntry.endpoint("2026-12-25 22:30", place: dest, occurrence: "ask"))]))
+    }
+    private func plan() throws -> TravelPlan {
+        try AdaptiveSchedule.make(timeline: timeline(), settings: TravelSettings(ageGroup: .adult, cautiousMode: false), sleeps: [], now: now())
+    }
+    private func url() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json") }
+
+    func testNotificationReplacementPreservesUnrelatedAlarmsAndDeduplicates() async throws {
+        let client = Client()
+        client.requests = [.init(id: "strap-alarm", fire: now()), .init(id: TravelDelivery.prefix + "obsolete", fire: now())]
+        let count = try await JetLagNotifications.reconcile(plan: plan(), enabled: true, now: now(), client: client)
+        XCTAssertGreaterThan(count, 0)
+        XCTAssertTrue(client.requests.contains { $0.id == "strap-alarm" })
+        XCTAssertEqual(client.removed, [TravelDelivery.prefix + "obsolete"])
+        let adds = client.added.count
+        _ = try await JetLagNotifications.reconcile(plan: plan(), enabled: true, now: now(), client: client)
+        XCTAssertEqual(client.added.count, adds)
+        XCTAssertEqual(client.permissionRequests, 0)
+    }
+
+    func testDeniedOrDisabledPermissionCancelsOnlyTravelAndNeverPromptsOnRefresh() async throws {
+        for disabled in [true, false] {
+            let client = Client(); client.authorized = disabled
+            client.requests = [.init(id: "alarm", fire: now()), .init(id: TravelDelivery.prefix + "old", fire: now())]
+            let count = try await JetLagNotifications.reconcile(plan: plan(), enabled: !disabled, now: now(), client: client)
+            XCTAssertEqual(count, 0)
+            XCTAssertEqual(client.requests.map(\.id), ["alarm"])
+            XCTAssertEqual(client.permissionRequests, 0)
+        }
+    }
+
+    func testNotificationFailureStillRemovesObsoleteTravelRequests() async throws {
+        let client = Client(); client.failAdd = true
+        client.requests = [.init(id: "alarm", fire: now()), .init(id: TravelDelivery.prefix + "old", fire: now())]
+        do { _ = try await JetLagNotifications.reconcile(plan: plan(), enabled: true, now: now(), client: client); XCTFail("Injected failure ignored") }
+        catch { }
+        XCTAssertEqual(client.requests.map(\.id), ["alarm"])
+    }
+
+    func testQueuedPreferenceEditsPersistAndPublishInOrder() async throws {
+        let file = url(); defer { try? FileManager.default.removeItem(at: file) }
+        let client = Client()
+        var snapshots: [TravelWidgetSnapshot?] = []
+        let controller = JetLagController(fileURL: file, client: client, publish: { snapshots.append($0) })
+        let first = TravelSettings(ageGroup: .adult)
+        var second = first; second.ageGroup = .olderAdult
+        controller.save(timeline: try timeline(), settings: first, now: now())
+        controller.save(timeline: try timeline(), settings: second, now: now())
+        await controller.waitForOperations()
+        let reopened = try await TravelDocumentStore(fileURL: file).load()
+        XCTAssertEqual(reopened?.settings, second)
+        XCTAssertEqual(controller.document?.settings, second)
+        XCTAssertEqual(snapshots.count, 2)
+        XCTAssertNil(controller.error)
+        XCTAssertFalse(controller.busy)
+    }
+
+    func testFailedSaveCannotPublishUnsavedGuidance() async throws {
+        let file = url().appendingPathComponent("missing-parent.json")
+        let client = Client(); var published = 0
+        let controller = JetLagController(fileURL: file, client: client, publish: { _ in published += 1 })
+        controller.save(timeline: try timeline(), settings: TravelSettings(), now: now())
+        await controller.waitForOperations()
+        XCTAssertNil(controller.document)
+        XCTAssertNotNil(controller.error)
+        XCTAssertEqual(published, 0)
+        XCTAssertTrue(client.added.isEmpty)
+    }
+
+    func testUnreadableSourceIsPreservedAndStaleAdviceIsCancelled() async throws {
+        let file = url(); defer { try? FileManager.default.removeItem(at: file) }
+        let bytes = Data("unreadable travel document".utf8); try bytes.write(to: file)
+        let client = Client(); client.requests = [.init(id: TravelDelivery.prefix + "old", fire: now())]
+        var snapshots: [TravelWidgetSnapshot?] = []
+        let controller = JetLagController(fileURL: file, client: client, publish: { snapshots.append($0) })
+        controller.refresh(sleeps: [], now: now())
+        await controller.waitForOperations()
+        controller.save(timeline: try timeline(), settings: TravelSettings(), now: now())
+        await controller.waitForOperations()
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+        XCTAssertNotNil(controller.error)
+        XCTAssertTrue(client.requests.isEmpty)
+        XCTAssertEqual(snapshots.count, 1)
+        XCTAssertNil(snapshots[0])
+    }
+
+    func testWidgetFailureDoesNotLeaveObsoleteNotificationsAndSavedPlanRemainsReadable() async throws {
+        let file = url(); defer { try? FileManager.default.removeItem(at: file) }
+        let client = Client(); client.requests = [.init(id: TravelDelivery.prefix + "old", fire: now())]
+        let controller = JetLagController(fileURL: file, client: client, publish: { _ in throw Client.Failure.injected })
+        controller.save(timeline: try timeline(), settings: TravelSettings(), now: now())
+        await controller.waitForOperations()
+        XCTAssertNotNil(controller.error)
+        XCTAssertTrue(client.requests.isEmpty)
+        let saved = try await TravelDocumentStore(fileURL: file).load()
+        XCTAssertNotNil(saved?.plan)
+    }
+
+    func testCorruptImportKeepsPlanAndValidImportDoesNotEnableReminders() async throws {
+        let file = url(); defer { try? FileManager.default.removeItem(at: file) }
+        let client = Client()
+        let controller = JetLagController(fileURL: file, client: client, publish: { _ in })
+        controller.save(timeline: try timeline(), settings: TravelSettings(), now: now())
+        await controller.waitForOperations()
+        let before = try Data(contentsOf: file)
+        controller.importDocument(Data("bad".utf8), now: now())
+        await controller.waitForOperations()
+        XCTAssertEqual(try Data(contentsOf: file), before)
+        var d = try TravelDocumentStore.decode(before); d.settings.notifications = true
+        controller.importDocument(try TravelDocumentStore.encode(d), now: now())
+        await controller.waitForOperations()
+        XCTAssertEqual(controller.document?.settings.notifications, false)
+        XCTAssertEqual(client.permissionRequests, 0)
+    }
+
+    func testNativeTicketEntryRejectsSydneyGapAndResolvesLordHoweHalfHourFold() throws {
+        let syd = try JetLagEntry.place("Australia/Sydney"), lord = try JetLagEntry.place("Australia/Lord_Howe")
+        XCTAssertThrowsError(try JetLagEntry.endpoint("2027-10-03 02:15", place: syd, occurrence: "ask"))
+        XCTAssertThrowsError(try JetLagEntry.endpoint("2027-04-04 01:45", place: lord, occurrence: "ask"))
+        let first = try JetLagEntry.endpoint("2027-04-04 01:45", place: lord, occurrence: "earlier")
+        let last = try JetLagEntry.endpoint("2027-04-04 01:45", place: lord, occurrence: "later")
+        XCTAssertEqual(last.instant.timeIntervalSince(first.instant), 1800)
+        let old = try Place(id: "SIN", name: "Singapore", zoneIdentifier: "Asia/Singapore")
+        XCTAssertEqual(try JetLagEntry.place("Asia/Singapore", preserving: old), old)
+    }
+
+    func testManualCorrectionAndRemovalAffectOnlyTravelInputs() async throws {
+        let file = url(); defer { try? FileManager.default.removeItem(at: file) }
+        let client = Client()
+        let controller = JetLagController(fileURL: file, client: client, publish: { _ in })
+        controller.save(timeline: try timeline(), settings: TravelSettings(), now: now())
+        let first = TravelSleep(start: now().addingTimeInterval(-8 * 3600), end: now(), zoneIdentifier: "Europe/London", manual: true)
+        let corrected = TravelSleep(start: now().addingTimeInterval(-6 * 3600), end: now(), zoneIdentifier: "Europe/London", manual: true)
+        controller.recordSleep(first, now: now())
+        controller.recordSleep(corrected, now: now())
+        await controller.waitForOperations()
+        XCTAssertEqual(controller.document?.sleeps, [corrected])
+        controller.removeTravelSleep(id: corrected.id, now: now())
+        await controller.waitForOperations()
+        XCTAssertEqual(controller.document?.sleeps, [])
+    }
+
+    func testTravelCatalogIsIncludedInTheNativeBundle() {
+        XCTAssertNotEqual(Bundle.main.localizedString(forKey: "Protect sleep. Treat timing as approximate.",
+                                                     value: "missing", table: "JetLag"), "missing")
+    }
+
+    func testColdNotificationTapWaitsForTheNativeShell() {
+        let presenter = NotificationPresenter.shared
+        presenter.onJetLagTapped = nil
+        defer { presenter.onJetLagTapped = nil }
+        presenter.receiveJetLagTap()
+        presenter.receiveJetLagTap()
+        var opens = 0
+        presenter.onJetLagTapped = { opens += 1 }
+        XCTAssertEqual(opens, 1)
+        presenter.receiveJetLagTap()
+        XCTAssertEqual(opens, 2)
+    }
+
+    func testPartialReminderFailureReportsTheActualRemainingCount() async throws {
+        let file = url(); defer { try? FileManager.default.removeItem(at: file) }
+        let client = Client(); client.successfulAddLimit = 1
+        let controller = JetLagController(fileURL: file, client: client, publish: { _ in })
+        controller.save(timeline: try timeline(), settings: TravelSettings(ageGroup: .adult, notifications: true), now: now())
+        await controller.waitForOperations()
+        XCTAssertNotNil(controller.error)
+        XCTAssertEqual(controller.reminderCount, 1)
+        XCTAssertEqual(client.requests.filter { $0.id.hasPrefix(TravelDelivery.prefix) }.count, 1)
+        XCTAssertNotNil(controller.document?.plan)
+    }
+
+    func testForegroundReconcilesPermissionWithoutMovingTheUnchangedSleepPlan() async throws {
+        let file = url(); defer { try? FileManager.default.removeItem(at: file) }
+        let client = Client()
+        let controller = JetLagController(fileURL: file, client: client, publish: { _ in })
+        controller.save(timeline: try timeline(), settings: TravelSettings(ageGroup: .adult, notifications: true), now: now())
+        controller.refresh(sleeps: [], now: now())
+        await controller.waitForOperations()
+        let before = controller.document?.plan
+        XCTAssertTrue(controller.reminderPermission)
+        XCTAssertGreaterThan(controller.reminderCount, 0)
+        client.authorized = false
+        controller.refresh(sleeps: [], now: now(), reconcileDelivery: true)
+        await controller.waitForOperations()
+        XCTAssertFalse(controller.reminderPermission)
+        XCTAssertEqual(controller.reminderCount, 0)
+        XCTAssertEqual(controller.document?.plan, before)
+        XCTAssertEqual(client.permissionRequests, 0)
+    }
+
+    func testUnavailableSleepCachePreservesBankedInputsUntilAnAuthoritativeSnapshotArrives() async throws {
+        let file = url(); defer { try? FileManager.default.removeItem(at: file) }
+        let sleep = TravelSleep(start: now().addingTimeInterval(-8 * 3600), end: now(), zoneIdentifier: "Europe/London")
+        var saved = try TravelDocument(timeline: timeline(), settings: TravelSettings(ageGroup: .adult), sleeps: [sleep])
+        try saved.recalculate(now: now())
+        try await TravelDocumentStore(fileURL: file).save(saved)
+        let client = Client()
+        let controller = JetLagController(fileURL: file, client: client, publish: { _ in })
+        controller.refresh(sleeps: [], now: now(), updateRecordedSleep: false)
+        await controller.waitForOperations()
+        XCTAssertEqual(controller.document?.sleeps, [sleep])
+        XCTAssertEqual(controller.document?.plan?.recordedNights, 1)
+        controller.refresh(sleeps: [], now: now(), updateRecordedSleep: true)
+        await controller.waitForOperations()
+        XCTAssertEqual(controller.document?.sleeps, [])
+        XCTAssertEqual(controller.document?.plan?.recordedNights, 0)
+    }
+}

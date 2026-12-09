@@ -22,6 +22,22 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
     /// is a safe no-op (the tap is simply not routed) rather than a crash if this ever fires before the
     /// root has wired it.
     var onCoachBriefTapped: (() -> Void)?
+    @MainActor private var jetLagTapPending = false
+    @MainActor var onJetLagTapped: (() -> Void)? {
+        didSet { deliverPendingJetLagTap() }
+    }
+
+    /// Retain a cold-launch tap until the gated native shell has installed its receiver.
+    @MainActor func receiveJetLagTap() {
+        jetLagTapPending = true
+        deliverPendingJetLagTap()
+    }
+
+    @MainActor private func deliverPendingJetLagTap() {
+        guard jetLagTapPending, let onJetLagTapped else { return }
+        jetLagTapPending = false
+        onJetLagTapped()
+    }
 
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
@@ -31,9 +47,8 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
         completionHandler([.banner, .sound, .list])
     }
 
-    /// Handle a tap on a delivered notification. Only the scheduled morning-brief category (K5) routes
-    /// anywhere; every other notification (wind-down, smart-alarm, battery/illness) just opens the app
-    /// to wherever it was, matching the pre-K5 behaviour.
+    /// Route the morning brief and experimental travel categories. Alarm, battery and other existing
+    /// notifications retain their normal app-opening behavior.
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
@@ -41,6 +56,9 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
     ) {
         if response.notification.request.content.categoryIdentifier == CoachBriefScheduler.notificationCategoryId {
             onCoachBriefTapped?()
+        }
+        if response.notification.request.content.categoryIdentifier == "noop.jetlag" {
+            Task { @MainActor in self.receiveJetLagTap() }
         }
         completionHandler()
     }
