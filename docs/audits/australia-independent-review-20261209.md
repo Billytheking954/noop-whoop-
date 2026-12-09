@@ -28,7 +28,8 @@ Build 444 adds a session generation to Backfiller and a drain generation to BLEM
 boundary is checked before further effects; cancelled work cannot acknowledge a replacement link,
 poison its failure state, update its counters or consume its queued frames. Source ids are captured
 for each chunk; a source switch invalidates the old session. Metadata-only ends outside an active
-chunk cannot advance the cursor. Disconnect/exit invalidates buffered and awaited work.
+chunk cannot advance the cursor. Disconnect/exit invalidates buffered and awaited work. An active-source change ends the old host
+sync before replacing identity, using an interruption reason that cannot stamp a false successful sync.
 
 An already-submitted database operation may finish under its original source id; this change does
 not claim to cancel committed I/O. It prevents subsequent old-session effects/acknowledgements.
@@ -81,6 +82,16 @@ multi-city features are reference requirements, not copied code or efficacy evid
 Travel widgets and notifications are incomplete in NOOP. Later implementation must use the same
 versioned plan/Now–Next snapshot, cancel obsolete reminders after edits and keep advice separate from
 existing phone/strap wake alarms. No AI, weather, fasting or other unrelated features are included.
+
+## Scientific source cross-check
+
+[CDC Yellow Book: Jet Lag Disorder](https://www.cdc.gov/yellow-book/hcp/travel-air-sea/jet-lag-disorder.html),
+retrieved 9 December 2026, describes light exposure/avoidance relative to circadian timing, direction
+and the number of zones crossed. It reports different average advance/delay rates; those population
+averages do not validate a fixed one-hour schedule for an individual. The dormant NOOP heuristic's
+same daily rate and coarse wake-based light windows are therefore not evidence of personalized
+accuracy. The review adds no medication/supplement advice, measured phase claim, or adaptation promise.
+Clock arithmetic and synthetic tests establish implementation behavior, not physiological efficacy.
 
 ## Status and release constraints
 
