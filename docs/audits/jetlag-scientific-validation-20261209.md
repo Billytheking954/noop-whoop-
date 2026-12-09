@@ -148,6 +148,14 @@ validation rejects out-of-window actions, and an expired widget has no future bo
 pure suite then passed 49 tests and the 1,680-case simulation passed again. The retained before-fix
 log is development evidence; final native/archive results belong to the exact-source build manifest.
 
+A further focused regression demonstrated that a shorter manual sleep correction could lose priority
+to a longer detected block. Manual input now wins independently of array order, and overlapping travel
+inputs are replaced without writing health history. The pure suite passed 50 tests after that fix.
+Native coverage also distinguishes an unavailable health cache from an authoritative empty snapshot:
+saved travel sleep inputs survive initial hydration/read failure, while a later valid snapshot can
+reflect real deletions. Foreground reminder renewal observes permission/capacity changes without
+advancing an unchanged sleep schedule. These behaviors require the final exact-source native result.
+
 The executable simulation covers synthetic London–Singapore–Sydney–Adelaide–Manila–Singapore–London
 tickets over Christmas/January, short sleep, a two-hour mid-journey delay, skipped recommendations,
 four age groups, three device zones and 35 daily recalculations (1,680 cases). It checks clock-zone

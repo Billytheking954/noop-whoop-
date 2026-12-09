@@ -218,4 +218,22 @@ final class JetLagIntegrationTests: XCTestCase {
         XCTAssertEqual(controller.document?.plan, before)
         XCTAssertEqual(client.permissionRequests, 0)
     }
+
+    func testUnavailableSleepCachePreservesBankedInputsUntilAnAuthoritativeSnapshotArrives() async throws {
+        let file = url(); defer { try? FileManager.default.removeItem(at: file) }
+        let sleep = TravelSleep(start: now().addingTimeInterval(-8 * 3600), end: now(), zoneIdentifier: "Europe/London")
+        var saved = try TravelDocument(timeline: timeline(), settings: TravelSettings(ageGroup: .adult), sleeps: [sleep])
+        try saved.recalculate(now: now())
+        try await TravelDocumentStore(fileURL: file).save(saved)
+        let client = Client()
+        let controller = JetLagController(fileURL: file, client: client, publish: { _ in })
+        controller.refresh(sleeps: [], now: now(), updateRecordedSleep: false)
+        await controller.waitForOperations()
+        XCTAssertEqual(controller.document?.sleeps, [sleep])
+        XCTAssertEqual(controller.document?.plan?.recordedNights, 1)
+        controller.refresh(sleeps: [], now: now(), updateRecordedSleep: true)
+        await controller.waitForOperations()
+        XCTAssertEqual(controller.document?.sleeps, [])
+        XCTAssertEqual(controller.document?.plan?.recordedNights, 0)
+    }
 }

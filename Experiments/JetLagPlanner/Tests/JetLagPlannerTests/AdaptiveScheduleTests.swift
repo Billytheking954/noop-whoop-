@@ -219,4 +219,15 @@ final class AdaptiveScheduleTests: XCTestCase {
         XCTAssertThrowsError(try TravelDocumentStore.decode(bytes), "Normal travel loading must remain strict")
         XCTAssertThrowsError(try TravelDocumentStore.decodeImport(Data("{\"version\":1,\"itineraryData\":\"broken\",\"flights\":[],\"rests\":[]}".utf8)))
     }
+
+    func testManualSleepCorrectionTakesPriorityOverALongerDetectedBlock() throws {
+        let now = date("2026-12-23T07:00:00Z")
+        let detected = TravelSleep(start: now.addingTimeInterval(-8 * 3600), end: now, zoneIdentifier: "Europe/London")
+        let corrected = TravelSleep(start: now.addingTimeInterval(-6 * 3600), end: now, zoneIdentifier: "Europe/London", manual: true)
+        for samples in [[detected, corrected], [corrected, detected]] {
+            let p = try AdaptiveSchedule.make(timeline: timeline(), settings: settings(), sleeps: samples, now: now)
+            XCTAssertEqual(p.recordedNights, 1)
+            XCTAssertEqual(p.days.first?.sleepHours, 8.5, "The corrected short night must inform sleep opportunity")
+        }
+    }
 }

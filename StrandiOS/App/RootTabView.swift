@@ -198,7 +198,7 @@ struct RootTabView: View {
             }
         }
         .task {
-            travel.refresh(sleeps: repo.sleeps)
+            travel.refresh(sleeps: repo.sleeps, updateRecordedSleep: repo.loaded && repo.lastRefreshError == nil)
             NotificationPresenter.shared.onJetLagTapped = {
                 selectedTab = 2
                 tabPaths[2].append(MoreDestination.jetLag)
@@ -212,9 +212,17 @@ struct RootTabView: View {
                 await FolderBackup.catchUpIfDue(checkpoint: { await backupRepo.checkpointForBackup() })
             }
         }
-        .onChange(of: repo.refreshSeq) { _, _ in travel.refresh(sleeps: repo.sleeps) }
+        .onChange(of: repo.refreshSeq) { _, _ in
+            travel.refresh(sleeps: repo.sleeps, updateRecordedSleep: repo.loaded && repo.lastRefreshError == nil)
+        }
+        .onChange(of: repo.loaded) { _, _ in
+            travel.refresh(sleeps: repo.sleeps, updateRecordedSleep: repo.loaded && repo.lastRefreshError == nil)
+        }
         .onChange(of: travelScenePhase) { _, phase in
-            if phase == .active { travel.refresh(sleeps: repo.sleeps, reconcileDelivery: true) }
+            if phase == .active {
+                travel.refresh(sleeps: repo.sleeps, reconcileDelivery: true,
+                               updateRecordedSleep: repo.loaded && repo.lastRefreshError == nil)
+            }
         }
         .onOpenURL { url in
             if url.scheme == "noop" && url.host == "jetlag" {

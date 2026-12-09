@@ -22,6 +22,7 @@ final class JetLagController: ObservableObject {
     private var loadFailed = false
     private var refreshKey: String?
     private var cachedSleeps: [CachedSleepSession] = []
+    private var cachedSleepSnapshotAvailable = false
     private var queued = 0
 
     var timeline: JourneyTimeline? { try? document?.timeline() }
@@ -47,13 +48,18 @@ final class JetLagController: ObservableObject {
     }
 
     func waitForOperations() async { await work?.value }
-    func forceRefresh() { refreshKey = nil; refresh(sleeps: cachedSleeps) }
+    func forceRefresh() {
+        refreshKey = nil
+        refresh(sleeps: cachedSleeps, updateRecordedSleep: cachedSleepSnapshotAvailable)
+    }
 
-    func refresh(sleeps: [CachedSleepSession], now: Date = Date(), reconcileDelivery: Bool = false) {
+    func refresh(sleeps: [CachedSleepSession], now: Date = Date(), reconcileDelivery: Bool = false,
+                 updateRecordedSleep: Bool = true) {
         cachedSleeps = sleeps
+        cachedSleepSnapshotAvailable = updateRecordedSleep
         let relevant = sleeps.filter { Double($0.endTs) >= now.timeIntervalSince1970 - 14 * 86400 }
         let raw = relevant.map { "\($0.effectiveStartTs):\($0.endTs)" }.sorted().joined(separator: ",")
-        let key = raw + "|\(Int(now.timeIntervalSince1970 / 86400))|\(TimeZone.current.identifier)"
+        let key = raw + "|\(updateRecordedSleep)|\(Int(now.timeIntervalSince1970 / 86400))|\(TimeZone.current.identifier)"
         // Foreground reconciliation must observe permission/capacity changes and extend the rolling
         // reminder window even when no sleep changed. The engine still reuses its unchanged plan.
         guard key != refreshKey || reconcileDelivery else { return }
@@ -118,7 +124,7 @@ final class JetLagController: ObservableObject {
                 guard var candidate = document else { return }
                 candidate.sleeps.removeAll { old in
                     let overlap = min(old.end, sleep.end).timeIntervalSince(max(old.start, sleep.start))
-                    return old.id == sleep.id || (old.manual && overlap > 0 &&
+                    return old.id == sleep.id || (overlap > 0 &&
                         overlap >= min(old.end.timeIntervalSince(old.start), sleep.end.timeIntervalSince(sleep.start)) * 0.5)
                 }
                 candidate.sleeps.append(sleep)
@@ -175,6 +181,9 @@ final class JetLagController: ObservableObject {
     }
 
     private func observations(for candidate: TravelDocument, now: Date) -> [TravelSleep] {
+        // An unavailable repository cache is not an authoritative empty history. Keep banked travel
+        // inputs until hydration/read recovery succeeds; the engine still ages out stale evidence.
+        guard cachedSleepSnapshotAvailable else { return candidate.sleeps }
         let timeline = try? candidate.timeline()
         let manual = candidate.sleeps.filter(\.manual)
         let records = cachedSleeps.filter {

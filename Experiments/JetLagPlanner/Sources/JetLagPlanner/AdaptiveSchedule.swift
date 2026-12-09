@@ -231,7 +231,11 @@ public enum AdaptiveSchedule {
             cal.timeZone = TimeZone(identifier: sleep.zoneIdentifier ?? homeZone)!
             let c = cal.dateComponents([.year, .month, .day], from: sleep.end)
             let key = "\(c.year!)-\(c.month!)-\(c.day!)-\(cal.timeZone.identifier)"
-            if byDay[key] == nil || byDay[key]!.hours < sleep.hours { byDay[key] = sleep }
+            if let old = byDay[key] {
+                if (sleep.manual && !old.manual) || (sleep.manual == old.manual && sleep.hours > old.hours) {
+                    byDay[key] = sleep
+                }
+            } else { byDay[key] = sleep }
         }
         var nights: [TravelSleep] = []
         for sleep in byDay.values.sorted(by: { $0.end < $1.end }) {
