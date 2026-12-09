@@ -191,7 +191,7 @@ jobs:
           settings = json.loads(pathlib.Path('build/ios-release-settings.json').read_text())
           app_settings, = (item['buildSettings'] for item in settings if item['target'] == 'NOOPiOS')
           assert info['CFBundleShortVersionString'] == widget['CFBundleShortVersionString'] == app_settings['MARKETING_VERSION'] == '12.0.0'
-          assert info['CFBundleVersion'] == widget['CFBundleVersion'] == app_settings['CURRENT_PROJECT_VERSION'] == '443'
+          assert info['CFBundleVersion'] == widget['CFBundleVersion'] == app_settings['CURRENT_PROJECT_VERSION'] == '444'
           assert info['AppGroupIdentifier'] == widget['AppGroupIdentifier'] == app_settings['APP_GROUP_ID'] == 'group.' + os.environ['NOOP_BUNDLE_PREFIX'] + '.noop.staging'
           assert info['CFBundleIdentifier'] == os.environ['NOOP_BUNDLE_PREFIX'] + '.noop'
           assert widget['CFBundleIdentifier'] == info['CFBundleIdentifier'] + '.widgets'
@@ -266,7 +266,7 @@ jobs:
               assert widget['CFBundleIdentifier']==app['CFBundleIdentifier']+'.widgets'
               assert app['UIDeviceFamily']==widget['UIDeviceFamily']==[1]
               assert app['CFBundleShortVersionString']==widget['CFBundleShortVersionString']=='12.0.0'
-              assert app['CFBundleVersion']==widget['CFBundleVersion']=='443'
+              assert app['CFBundleVersion']==widget['CFBundleVersion']=='444'
               assert root+app['CFBundleExecutable'] in names
               assert widgetRoot+widget['CFBundleExecutable'] in names
               assert app['AppGroupIdentifier']==widget['AppGroupIdentifier']=='group.'+os.environ['NOOP_BUNDLE_PREFIX']+'.noop.staging'
