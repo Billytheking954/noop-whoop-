@@ -153,6 +153,30 @@ func isolatedTrendDates(_ points: [TrendPoint]) -> Set<Date> {
     })
 }
 
+struct TrendChartReadout {
+    let date: Date?
+    let point: TrendPoint?
+}
+
+enum TrendChartSelection: Equatable {
+    case latest
+    case reading(Date)
+    case cursor(Date)
+
+    func resolve(in points: [TrendPoint], tolerance: TimeInterval?) -> TrendChartReadout {
+        switch self {
+        case .latest:
+            return TrendChartReadout(date: points.last?.date, point: points.last)
+        case .reading(let date):
+            let point = nearestTrendPoint(to: date, in: points, maximumDistance: 0)
+            return TrendChartReadout(date: date, point: point)
+        case .cursor(let date):
+            let point = nearestTrendPoint(to: date, in: points, maximumDistance: tolerance)
+            return TrendChartReadout(date: point?.date ?? date, point: point)
+        }
+    }
+}
+
 public struct TrendChart: View {
 
     public var points: [TrendPoint]
@@ -169,7 +193,7 @@ public struct TrendChart: View {
     public var yAxisStep: Double?
     public var showsBarValues: Bool
     public var largeSelection: Bool
-    @State private var selectedPoint: TrendPoint?
+    @State private var selection: TrendChartSelection = .latest
 
     /// Optional personal-baseline reference, drawn as a dashed rule UNDER the series.
     ///
@@ -276,7 +300,6 @@ public struct TrendChart: View {
     }
 
     /// The x-position the cursor is hovering, in chart-local coordinates.
-    @State private var hoverX: CGFloat? = nil
 
     /// PERF: a 365-day (or longer) series feeds Swift Charts hundreds of LineMark/AreaMark vertices, each
     /// catmullRom-interpolated — far more than the ~360pt plot has pixels, so most are sub-pixel and pure
@@ -302,13 +325,23 @@ public struct TrendChart: View {
         value.formatted(.number.precision(.fractionLength(0)))
     }
 
-    /// The point nearest a given chart-local x, using the proxy to map back.
-    private func nearestPoint(toX x: CGFloat, proxy: ChartProxy, plot: CGRect) -> TrendPoint? {
-        guard !points.isEmpty else { return nil }
-        // Map the cursor x (relative to the plot area) back to a Date.
-        let relX = x - plot.minX
-        guard let date: Date = proxy.value(atX: relX) else { return nil }
-        return nearestTrendPoint(to: date, in: points, maximumDistance: selectionTolerance)
+    private func updateCursor(_ x: CGFloat?, proxy: ChartProxy, plot: CGRect, retainReading: Bool) {
+        guard let x else {
+            guard case .cursor = selection else { return }
+            let readout = selection.resolve(in: points, tolerance: selectionTolerance)
+            if retainReading, largeSelection, let point = readout.point {
+                selection = .reading(point.date)
+            } else {
+                selection = .latest
+            }
+            return
+        }
+        let bounded = min(max(x, plot.minX), plot.maxX)
+        guard let date: Date = proxy.value(atX: bounded - plot.minX) else {
+            selection = .latest
+            return
+        }
+        selection = .cursor(date)
     }
 
     /// The days the x-axis marks, so the marks and their label format agree about which days are shown.
@@ -348,19 +381,21 @@ public struct TrendChart: View {
 
     private func adjustReading(_ direction: AccessibilityAdjustmentDirection) {
         guard showsHover, !points.isEmpty else { return }
-        let current = selectedPoint.flatMap { point in points.firstIndex { $0.date == point.date } }
+        let current = selection == .latest ? nil : selection.resolve(in: points, tolerance: selectionTolerance).point.flatMap { point in points.firstIndex { $0.date == point.date } }
         let next: Int
         switch direction {
         case .increment: next = min(points.count - 1, (current ?? -1) + 1)
         case .decrement: next = max(0, (current ?? points.count) - 1)
         @unknown default: return
         }
-        selectedPoint = points[next]
+        selection = .reading(points[next].date)
     }
 
     public var body: some View {
         // Resolve against current data so the marker and readout never refer to a removed date.
-        let currentSelection = selectedPoint.flatMap { selected in points.first { $0.date == selected.date } }
+        let readout = selection.resolve(in: points, tolerance: selectionTolerance)
+        let readoutValue = readout.point.map { valueFormat($0.value) }
+            ?? (readout.date == nil ? "—" : String(localized: "No data", bundle: .module))
         // All marks share these styles. Resolve them once per chart update instead of rebuilding
         // the same gradient for every vertex; segment identities and full-resolution data stay intact.
         let stops = gradient.toStops()
@@ -372,10 +407,9 @@ public struct TrendChart: View {
         let barWidth = min(18, max(0.6, 190 / CGFloat(max(1, displayPoints.count))))
         VStack(alignment: .leading, spacing: 8) {
         if largeSelection {
-            let point = currentSelection ?? points.last
             VStack(alignment: .leading, spacing: 3) {
-                Text(point.map { dateFormat($0.date) } ?? "—").font(.headline)
-                Text(point.map { valueFormat($0.value) } ?? "—").font(.title2.bold()).monospacedDigit()
+                Text(readout.date.map(dateFormat) ?? "—").font(.headline)
+                Text(readoutValue).font(.title2.bold()).monospacedDigit()
             }
             .foregroundStyle(StrandPalette.textPrimary)
         }
@@ -504,10 +538,10 @@ public struct TrendChart: View {
             GeometryReader { geo in
                 let plot = proxy.plotRectCompat(in: geo)
                 ZStack(alignment: .topLeading) {
-                    if showsHover, let hx = hoverX,
-                       let cursorDate: Date = proxy.value(atX: hx - plot.minX) {
-                        let sample = nearestTrendPoint(to: cursorDate, in: points, maximumDistance: selectionTolerance)
-                        let x = sample.flatMap { proxy.position(forX: $0.date) }.map { $0 + plot.minX } ?? hx
+                    if showsHover, case .cursor(let cursorDate) = selection,
+                       let cursorX = proxy.position(forX: cursorDate) {
+                        let sample = readout.point
+                        let x = sample.flatMap { proxy.position(forX: $0.date) }.map { $0 + plot.minX } ?? (cursorX + plot.minX)
                         let y = sample.flatMap { proxy.position(forY: $0.value) }.map { $0 + plot.minY }
                         let color = sample.map { barColor?($0.value) ?? StrandPalette.sample(stops: stops, at: unit($0.value)) }
                         CrosshairRule(x: x, height: plot.height)
@@ -515,7 +549,7 @@ public struct TrendChart: View {
                         if let y, let color {
                             HighlightDot(color: color, diameter: 6).position(x: x, y: y)
                         }
-                        if !largeSelection || sample == nil {
+                        if !largeSelection {
                             PositionedTooltip(
                                 anchor: CGPoint(x: x, y: y ?? plot.midY),
                                 container: geo.size,
@@ -543,12 +577,7 @@ public struct TrendChart: View {
                 .contentShape(Rectangle())
                 #if os(iOS)
                 .noopChartScrub(enabled: showsHover && !points.isEmpty) { position in
-                    let x = position.map { min(max($0.x, plot.minX), plot.maxX) }
-                    hoverX = x
-                    if largeSelection, let x, let point = nearestPoint(toX: x, proxy: proxy, plot: plot),
-                       selectedPoint?.date != point.date {
-                        selectedPoint = point
-                    }
+                    updateCursor(position?.x, proxy: proxy, plot: plot, retainReading: true)
                 }
                 #endif
                 .onContinuousHover(coordinateSpace: .local) { phase in
@@ -562,8 +591,8 @@ public struct TrendChart: View {
                     tx.disablesAnimations = true
                     withTransaction(tx) {
                         switch phase {
-                        case .active(let location): hoverX = location.x
-                        case .ended: hoverX = nil
+                        case .active(let location): updateCursor(location.x, proxy: proxy, plot: plot, retainReading: false)
+                        case .ended: updateCursor(nil, proxy: proxy, plot: plot, retainReading: false)
                         }
                     }
                 }
@@ -582,13 +611,12 @@ public struct TrendChart: View {
         // double-announced; the crisp interactive copy passes showsHover:true (default) and speaks.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel.map(Text.init) ?? Text("Trend", bundle: .module))
-        .accessibilityValue(Text(currentSelection.map { "\(dateFormat($0.date)), \(valueFormat($0.value))" } ?? a11ySummary))
+        .accessibilityValue(Text(selection == .latest ? a11ySummary : "\(readout.date.map(dateFormat) ?? "—"), \(readoutValue)"))
         .accessibilityAdjustableAction { adjustReading($0) }
         .accessibilityHidden(!showsHover && accessibilityLabel == nil)
         }
         .onChange(of: points.map(\.date)) { _ in
-            selectedPoint = nil
-            hoverX = nil
+            selection = .latest
         }
     }
 }

@@ -1,4 +1,5 @@
 import StrandDesign
+import StrandAnalytics
 import SwiftUI
 import WhoopStore
 
@@ -27,20 +28,66 @@ enum HostedTrendData {
     /// rather than leaving a new wearer with an empty card.
     static func resolve(days: [DailyMetric],
                         selected: TrendsView.Range,
+                        todayKey: String = Repository.localDayKey(Date()),
                         value: (DailyMetric) -> Double?) -> (points: [TrendPoint], effective: TrendsView.Range) {
         for r in selected.widening {
-            let pts = points(window(days, r), value)
+            let pts = points(window(days, r, todayKey: todayKey), value)
             if !pts.isEmpty { return (pts, r) }
         }
-        return (points(window(days, .all), value), .all)
+        return (points(window(days, .all, todayKey: todayKey), value), .all)
     }
 
     /// The trailing window of `days`, anchored on today's local day exactly as the tab anchors it.
-    private static func window(_ days: [DailyMetric], _ r: TrendsView.Range) -> [DailyMetric] {
-        guard let n = r.days, n > 0 else { return days }
-        let cutoff = Repository.localDayKey(
-            Calendar.current.date(byAdding: .day, value: -(n - 1), to: Date()) ?? Date())
-        return days.filter { $0.day >= cutoff }
+    private static func window(_ days: [DailyMetric], _ r: TrendsView.Range,
+                               todayKey: String) -> [DailyMetric] {
+        let eligible = days.filter { $0.day <= todayKey }
+        guard let n = r.days, n > 0 else { return eligible }
+        let cutoff = Baselines.cutoffKey(todayKey: todayKey, carryDays: n - 1)
+        return eligible.filter { $0.day >= cutoff }
+    }
+
+    struct CalendarComparison: Equatable {
+        let delta: Double
+        let earlierCount: Int
+        let recentCount: Int
+    }
+
+    static func calendarComparison(points: [TrendPoint], todayKey: String,
+                                   days: Int?) -> CalendarComparison? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        guard let today = dayParser.date(from: todayKey),
+              dayParser.string(from: today) == todayKey else { return nil }
+        let end = calendar.startOfDay(for: today)
+        var observations: [Date: Double] = [:]
+        let fixedStart: Date?
+        if let days {
+            guard days >= 4, let start = calendar.date(byAdding: .day, value: 1 - days, to: end)
+            else { return nil }
+            fixedStart = start
+        } else {
+            fixedStart = nil
+        }
+        for point in points where point.value.isFinite {
+            let day = calendar.startOfDay(for: point.date)
+            guard day <= end else { continue }
+            if let fixedStart, day < fixedStart { continue }
+            if let previous = observations[day], previous != point.value { return nil }
+            observations[day] = point.value
+        }
+        guard let start = fixedStart ?? observations.keys.min() else { return nil }
+        let duration = (calendar.dateComponents([.day], from: start, to: end).day ?? 0) + 1
+        let half = duration / 2
+        guard half >= 2,
+              let earlyEnd = calendar.date(byAdding: .day, value: half, to: start),
+              let recentStart = calendar.date(byAdding: .day, value: 1 - half, to: end)
+        else { return nil }
+        let earlier = observations.filter { $0.key < earlyEnd }.sorted { $0.key < $1.key }.map(\.value)
+        let recent = observations.filter { $0.key >= recentStart }.sorted { $0.key < $1.key }.map(\.value)
+        guard earlier.count >= 2, recent.count >= 2 else { return nil }
+        let delta = recent.reduce(0, +) / Double(recent.count) - earlier.reduce(0, +) / Double(earlier.count)
+        guard delta.isFinite else { return nil }
+        return CalendarComparison(delta: delta, earlierCount: earlier.count, recentCount: recent.count)
     }
 
     /// The plotted y-range: the data's own span with a little air, the fixed fallback when there is no

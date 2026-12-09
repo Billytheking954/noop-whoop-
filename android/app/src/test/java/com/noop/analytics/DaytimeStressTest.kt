@@ -495,4 +495,28 @@ class DaytimeStressTest {
             suppressed > normal,
         )
     }
+
+    @Test fun interruptedHighHoursDoNotTriggerSustainedHigh() {
+        val hr = (8..10).flatMap { hourHr(it, 58) } +
+            hourHr(13, 120) + hourHr(15, 125) + hourHr(16, 130)
+        val result = DaytimeStress.analyze(hr, emptyList())
+        assertEquals(3, result.hours.count { (it.level ?: 0.0) >= DaytimeStress.highBandFloor })
+        assertEquals(2, result.sustainedRun)
+        assertFalse(result.sustainedHigh)
+    }
+
+    @Test fun consecutiveRunAndFreshnessMatchSwift() {
+        fun point(hour: Int, level: Double?, masked: Boolean = false) =
+            DaytimeStress.HourPoint(hour, hour * 3600L, level, 90.0, null, masked)
+        val high = listOf(point(9, 2.1), point(10, 2.4), point(11, 2.3))
+        assertEquals(3, DaytimeStress.consecutiveHighHours(high))
+        assertEquals(1, DaytimeStress.consecutiveHighHours(listOf(high[0], high[1], point(12, 2.3))))
+        assertEquals(1, DaytimeStress.consecutiveHighHours(listOf(high[0], point(10, null), high[2])))
+        assertEquals(1, DaytimeStress.consecutiveHighHours(listOf(high[0], point(10, null, true), high[2])))
+        assertEquals(0, DaytimeStress.consecutiveHighHours(listOf(high[0], high[1], point(11, null))))
+        val result = DaytimeStress.Result(high, true, 3, 2.27, high[1])
+        assertTrue(result.isCurrentSustainedHigh(11 * 3600L + 1800, 0))
+        assertFalse(result.isCurrentSustainedHigh(12 * 3600L, 0))
+    }
+
 }

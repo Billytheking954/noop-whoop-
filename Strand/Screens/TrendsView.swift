@@ -121,6 +121,7 @@ struct TrendsView: View {
         var effective: Range
         var widened: Bool
         var caption: String
+        var comparison: HostedTrendData.CalendarComparison?
     }
 
     private struct ResolvedMetrics {
@@ -161,26 +162,29 @@ struct TrendsView: View {
     }
 
     private var resolvedMetrics: ResolvedMetrics {
-        resolvedCache.get(repo: repo, range: range, restRevision: sleepPerfRevision,
-                          day: Repository.localDayKey(Date()), locale: locale.identifier) {
-            ResolvedMetrics(recovery: resolve { $0.recovery },
-                            hrv: resolve { $0.avgHrv },
-                            rhr: resolve { $0.restingHr.map(Double.init) },
-                            strain: resolve { $0.strain },
-                            rest: resolve { sleepPerfByDay[$0.day] })
+        let todayKey = Repository.localDayKey(Date())
+        return resolvedCache.get(repo: repo, range: range, restRevision: sleepPerfRevision,
+                                 day: todayKey, locale: locale.identifier) {
+            ResolvedMetrics(recovery: resolve(todayKey: todayKey) { $0.recovery },
+                            hrv: resolve(todayKey: todayKey) { $0.avgHrv },
+                            rhr: resolve(todayKey: todayKey) { $0.restingHr.map(Double.init) },
+                            strain: resolve(todayKey: todayKey) { $0.strain },
+                            rest: resolve(todayKey: todayKey) { sleepPerfByDay[$0.day] })
         }
     }
 
-    private func resolve(_ value: (DailyMetric) -> Double?) -> ResolvedMetric {
+    private func resolve(todayKey: String, _ value: (DailyMetric) -> Double?) -> ResolvedMetric {
         // Find the smallest range ≥ selected whose window has ≥1 point, keeping
         // that window's points so we don't re-filter to read them back.
         // The windowing lives in `HostedTrendData` so the Today host cards resolve EXACTLY as this tab
         // does. Shared rather than copied: the widening fallback is what a wearer with two weeks of
         // history depends on, and a second implementation would drift the moment either side was tuned.
-        let r = HostedTrendData.resolve(days: repo.days, selected: range, value: value)
+        let r = HostedTrendData.resolve(days: repo.days, selected: range, todayKey: todayKey, value: value)
         return ResolvedMetric(points: r.points, effective: r.effective,
                               widened: r.effective != range,
-                              caption: caption(count: r.points.count, eff: r.effective))
+                              caption: caption(count: r.points.count, eff: r.effective),
+                              comparison: HostedTrendData.calendarComparison(points: r.points, todayKey: todayKey,
+                                                                              days: r.effective.days))
     }
 
     /// Caption text from an already-resolved count + effective range. Mirrors
@@ -206,25 +210,12 @@ struct TrendsView: View {
         return pts.map(\.value).reduce(0, +) / Double(pts.count)
     }
 
-    /// The window's trend as a signed mean-of-recent-half minus mean-of-earlier-half. Drives a
-    /// TrendChip so the card reads its direction at a glance, like Today's deltas. nil for a window
-    /// too short to split. `higherIsBetter == nil` (e.g. Effort) keeps the chip neutral.
-    private func periodChange(_ pts: [TrendPoint]) -> Double? {
-        guard pts.count >= 4 else { return nil }
-        let mid = pts.count / 2
-        let earlier = pts.prefix(mid).map(\.value)
-        let recent = pts.suffix(pts.count - mid).map(\.value)
-        guard !earlier.isEmpty, !recent.isEmpty else { return nil }
-        let e = earlier.reduce(0, +) / Double(earlier.count)
-        let r = recent.reduce(0, +) / Double(recent.count)
-        return r - e
-    }
-
     /// A TrendChip for a window's period change, coloured green/rose by whether the move is good for
     /// THIS metric (`higherIsBetter`); neutral when direction has no valence or the change is flat.
     @ViewBuilder
-    private func changeChip(_ pts: [TrendPoint], higherIsBetter: Bool?, fmt: @escaping (Double) -> String) -> some View {
-        if let d = periodChange(pts), abs(d) > 0.0001 {
+    private func changeChip(_ comparison: HostedTrendData.CalendarComparison?, higherIsBetter: Bool?, fmt: @escaping (Double) -> String) -> some View {
+        if let comparison, abs(comparison.delta) > 0.0001 {
+            let d = comparison.delta
             let sign = d >= 0 ? "+" : "−"
             let deltaText = "\(sign)\(fmt(abs(d)))"
             let color: Color = {
@@ -239,6 +230,9 @@ struct TrendsView: View {
                     .font(StrandFont.footnote)
                     .foregroundStyle(StrandPalette.textTertiary)
                 TrendChip(text: deltaText, color: color)
+                (Text("Days") + Text(verbatim: " \(comparison.earlierCount) → \(comparison.recentCount)"))
+                    .font(StrandFont.footnote)
+                    .foregroundStyle(StrandPalette.textTertiary)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: "\(String(localized: "Trend")): \(deltaText)"))
@@ -632,7 +626,7 @@ struct TrendsView: View {
                 rangeBar(recovery: metrics.rest)
                 metricChart(
                     title: "Rest", unit: "%", accessibilityTitle: FeaturedScore.rest.title,
-                    metricKey: "sleep_performance", points: metrics.rest.points,
+                    metricKey: "sleep_performance", points: metrics.rest.points, comparison: metrics.rest.comparison,
                     gradient: gradient(StrandPalette.restColor), tip: StrandPalette.restColor,
                     tint: StrandPalette.restColor, higherIsBetter: true, range: 0...106,
                     fmt: { "\(Int($0.rounded()))" }
@@ -642,7 +636,7 @@ struct TrendsView: View {
                 metricChart(
                     title: "Effort", unit: "/ \(UnitFormatter.effortScaleMax(effortScale))",
                     accessibilityTitle: FeaturedScore.effort.title,
-                    metricKey: "strain", points: metrics.strain.points,
+                    metricKey: "strain", points: metrics.strain.points, comparison: metrics.strain.comparison,
                     gradient: gradient(StrandPalette.effortColor), tip: StrandPalette.effortColor,
                     tint: StrandPalette.effortColor, higherIsBetter: nil,
                     range: valueRange(metrics.strain.points, fallback: 0...100),
@@ -691,7 +685,7 @@ struct TrendsView: View {
                             ("Low", pts.map(\.value).min().map { "\(Int($0.rounded()))" } ?? "—"),
                             ("Days", "\(pts.count)"),
                         ])
-                        changeChip(pts, higherIsBetter: true, fmt: { "\(Int($0.rounded()))" })
+                        changeChip(recovery.comparison, higherIsBetter: true, fmt: { "\(Int($0.rounded()))" })
                     }
                 }
             }
@@ -722,7 +716,7 @@ struct TrendsView: View {
                     title: "Heart rate variability", unit: "ms",
                     accessibilityTitle: String(localized: "Heart rate variability"),
                     metricKey: "hrv",
-                    points: hrvPts,
+                    points: hrvPts, comparison: hrv.comparison,
                     gradient: gradient(StrandPalette.metricPurple),
                     tip: StrandPalette.metricPurple,
                     tint: nil,
@@ -734,7 +728,7 @@ struct TrendsView: View {
                     title: "Resting heart rate", unit: "bpm",
                     accessibilityTitle: String(localized: "Resting heart rate"),
                     metricKey: "rhr",
-                    points: rhrPts,
+                    points: rhrPts, comparison: rhr.comparison,
                     gradient: gradient(StrandPalette.metricRose),
                     tip: StrandPalette.metricRose,
                     tint: nil,
@@ -755,6 +749,7 @@ struct TrendsView: View {
         // MetricCatalog key this small-multiple taps through to (its full MetricDetailView).
         metricKey: String,
         points pts: [TrendPoint],
+        comparison: HostedTrendData.CalendarComparison?,
         subtitle: String? = nil,
         gradient: Gradient,
         tip: Color,
@@ -788,7 +783,7 @@ struct TrendsView: View {
                         ("Min", pts.map(\.value).min().map(fmt) ?? "—"),
                         ("Max", pts.map(\.value).max().map(fmt) ?? "—"),
                     ])
-                    changeChip(pts, higherIsBetter: higherIsBetter, fmt: fmt)
+                    changeChip(comparison, higherIsBetter: higherIsBetter, fmt: fmt)
                 }
             }
         )
