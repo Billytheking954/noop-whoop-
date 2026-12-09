@@ -216,7 +216,10 @@ final class JetLagController: ObservableObject {
         do {
             reminderCount = try await JetLagNotifications.reconcile(plan: candidate.plan,
                 enabled: candidate.settings.notifications, now: now, client: client)
-        } catch { failure = error }
+        } catch {
+            reminderCount = await client.pending().filter { $0.id.hasPrefix(TravelDelivery.prefix) }.count
+            failure = error
+        }
         if let plan = candidate.plan, let last = try candidate.timeline().itinerary.flights.last {
             do {
                 try publish(TravelWidgetSnapshot(plan: plan, destination: last.arrival.place.name,

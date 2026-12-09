@@ -12,12 +12,13 @@ final class JetLagIntegrationTests: XCTestCase {
         var removed: [String] = []
         var added: [TravelReminder] = []
         var failAdd = false
+        var successfulAddLimit: Int?
         func isAuthorized() async -> Bool { authorized }
         func requestPermission() async throws -> Bool { permissionRequests += 1; return authorized }
         func pending() async -> [JetLagPendingRequest] { requests }
         func remove(_ ids: [String]) { removed += ids; requests.removeAll { ids.contains($0.id) } }
         func add(_ r: TravelReminder) async throws {
-            if failAdd { throw Failure.injected }
+            if failAdd || successfulAddLimit.map({ added.count >= $0 }) == true { throw Failure.injected }
             added.append(r); requests.removeAll { $0.id == r.id }
             requests.append(JetLagPendingRequest(id: r.id, fire: r.fire))
         }
@@ -185,5 +186,17 @@ final class JetLagIntegrationTests: XCTestCase {
         XCTAssertEqual(opens, 1)
         presenter.receiveJetLagTap()
         XCTAssertEqual(opens, 2)
+    }
+
+    func testPartialReminderFailureReportsTheActualRemainingCount() async throws {
+        let file = url(); defer { try? FileManager.default.removeItem(at: file) }
+        let client = Client(); client.successfulAddLimit = 1
+        let controller = JetLagController(fileURL: file, client: client, publish: { _ in })
+        controller.save(timeline: try timeline(), settings: TravelSettings(ageGroup: .adult, notifications: true), now: now())
+        await controller.waitForOperations()
+        XCTAssertNotNil(controller.error)
+        XCTAssertEqual(controller.reminderCount, 1)
+        XCTAssertEqual(client.requests.filter { $0.id.hasPrefix(TravelDelivery.prefix) }.count, 1)
+        XCTAssertNotNil(controller.document?.plan)
     }
 }
