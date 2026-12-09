@@ -1,6 +1,10 @@
 import XCTest
 import StrandDesign
+#if os(iOS)
+@testable import NOOPiOS
+#else
 @testable import Strand
+#endif
 
 final class CalendarTrendComparisonTests: XCTestCase {
     private func point(_ day: Int, _ value: Double) -> TrendPoint {

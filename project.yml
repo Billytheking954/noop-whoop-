@@ -273,6 +273,7 @@ targets:
       - StrandTests/StandardHRLifecyclePersistenceTests.swift
       - StrandTests/BackgroundTaskIdentityTests.swift
       - StrandTests/PendingConnectReplayTests.swift
+      - StrandTests/CalendarTrendComparisonTests.swift
     dependencies:
       - target: NOOPiOS
       - package: JetLagPlanner

@@ -109,4 +109,34 @@ class RecoveryRhrBaselineUsableTest {
         assertTrue(lines.any { it.contains("charge term rhr ") })
         assertTrue(lines.any { it.contains("charge baseline rhr ") })
     }
+
+    @Test fun unusableOptionalBaselinesAreAbsentAcrossScoreRowsAndTrace() {
+        val bad = state(14.0, 1.0, BaselineStatus.CALIBRATING, 0)
+        val stale = state(14.0, 1.0, BaselineStatus.STALE, 20)
+        val good = state(14.0, 1.0, BaselineStatus.TRUSTED, 20)
+        fun score(resp: BaselineState?, effort: BaselineState?) = RecoveryScorer.recovery(
+            hrv = 55.0, rhr = 62.0, resp = 18.0, hrvBaseline = hrvBase,
+            rhrBaseline = null, respBaseline = resp, sleepPerf = null,
+            effortBaseline = effort, priorDayEffort = 60.0,
+        )
+        fun rows(resp: BaselineState?) = RecoveryDrivers.chargeDrivers(
+            hrv = 55.0, rhr = 62.0, resp = 18.0, hrvBaseline = hrvBase,
+            rhrBaseline = null, respBaseline = resp, sleepPerf = null,
+        )
+        val expected = score(null, null)!!
+        for (invalid in listOf(bad, stale)) {
+            assertEquals(expected, score(invalid, null)!!, 1e-12)
+            assertEquals(expected, score(null, invalid)!!, 1e-12)
+            assertEquals(rows(null), rows(invalid))
+            val (traced, lines) = RecoveryScorerTrace.recoveryTrace(
+                hrv = 55.0, rhr = 62.0, resp = 18.0, hrvBaseline = hrvBase,
+                rhrBaseline = null, respBaseline = invalid, sleepPerf = null,
+            )
+            assertEquals(expected, traced!!, 1e-12)
+            assertFalse(lines.any { it.contains("charge term resp ") || it.contains("charge baseline resp ") })
+        }
+        assertNotEquals(expected, score(good, null)!!, 1e-9)
+        assertNotEquals(expected, score(null, good)!!, 1e-9)
+    }
+
 }

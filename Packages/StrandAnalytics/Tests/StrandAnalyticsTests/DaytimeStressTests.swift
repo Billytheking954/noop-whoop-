@@ -549,4 +549,14 @@ final class DaytimeStressTests: XCTestCase {
         XCTAssertFalse(result.isCurrentSustainedHigh(at: 12 * 3600, tzOffsetSeconds: 0))
     }
 
+
+    func testInterruptedHighHoursDoNotTriggerSustainedHigh() {
+        let hr = (8...10).flatMap { hourHR($0, bpm: 58) }
+            + hourHR(13, bpm: 120) + hourHR(15, bpm: 125) + hourHR(16, bpm: 130)
+        let result = DaytimeStress.analyze(hr: hr, rr: [])
+        XCTAssertEqual(result.hours.filter { ($0.level ?? 0) >= DaytimeStress.highBandFloor }.count, 3)
+        XCTAssertEqual(result.sustainedRun, 2)
+        XCTAssertFalse(result.sustainedHigh)
+    }
+
 }
