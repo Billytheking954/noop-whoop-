@@ -691,7 +691,17 @@ private fun StressDaytimeSection(
         StressTotalsBar(day)
 
         // Sustained-high suggestion — only when the recent run stays in the HIGH band.
-        if (day.sustainedHigh) SustainedBreatheCard(day, onBreathe)
+        if (day.sustainedHigh) {
+            var now by remember { mutableStateOf(System.currentTimeMillis() / 1000L) }
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                while (true) {
+                    now = System.currentTimeMillis() / 1000L
+                    kotlinx.coroutines.delay(60_000L)
+                }
+            }
+            val offset = ZoneId.systemDefault().rules.getOffset(Instant.ofEpochSecond(now)).totalSeconds.toLong()
+            if (day.isCurrentSustainedHigh(now, offset)) SustainedBreatheCard(day, onBreathe)
+        }
     }
 }
 

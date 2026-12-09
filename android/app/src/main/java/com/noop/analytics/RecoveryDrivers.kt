@@ -123,8 +123,8 @@ object RecoveryDrivers {
         // synthetic midpoint while the headline excluded it. Normalised once here so every use below,
         // score and row alike, sees the same thing. Named rather than shadowing the parameter, which
         // would warn.
-        val rhrB = rhrBaseline?.takeIf { it.usable }
-        val respB = respBaseline?.takeIf { it.usable }
+        val rhrB = RecoveryScorer.eligibleBaseline(rhrBaseline)
+        val respB = RecoveryScorer.eligibleBaseline(respBaseline)
         val full = RecoveryScorer.recovery(
             hrv = hrv, rhr = rhr, resp = resp,
             hrvBaseline = hrvBaseline, rhrBaseline = rhrB,

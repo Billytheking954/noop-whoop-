@@ -216,9 +216,9 @@ object DaytimeStress {
     data class Result(
         /** Waking-hour timeline, earliest → latest. Hours with no signal carry level == null. */
         val hours: List<HourPoint>,
-        /** True when the most recent [sustainedHours] SCORED hours all sit in the HIGH band. */
+        /** True when the latest available consecutive hours form the required HIGH run. */
         val sustainedHigh: Boolean,
-        /** Count of trailing high hours backing [sustainedHigh] (0 when not sustained). */
+        /** Count of consecutive trailing high hours, including runs below the flag threshold. */
         val sustainedRun: Int,
         /** Mean stress across the SCORED hours, or null when none were scorable. */
         val dayMean: Double?,
@@ -262,6 +262,15 @@ object DaytimeStress {
     ) {
         /** The scored hours only (level non-null), in time order. */
         val scored: List<HourPoint> get() = hours.filter { it.level != null }
+
+        /** Swift twin: `isCurrentSustainedHigh`. */
+        fun isCurrentSustainedHigh(timestamp: Long, tzOffsetSeconds: Long): Boolean {
+            if (!sustainedHigh) return false
+            val latest = hours.lastOrNull() ?: return false
+            val local = timestamp + tzOffsetSeconds
+            val expected = floorDiv(local, bucketSeconds) * bucketSeconds - tzOffsetSeconds
+            return latest.startTs == expected
+        }
 
         companion object {
             /** Empty read — used when the day had no usable intraday HR at all. */
@@ -557,15 +566,7 @@ object DaytimeStress {
         }
 
         // Missing, masked and non-adjacent hours break the run.
-        var run = 0
-        var expected = points.last().startTs
-        for (point in points.asReversed()) {
-            val level = point.level
-            if (point.startTs != expected || point.maskedForActivity ||
-                level == null || !level.isFinite() || level < highBandFloor) break
-            run += 1
-            expected -= bucketSeconds
-        }
+        val run = consecutiveHighHours(points)
         val sustained = run >= sustainedHours
 
         val dayMean = mean(scored.map { it.second })
@@ -580,6 +581,20 @@ object DaytimeStress {
             timeline = timeline,
             activityMaskedHours = activityMaskedHours,
             highStressMinutes = highStressMinutes, hrOnlyFallback = hrOnlyFallback)
+    }
+
+    /** Swift twin: `DaytimeStress.consecutiveHighHours`. */
+    internal fun consecutiveHighHours(points: List<HourPoint>): Int {
+        var expected = points.lastOrNull()?.startTs ?: return 0
+        var run = 0
+        for (point in points.asReversed()) {
+            val level = point.level
+            if (point.startTs != expected || point.maskedForActivity ||
+                level == null || !level.isFinite() || level < highBandFloor) break
+            run += 1
+            expected -= bucketSeconds
+        }
+        return run
     }
 
     // MARK: - Helpers

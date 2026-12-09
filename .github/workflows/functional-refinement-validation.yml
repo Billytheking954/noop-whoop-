@@ -18,6 +18,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  derive-parity-metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Derive reviewed parity snapshots in a disposable tree
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/parity-refresh" "$GITHUB_SHA"
+          cd "$RUNNER_TEMP/parity-refresh"
+          python3 Tools/parity_ledger.py --refresh-derived --migrate-authority --base be094234552cc9238587a2d82560e9c54922270b
+          python3 Tools/parity_ratchet.py --offline --migrate-authority --base be094234552cc9238587a2d82560e9c54922270b
+          python3 -m unittest discover -s Tools -p 'test_parity_governance_acceptance.py'
+          python3 - <<'PY'
+          import json, pathlib
+          for name in ('parity_twin_map.json', 'parity_ledger_baseline.json'):
+              print('REVIEWED_PARITY_SNAPSHOT ' + name + ' ' + json.dumps(json.loads((pathlib.Path('Tools') / name).read_text()), separators=(',', ':')))
+          PY
+      - name: Upload reviewed candidate snapshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: reviewed-parity-metadata
+          path: |
+            ${{ runner.temp }}/parity-refresh/Tools/parity_twin_map.json
+            ${{ runner.temp }}/parity-refresh/Tools/parity_ledger_baseline.json
+          if-no-files-found: error
+
   tools:
     runs-on: ubuntu-latest
     timeout-minutes: 30

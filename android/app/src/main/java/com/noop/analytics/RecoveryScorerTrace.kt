@@ -74,8 +74,8 @@ object RecoveryScorerTrace {
         // rhrZ and the saturation guard, not only through recovery(). recovery() now drops an
         // unusable one, so without the same gate here the trace would list an rhr term the score
         // did not use, which is precisely the divergence the line below promises cannot happen.
-        val rhrB = rhrBaseline?.takeIf { it.usable }
-        val respB = respBaseline?.takeIf { it.usable }
+        val rhrB = RecoveryScorer.eligibleBaseline(rhrBaseline)
+        val respB = RecoveryScorer.eligibleBaseline(respBaseline)
 
         // The score the dashboard reads, verbatim, so the trace cannot diverge from it.
         val score = RecoveryScorer.recovery(
