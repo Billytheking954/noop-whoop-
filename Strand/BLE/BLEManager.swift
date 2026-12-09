@@ -927,6 +927,7 @@ public final class BLEManager: NSObject, ObservableObject {
     private var backfillFrameQueue: [[UInt8]] = []
     /// True while the drain task is running (prevents a second drain task from launching).
     private var backfillDraining = false
+    private var backfillDrainGeneration: UInt64 = 0
     /// Keep each main-actor drain slice small enough that SwiftUI can process input/paint between slices.
     private static let backfillDrainBatchSize = 12
 
@@ -2045,14 +2046,12 @@ public final class BLEManager: NSObject, ObservableObject {
     /// WHOOP↔WHOOP switch via the registry). Only the `SourceCoordinator` calls this, and only when a
     /// DIFFERENT registered WHOOP becomes active — the single-WHOOP path leaves the seeded "my-whoop" id
     /// in place (bootstrapStore set it; this is never called), so that path is byte-for-byte unchanged.
-    /// Sets the manager's `deviceId` AND re-points the in-flight Collector/Backfiller so the very next
-    /// flush / standard-HR persist / historical finishChunk attributes new samples to the new id —
-    /// without waiting for a relaunch or a full strap-switch store rebuild. The Collector reads
-    /// `deviceId` at persist time (live + 0x2A37 standard-HR paths) and the Backfiller at finishChunk,
-    /// so updating their mutable `deviceId` here is sufficient. Additive: nothing on the single-WHOOP
-    /// path invokes it, so with one WHOOP the id stays "my-whoop" throughout.
+    /// Sets the source for future live/history writes. End an active historical offload
+    /// before changing identity so its invalidated awaits cannot report a successful sync
+    /// or attribute buffered frames to the replacement source.
     public func setActiveDeviceId(_ id: String) {
         guard !id.isEmpty else { return }
+        if deviceId != id { exitBackfilling(reason: "active source changed") }
         deviceId = id
         collector?.deviceId = id
         backfiller?.deviceId = id
@@ -2554,6 +2553,9 @@ public final class BLEManager: NSObject, ObservableObject {
         // #42/#364: consecutiveAutoContinues > 0 means this offload is re-kicked after an EARLIER session in
         // the same burst banked rows — tell the backfiller so its no-cursor END reads as "caught up", not
         // "no banked history / charge to 100%". A fresh offload (count 0) keeps the honest guidance.
+        backfillDrainGeneration &+= 1
+        backfillFrameQueue.removeAll(keepingCapacity: true)
+        backfillDraining = false
         backfiller.begin(family: selectedModel.deviceFamily, continuedAfterRows: consecutiveAutoContinues > 0)
         backfilling = true
         state.backfilling = true
@@ -2582,17 +2584,20 @@ public final class BLEManager: NSObject, ObservableObject {
         backfillFrameQueue.append(frame)
         guard !backfillDraining else { return }
         backfillDraining = true
-        Task { @MainActor in await drainBackfillFrames() }
+        let generation = backfillDrainGeneration
+        Task { @MainActor in await drainBackfillFrames(generation: generation) }
     }
 
-    private func drainBackfillFrames() async {
-        while !backfillFrameQueue.isEmpty {
+    private func drainBackfillFrames(generation: UInt64) async {
+        while generation == backfillDrainGeneration, !backfillFrameQueue.isEmpty {
             let count = min(Self.backfillDrainBatchSize, backfillFrameQueue.count)
             let batch = Array(backfillFrameQueue.prefix(count))
             backfillFrameQueue.removeFirst(count)
 
             for f in batch {
+                guard generation == backfillDrainGeneration else { return }
                 await backfiller?.ingest(f)
+                guard generation == backfillDrainGeneration else { return }
                 afterBackfillIngest()
                 if !backfilling {
                     backfillFrameQueue.removeAll(keepingCapacity: true)
@@ -2604,7 +2609,7 @@ public final class BLEManager: NSObject, ObservableObject {
                 await Task.yield()
             }
         }
-        backfillDraining = false
+        if generation == backfillDrainGeneration { backfillDraining = false }
     }
 
     /// Called after every Backfiller.ingest completes. If the Backfiller has consumed all
@@ -2698,6 +2703,9 @@ public final class BLEManager: NSObject, ObservableObject {
 
     private func exitBackfilling(reason: String) {
         guard backfilling else { return }
+        backfillDrainGeneration &+= 1
+        backfillDraining = false
+        backfiller?.timeoutFired()
         backfilling = false
         state.backfilling = false
         // #174: a backfill just ended. Start (or extend) the deep-packet cooldown from this instant so
@@ -6315,8 +6323,10 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
         state.sustainedEmptyOffload = false
         backfillTimeout?.cancel()
         backfillTimeout = nil
+        backfillDrainGeneration &+= 1
         backfillFrameQueue.removeAll()
         backfillDraining = false
+        backfiller?.timeoutFired()
         backfillTimer?.cancel()
         backfillTimer = nil
         keepAliveTimer?.cancel()

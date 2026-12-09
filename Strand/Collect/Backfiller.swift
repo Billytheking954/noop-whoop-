@@ -39,11 +39,13 @@ final class Backfiller {
     typealias Extractor = ([ParsedFrame], Int, Int, DeviceFamily, Int?, Int?) -> Streams
 
     private let store: BackfillStoreWriting
-    /// Device id offloaded chunks persist under. MUTABLE so a WHOOP↔WHOOP switch
-    /// (BLEManager.setActiveDeviceId) re-attributes the next finishChunk persist immediately, rather
-    /// than freezing the id captured at construction. Single-WHOOP never switches, so this stays
-    /// "my-whoop" exactly as a `let` would have.
-    var deviceId: String
+    /// Active source for future offloads. Switching source invalidates buffered/in-flight
+    /// session work; a chunk already submitted to storage retains its captured original id.
+    var deviceId: String {
+        didSet { if oldValue != deviceId { timeoutFired() } }
+    }
+    // Awaited persistence from an ended offload must never acknowledge a later link.
+    private var sessionGeneration: UInt64 = 0
     /// Confirms one HISTORY_END chunk to the strap. Carries both the trim cursor (= first u32
     /// of end_data, used for the `strap_trim` cursor) and the 8-byte `end_data` (= the raw
     /// HISTORY_END metadata.data[10:18]) that the high-freq-sync ack form requires verbatim.
@@ -319,6 +321,7 @@ final class Backfiller {
     /// chunkOpen starts TRUE: the high-freq-sync biometric replay streams records immediately and
     /// sends one HISTORY_START then repeated HISTORY_ENDs, so we must accumulate from the outset.
     func begin(family: DeviceFamily, continuedAfterRows: Bool = false) {
+        sessionGeneration &+= 1
         self.family = family
         self.continuedAfterRows = continuedAfterRows
         isBackfilling = true
@@ -361,12 +364,14 @@ final class Backfiller {
     func ingest(_ frame: [UInt8]) async {
         switch classifyHistoricalMeta(parseFrame(frame, family: family)) {
         case .start:
+            sessionGeneration &+= 1
             isBackfilling = true
             chunk.removeAll(keepingCapacity: true)
             chunkOpen = true
         case .end(let unix, let trim):
             await finishChunk(unix: unix, trim: trim, endFrame: frame)
         case .complete:
+            sessionGeneration &+= 1
             isBackfilling = false
             chunk.removeAll(keepingCapacity: true)
             chunkOpen = false
@@ -582,7 +587,10 @@ final class Backfiller {
     }
 
     private func finishChunk(unix: UInt32, trim: UInt32, endFrame: [UInt8]) async {
-        guard let endData = Backfiller.endData(from: endFrame, family: family) else { return }
+        guard isBackfilling, chunkOpen,
+              let endData = Backfiller.endData(from: endFrame, family: family) else { return }
+        let generation = sessionGeneration
+        let chunkDeviceId = deviceId
 
         // #773: corrupt future-RTC detection. A HISTORY_END carries the strap's own clock; a genuine offload
         // is always PAST-dated (it's banked history), so an end dated days into the future can only be a
@@ -631,6 +639,7 @@ final class Backfiller {
                 let rejected = rejectedHistoricalRecords(frames, family: fam)
                 return DecodedChunk(parsed: parsed, decoded: decoded, rejected: rejected)
             }.value
+            guard generation == sessionGeneration, isBackfilling else { return }
             let parsed = d.parsed
             // #1008: per-chunk clock basis + R-R packing. The session summary logs only the FIRST chunk's
             // correlation, which cannot show the offset moving across a long offload nor separate "the same
@@ -855,9 +864,11 @@ final class Backfiller {
             // has already absorbed part of it.
             let rrCensus = RrEmissionStats.compute(decoded.rr.map { (ts: $0.ts, rrMs: $0.rrMs) })
             do {
-                counts = try await store.insert(decoded, deviceId: deviceId)
+                counts = try await store.insert(decoded, deviceId: chunkDeviceId)
+                guard generation == sessionGeneration, isBackfilling else { return }
                 onBankedOffload(counts)
             } catch {
+                guard generation == sessionGeneration, isBackfilling else { return }
                 // Diag (#601): the decoded rows couldn't be written — this is the "history stalls but live HR
                 // works" class. We return WITHOUT acking so the strap keeps this chunk and re-sends it next
                 // session (no data loss), but a silent return left a strap log with no trace of the stall.
@@ -897,7 +908,7 @@ final class Backfiller {
             // chunk (no setCursor, no ack) so the strap re-sends it next session — no data loss
             // either way. (A full archive is reported as success by the sink; we still ack.)
             if !rejected.isEmpty, let rejectedSink {
-                guard rejectedSink(rejected, trim, family) else {
+                guard rejectedSink(rejected, trim, fam) else {
                     log?("Backfill: rejected-frame archive failed (trim=\(trim)) — holding ack so the strap re-sends.")
                     persistStalled = true   // #57
                     return
@@ -908,8 +919,8 @@ final class Backfiller {
             // chunk is still durably committed (decoded) so the trim is safe to advance + ack.
             if enableRawCapture {
                 let meta = RawBatchMeta(
-                    batchId: "hist-\(deviceId)-\(trim)",
-                    deviceId: deviceId,
+                    batchId: "hist-\(chunkDeviceId)-\(trim)",
+                    deviceId: chunkDeviceId,
                     clockRef: ref,
                     capturedAt: Int(Date().timeIntervalSince1970),
                     startTs: ref.wall,
@@ -917,6 +928,7 @@ final class Backfiller {
                     frameCount: frames.count,
                     byteSize: frames.reduce(0) { $0 + $1.count })
                 do { try await store.enqueueRawBatch(meta, frames: frames) } catch {
+                    guard generation == sessionGeneration, isBackfilling else { return }
                     // Diag (#601): raw-capture is ON and the raw batch couldn't be enqueued. Hold the ack
                     // (return) so the strap re-sends — the research toggle's contract is that raw is durable
                     // before the trim advances. Surface it so a stalled offload with raw-capture on is visible.
@@ -924,6 +936,7 @@ final class Backfiller {
                     persistStalled = true   // #57
                     return
                 }
+                guard generation == sessionGeneration, isBackfilling else { return }
             }
         }
 
@@ -956,7 +969,9 @@ final class Backfiller {
             return
         }
 
+        guard generation == sessionGeneration, isBackfilling else { return }
         do { try await store.setCursor("strap_trim", Int(trim)) } catch {
+            guard generation == sessionGeneration, isBackfilling else { return }
             // Diag (#601): decoded (and raw, if on) are durable but the strap_trim cursor write failed. We
             // return WITHOUT acking — acking now would let the strap trim past records the cursor hasn't
             // recorded, so on reconnect the offload could replay or skip. Holding the ack keeps it safe; the
@@ -967,6 +982,7 @@ final class Backfiller {
             return
         }
 
+        guard generation == sessionGeneration, isBackfilling else { return }
         ackTrim(trim, endData)
         lastAckedTrim = trim   // #364: record the advanced cursor for the auto-continue spin-detector
     }
@@ -974,6 +990,7 @@ final class Backfiller {
     /// Called when a backfill watchdog timer fires (strap went silent mid-offload).
     /// Clears state without acking — the chunk was never durably committed.
     func timeoutFired() {
+        sessionGeneration &+= 1
         isBackfilling = false
         chunk.removeAll(keepingCapacity: true)
         chunkOpen = false
