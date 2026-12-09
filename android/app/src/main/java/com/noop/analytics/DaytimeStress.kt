@@ -556,10 +556,15 @@ object DaytimeStress {
                 highStressMinutes = 0, hrOnlyFallback = hrOnlyFallback, timeline = timeline)
         }
 
-        // 5) Sustained-high flag: walk back from the latest SCORED hour while each is HIGH.
+        // Missing, masked and non-adjacent hours break the run.
         var run = 0
-        for ((_, lvl) in scored.asReversed()) {
-            if (lvl >= highBandFloor) run += 1 else break
+        var expected = points.last().startTs
+        for (point in points.asReversed()) {
+            val level = point.level
+            if (point.startTs != expected || point.maskedForActivity ||
+                level == null || !level.isFinite() || level < highBandFloor) break
+            run += 1
+            expected -= bucketSeconds
         }
         val sustained = run >= sustainedHours
 

@@ -202,9 +202,9 @@ public enum DaytimeStress {
     public struct Result: Equatable, Sendable {
         /// Waking-hour timeline, earliest → latest. Hours with no signal carry `level == nil`.
         public let hours: [HourPoint]
-        /// True when the most recent `sustainedHours` SCORED hours all sit in the HIGH band.
+        /// True when the latest available consecutive hours all sit in the HIGH band for the required run.
         public let sustainedHigh: Bool
-        /// Count of trailing high hours backing `sustainedHigh` (0 when not sustained).
+        /// Count of consecutive trailing high hours, including runs below the flag threshold.
         public let sustainedRun: Int
         /// Mean stress across the SCORED hours, or nil when none were scorable.
         public let dayMean: Double?
@@ -238,6 +238,15 @@ public enum DaytimeStress {
         /// `highStressMinutes`, `dayMean` and `peak` all stay on the non-overlapping `hours`, because
         /// overlapping windows would count the same minute more than once.
         public let timeline: [HourPoint]
+
+        /// The current-hour check is separate from the cached historical analysis.
+        public func isCurrentSustainedHigh(at timestamp: Int, tzOffsetSeconds: Int) -> Bool {
+            guard sustainedHigh, let latest = hours.last else { return false }
+            let local = timestamp + tzOffsetSeconds
+            let expected = DaytimeStress.floorDiv(local, DaytimeStress.bucketSeconds)
+                * DaytimeStress.bucketSeconds - tzOffsetSeconds
+            return latest.startTs == expected
+        }
 
         public init(hours: [HourPoint], sustainedHigh: Bool, sustainedRun: Int,
                     dayMean: Double?, peak: HourPoint?, activityMaskedHours: Int = 0,
@@ -594,11 +603,8 @@ public enum DaytimeStress {
                          highStressMinutes: 0, hrOnlyFallback: hrOnlyFallback, timeline: timeline)
         }
 
-        // 5) Sustained-high flag: walk back from the latest SCORED hour while each is HIGH.
-        var run = 0
-        for (_, lvl) in scored.reversed() {
-            if lvl >= highBandFloor { run += 1 } else { break }
-        }
+        // Missing, masked and non-adjacent hours break the run.
+        let run = consecutiveHighHours(points)
         let sustained = run >= sustainedHours
 
         let dayMean = mean(scored.map { $0.1 })
@@ -614,6 +620,20 @@ public enum DaytimeStress {
                       dayMean: dayMean, peak: peak, activityMaskedHours: activityMaskedHours,
                       highStressMinutes: highStressMinutes, hrOnlyFallback: hrOnlyFallback,
                       timeline: timeline)
+    }
+
+    static func consecutiveHighHours(_ points: [HourPoint]) -> Int {
+        guard let last = points.last else { return 0 }
+        var expected = last.startTs
+        var run = 0
+        for point in points.reversed() {
+            guard point.startTs == expected, !point.maskedForActivity,
+                  let level = point.level, level.isFinite, level >= highBandFloor
+            else { break }
+            run += 1
+            expected -= bucketSeconds
+        }
+        return run
     }
 
     // MARK: - Helpers

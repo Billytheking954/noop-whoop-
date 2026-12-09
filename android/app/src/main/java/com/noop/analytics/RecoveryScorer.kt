@@ -431,12 +431,12 @@ object RecoveryScorer {
         // call site: the headline and the driver breakdown then agree by construction. Mirrors how
         // hrvBaselineUsable is already derived below.
         rhrBaseline = rhrBaseline?.takeIf { it.usable }?.let { DriverBaseline(it) },
-        respBaseline = respBaseline?.let { DriverBaseline(it) },
+        respBaseline = respBaseline?.takeIf { it.usable }?.let { DriverBaseline(it) },
         sleepPerf = sleepPerf,
         skinTempDev = skinTempDev,
         hrvBaselineUsable = hrvBaseline.usable,
         recoveryIndexSlope = recoveryIndexSlope,
-        effortBaseline = effortBaseline?.let { DriverBaseline(it) },
+        effortBaseline = effortBaseline?.takeIf { it.usable }?.let { DriverBaseline(it) },
         priorDayEffort = priorDayEffort,
     )
 }

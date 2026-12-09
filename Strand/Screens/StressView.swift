@@ -332,7 +332,16 @@ struct StressView: View {
             }
 
             // Sustained-high suggestion — only when the recent run stays in the HIGH band.
-            if day.sustainedHigh { sustainedBreatheCard(day) }
+            if day.sustainedHigh {
+                TimelineView(.everyMinute) { context in
+                    if day.isCurrentSustainedHigh(
+                        at: Int(context.date.timeIntervalSince1970),
+                        tzOffsetSeconds: TimeZone.current.secondsFromGMT(for: context.date)
+                    ) {
+                        sustainedBreatheCard(day)
+                    }
+                }
+            }
         }
     }
 
