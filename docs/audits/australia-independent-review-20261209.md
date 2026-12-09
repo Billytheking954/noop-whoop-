@@ -1,5 +1,8 @@
 # Independent Australia reliability review — 9 December 2026
 
+Final software result: build 444 passed all four CI jobs and independent archive inspection. The IPA
+is unsigned for sideloading; pre-signed installation and physical acceptance remain blocked/unverified.
+
 ## Baseline independently inspected
 
 Branch `work/travel-reliability-20261208`, documentation head `2a38b8a26`, product/test source
@@ -37,8 +40,8 @@ No data deletion, migration, new command, handshake reordering or schema/identit
 Existing validated pairing, broadcast Stop, sleep/readiness and UI changes remain intact.
 The new tests pause actual Backfiller store awaits at decoded/raw/cursor stages, replace the session,
 and resume both success and failure, plus reject metadata after timeout. These use an injected store;
-they do not establish physical disk or radio behavior. New tests are pending native execution at this
-checkpoint; no pre-fix failing CI run is claimed.
+they do not establish physical disk or radio behavior. The final-source saved XCTest bundle confirms all new cases passed; no pre-fix failing CI run is
+claimed. The whole hosted suite passed 309 tests with zero failures, all 37 expected classes present.
 
 ## Additional historical clock correction
 
@@ -98,18 +101,22 @@ Clock arithmetic and synthetic tests establish implementation behavior, not phys
 | Area | Status |
 | --- | --- |
 | Build 443 source/CI/artifact review | Completed independently |
-| Build 444 async history-session correction | Implemented; new regression execution pending |
+| Build 444 async history-session correction | Completed in source; controlled-await native regressions passed |
 | Existing pairing/reconnect policies | Retained; physical behavior unverified |
 | Background/offline/battery | Partially implemented existing policies; no measured device improvement |
 | Historical preservation | Existing backup/WAL and failure gates retained; no personal data recovery performed |
-| Australia clock fixtures | Added; native package execution pending |
+| Australia clock fixtures | Five focused planner cases passed; native historical-clock tests passed |
 | Jet lag app UI/adaptation/light/widgets/notifications | Incomplete; isolated clock/storage core only |
-| Signed/installable IPA | Blocked pending signing route/material; unsigned archive is not directly installable |
+| Build 444 device archive | Completed and independently inspected; iPhone-only arm64 app/widget |
+| Signed/installable IPA | Blocked pending signing route/material; supplied IPA requires re-signing |
 
 GitHub returned HTTP 403 when this connection attempted to inspect signing-secret metadata. This
 establishes neither presence nor absence of configured signing material. No private keys/passwords
 were requested in chat or printed. The signing question is pending; existing SideStore signing remains
-the previously used route. A new unsigned CI archive alone cannot satisfy a signed-installability claim.
+the earlier documented route, with the installed signing identity still unknown. The checked release
+workflows build unsigned iOS payloads; they do not establish a configured Apple signing path. No signing
+certificate, provisioning profile, team or registered iPhone UDID has been verified here. An unsigned
+CI archive alone cannot satisfy a pre-signed-installability claim.
 
 ## Concise physical iPhone 16 Pro checklist
 
@@ -127,5 +134,38 @@ the previously used route. A new unsigned CI archive alone cannot satisfy a sign
 6. Measure phone and strap drain separately in matched idle/background/Live/workout/broadcast modes;
    record settings, screen time, reconnects and sync outcomes. No battery improvement is yet verified.
 
-Main and the installed app remain untouched. The current review stays on a separate branch and
-requires exact-source native tests, packages/tools and artifact inspection before delivery.
+Main and the installed app remain untouched. The review stays on a separate draft branch. No merge,
+release publication, forced re-pair, phone reset or user database operation was performed.
+
+## Final exact-source validation and artifact
+
+Product/test source: `a1969937639a79115bae3eee25ed4506c797e569`.
+[Successful CI run 48252130262](https://github.com/Billytheking954/noop-whoop-/actions/runs/48252130262).
+[Draft PR 75](https://github.com/Billytheking954/noop-whoop-/pull/75).
+
+- 309 hosted iPhone tests passed, zero failures. Downloaded XCTest ZIP CRC checked; its full retained
+  log independently confirms 309 unique passed cases and all 37 expected classes, including the new
+  replacement and historical-clock suites. This is simulator evidence, not a physical iPhone result.
+- 342 repository/tool tests passed; decoder suite ran 234 tests with one intentional skip.
+- All 11 package/planner/tool test suites passed: 4,548 tests, two intentional skips, zero failures;
+  includes 26 isolated planner tests. Backfill tool is build-only. Native install/launch and synthetic
+  same-candidate Documents retention passed; that sentinel is not an original-app signed upgrade.
+- Source hygiene, localization, whitespace and existing v12 migration/storage/identity contracts passed.
+- Fresh generic physical-iPhone Release archive passed, with app and widget only. No schema, stored
+  backup contract, app/group identity or UI layout changed.
+- Independently downloaded final artifact passed ZIP/CRC, SHA256, embedded source provenance,
+  iPhone-only arm64 binaries/entitlements, version/build and actual-original-v12 identity comparison.
+  Later documentation-only commits change no product/test input or the artifact source.
+
+Artifact ID: `16262691641`, `noop12-selective-unsigned-iphone`.
+Filename: `NOOP-Ryanbr12-selective-a1969937639a-unsigned.ipa`, 16,392,912 bytes.
+SHA256: `f87abe1be0651ab999bdee9692f20d9ef82637aa4cc26ae89d9199d7fe274000`.
+App `com.noopapp.noop`, widget `com.noopapp.noop.widgets`, group `group.com.noopapp.noop.staging`,
+version `12.0.0`, build `444`. No personal provisioning profile or signing team is embedded. Required
+HealthKit/background-delivery entitlements are present in the ad-hoc signature. Installed signed
+identity, physical validation, safe in-place migration and measured battery-improvement flags remain
+false. Keep the working RyanBr 12.0 until the backup, signing and device checks above pass.
+
+The new review source has an incremental Git backup layered over the complete previous source
+backup. Its restored checkout matched all 3,206 tracked files at the frozen source. Final evidence and
+this document are retained alongside the IPA; this is a development-work backup, not an iPhone backup.
