@@ -173,4 +173,17 @@ final class JetLagIntegrationTests: XCTestCase {
         XCTAssertNotEqual(Bundle.main.localizedString(forKey: "Protect sleep. Treat timing as approximate.",
                                                      value: "missing", table: "JetLag"), "missing")
     }
+
+    func testColdNotificationTapWaitsForTheNativeShell() {
+        let presenter = NotificationPresenter.shared
+        presenter.onJetLagTapped = nil
+        defer { presenter.onJetLagTapped = nil }
+        presenter.receiveJetLagTap()
+        presenter.receiveJetLagTap()
+        var opens = 0
+        presenter.onJetLagTapped = { opens += 1 }
+        XCTAssertEqual(opens, 1)
+        presenter.receiveJetLagTap()
+        XCTAssertEqual(opens, 2)
+    }
 }

@@ -22,7 +22,22 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
     /// is a safe no-op (the tap is simply not routed) rather than a crash if this ever fires before the
     /// root has wired it.
     var onCoachBriefTapped: (() -> Void)?
-    var onJetLagTapped: (() -> Void)?
+    @MainActor private var jetLagTapPending = false
+    @MainActor var onJetLagTapped: (() -> Void)? {
+        didSet { deliverPendingJetLagTap() }
+    }
+
+    /// Retain a cold-launch tap until the gated native shell has installed its receiver.
+    @MainActor func receiveJetLagTap() {
+        jetLagTapPending = true
+        deliverPendingJetLagTap()
+    }
+
+    @MainActor private func deliverPendingJetLagTap() {
+        guard jetLagTapPending, let onJetLagTapped else { return }
+        jetLagTapPending = false
+        onJetLagTapped()
+    }
 
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
@@ -43,7 +58,7 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
             onCoachBriefTapped?()
         }
         if response.notification.request.content.categoryIdentifier == "noop.jetlag" {
-            Task { @MainActor in self.onJetLagTapped?() }
+            Task { @MainActor in self.receiveJetLagTap() }
         }
         completionHandler()
     }
