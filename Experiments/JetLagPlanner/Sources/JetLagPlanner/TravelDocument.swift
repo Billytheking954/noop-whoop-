@@ -90,4 +90,16 @@ public actor TravelDocumentStore {
         try document.validate()
         return document
     }
+
+    /// Explicit import also accepts the original isolated v1 itinerary. A damaged new travel
+    /// document never falls back to an empty legacy plan. Normal on-disk loading remains strict.
+    public nonisolated static func decodeImport(_ data: Data) throws -> TravelDocument {
+        guard data.count <= 4_000_000 else { throw Failure.tooLarge }
+        let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        if object?["itineraryData"] != nil { return try decode(data) }
+        guard object?["flights"] != nil, object?["rests"] != nil else { return try decode(data) }
+        let timeline = try ItineraryStore.decode(data)
+        return try TravelDocument(timeline: timeline,
+            settings: TravelSettings(homeZone: timeline.itinerary.flights[0].departure.place.zone.identifier))
+    }
 }

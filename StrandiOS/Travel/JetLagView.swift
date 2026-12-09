@@ -97,7 +97,7 @@ struct JetLagView: View {
                 let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
                 guard size <= 4_000_000 else { throw TravelDocumentStore.Failure.tooLarge }
                 let data = try Data(contentsOf: url)
-                _ = try TravelDocumentStore.decode(data)
+                _ = try TravelDocumentStore.decodeImport(data)
                 travel.importDocument(data)
             } catch { localError = "Import failed; your saved plan was kept. " + String(describing: error) }
         }

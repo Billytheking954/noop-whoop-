@@ -207,4 +207,16 @@ final class AdaptiveScheduleTests: XCTestCase {
         XCTAssertThrowsError(try TravelSleep(start: now, end: now.addingTimeInterval(-1)).validate())
         XCTAssertThrowsError(try TravelSleep(start: now, end: now.addingTimeInterval(90000)).validate())
     }
+
+    func testOriginalVersionOneItineraryImportsWithoutInventingAgeOrReminderPermission() throws {
+        let original = try timeline()
+        let bytes = try ItineraryStore.encode(original)
+        let imported = try TravelDocumentStore.decodeImport(bytes)
+        XCTAssertEqual(try imported.timeline().itinerary, original.itinerary)
+        XCTAssertEqual(imported.settings.ageGroup, .unknown)
+        XCTAssertFalse(imported.settings.notifications)
+        XCTAssertTrue(imported.sleeps.isEmpty)
+        XCTAssertThrowsError(try TravelDocumentStore.decode(bytes), "Normal travel loading must remain strict")
+        XCTAssertThrowsError(try TravelDocumentStore.decodeImport(Data("{\"version\":1,\"itineraryData\":\"broken\",\"flights\":[],\"rests\":[]}".utf8)))
+    }
 }

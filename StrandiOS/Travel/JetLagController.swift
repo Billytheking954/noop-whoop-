@@ -163,7 +163,7 @@ final class JetLagController: ObservableObject {
     func importDocument(_ data: Data, now: Date = Date()) {
         enqueue { [self] in
             do {
-                var candidate = try TravelDocumentStore.decode(data)
+                var candidate = try TravelDocumentStore.decodeImport(data)
                 // Import never grants reminder permission or starts alerts without the user's action.
                 candidate.settings.notifications = false
                 try await commit(candidate, now: now)
