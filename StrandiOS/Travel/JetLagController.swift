@@ -49,12 +49,14 @@ final class JetLagController: ObservableObject {
     func waitForOperations() async { await work?.value }
     func forceRefresh() { refreshKey = nil; refresh(sleeps: cachedSleeps) }
 
-    func refresh(sleeps: [CachedSleepSession], now: Date = Date()) {
+    func refresh(sleeps: [CachedSleepSession], now: Date = Date(), reconcileDelivery: Bool = false) {
         cachedSleeps = sleeps
         let relevant = sleeps.filter { Double($0.endTs) >= now.timeIntervalSince1970 - 14 * 86400 }
         let raw = relevant.map { "\($0.effectiveStartTs):\($0.endTs)" }.sorted().joined(separator: ",")
         let key = raw + "|\(Int(now.timeIntervalSince1970 / 86400))|\(TimeZone.current.identifier)"
-        guard key != refreshKey else { return }
+        // Foreground reconciliation must observe permission/capacity changes and extend the rolling
+        // reminder window even when no sleep changed. The engine still reuses its unchanged plan.
+        guard key != refreshKey || reconcileDelivery else { return }
         refreshKey = key
         enqueue { [self] in
             do {

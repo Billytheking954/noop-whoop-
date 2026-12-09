@@ -214,7 +214,7 @@ struct RootTabView: View {
         }
         .onChange(of: repo.refreshSeq) { _, _ in travel.refresh(sleeps: repo.sleeps) }
         .onChange(of: travelScenePhase) { _, phase in
-            if phase == .active { travel.refresh(sleeps: repo.sleeps) }
+            if phase == .active { travel.refresh(sleeps: repo.sleeps, reconcileDelivery: true) }
         }
         .onOpenURL { url in
             if url.scheme == "noop" && url.host == "jetlag" {

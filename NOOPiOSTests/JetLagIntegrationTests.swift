@@ -199,4 +199,23 @@ final class JetLagIntegrationTests: XCTestCase {
         XCTAssertEqual(client.requests.filter { $0.id.hasPrefix(TravelDelivery.prefix) }.count, 1)
         XCTAssertNotNil(controller.document?.plan)
     }
+
+    func testForegroundReconcilesPermissionWithoutMovingTheUnchangedSleepPlan() async throws {
+        let file = url(); defer { try? FileManager.default.removeItem(at: file) }
+        let client = Client()
+        let controller = JetLagController(fileURL: file, client: client, publish: { _ in })
+        controller.save(timeline: try timeline(), settings: TravelSettings(ageGroup: .adult, notifications: true), now: now())
+        controller.refresh(sleeps: [], now: now())
+        await controller.waitForOperations()
+        let before = controller.document?.plan
+        XCTAssertTrue(controller.reminderPermission)
+        XCTAssertGreaterThan(controller.reminderCount, 0)
+        client.authorized = false
+        controller.refresh(sleeps: [], now: now(), reconcileDelivery: true)
+        await controller.waitForOperations()
+        XCTAssertFalse(controller.reminderPermission)
+        XCTAssertEqual(controller.reminderCount, 0)
+        XCTAssertEqual(controller.document?.plan, before)
+        XCTAssertEqual(client.permissionRequests, 0)
+    }
 }
