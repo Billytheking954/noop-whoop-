@@ -27,15 +27,16 @@ struct TravelWidgetView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: NoopMetrics.space1) {
             if family != .accessoryRectangular {
-                Text(travelText("Jet Lag", table: "JetLag"))
-                    .font(StrandFont.caption).foregroundStyle(StrandPalette.accent)
+                Text(travelText("Jet Lag · Experimental", table: "JetLag"))
+                    .font(StrandFont.caption).foregroundStyle(StrandPalette.accent).lineLimit(1)
             }
             if let snapshot = entry.snapshot, entry.date < snapshot.plan.validUntil {
                 if let advice {
-                    Text(verbatim: travelText(advice.title))
+                    Text(verbatim: (advice.start > entry.date ? travelText("Next", table: "JetLag") + " · " : "") + travelText(advice.title))
                         .font(StrandFont.headline).lineLimit(family == .accessoryRectangular ? 1 : 2)
+                        .minimumScaleFactor(0.75)
                     Text(verbatim: Self.range(advice))
-                        .font(StrandFont.caption).monospacedDigit().lineLimit(2)
+                        .font(StrandFont.caption).monospacedDigit().lineLimit(2).minimumScaleFactor(0.8)
                     if family != .accessoryRectangular {
                         Text(verbatim: [Self.duration(advice), snapshot.adviceContexts?[advice.id]]
                             .compactMap { $0 }.joined(separator: " · "))
@@ -80,7 +81,8 @@ struct TravelWidgetView: View {
 
     private static func duration(_ advice: TravelAdvice) -> String {
         let f = DateComponentsFormatter()
-        f.allowedUnits = [.hour, .minute]
+        let seconds = advice.end.timeIntervalSince(advice.start)
+        f.allowedUnits = seconds < 60 ? [.second] : [.hour, .minute]
         f.unitsStyle = .abbreviated
         f.zeroFormattingBehavior = .dropAll
         return f.string(from: advice.end.timeIntervalSince(advice.start)) ?? "—"
