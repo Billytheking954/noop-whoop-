@@ -1,4 +1,4 @@
-#if os(iOS) && DEBUG
+#if DEBUG && os(iOS)
 import SwiftUI
 import StrandDesign
 
