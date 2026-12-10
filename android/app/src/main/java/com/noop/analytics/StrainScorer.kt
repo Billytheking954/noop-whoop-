@@ -284,7 +284,7 @@ object StrainScorer {
 
     /**
      * Per-sample durations (minutes): each reading covers the gap to the NEXT one, clamped to
-     * [maxSampleGapMin]; the last reuses the gap before it.
+     * [maxSampleGapMin]; the terminal reading has unknown support and receives only the 1 s fallback.
      *
      * #950: TRIMP used to take ONE duration inferred from the first two timestamps and multiply the whole
      * zone-weight sum by it. NOOP's HR stream is not uniformly spaced — live Bluetooth arrives ~1 s apart,
@@ -293,8 +293,9 @@ object StrainScorer {
      * different samples, so they picked different factors and the two Effort numbers stopped being
      * comparable, which is what the report was about.
      *
-     * For a UNIFORMLY spaced series every gap is the same, so this returns the old value for every sample
-     * and the resulting TRIMP is unchanged — which is why no existing test moves.
+     * Never extrapolate the previous gap beyond the final timestamp: a dropout is not evidence of
+     * continued exertion, and a later reading must not retract already credited load. All observed
+     * gaps retain their own cadence. Byte-parity twin of Swift `sampleDurationsMinutes`.
      */
     fun sampleDurationsMinutes(hr: List<HrSample>): List<Double> {
         if (hr.isEmpty()) return emptyList()
@@ -305,7 +306,7 @@ object StrainScorer {
             val min = if (deltaS > 0) deltaS / 60.0 else fallbackSampleMin
             out.add(kotlin.math.min(min, maxSampleGapMin))
         }
-        out.add(out.last())   // the final reading has no successor; reuse the gap before it
+        out.add(fallbackSampleMin)   // unknown duration, never extend a preceding dropout
         return out
     }
 

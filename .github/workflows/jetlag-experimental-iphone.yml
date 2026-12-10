@@ -1,0 +1,326 @@
+name: Experimental Jet Lag iPhone verification and IPA
+on:
+  push:
+    branches:
+      - 'work/jetlag-experimental-*'
+    # This evidence-only report is finalized after the source archive passes. It is not a build input.
+    paths-ignore:
+      - 'docs/audits/jetlag-scientific-validation-20261209.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NOOP_UPSTREAM_V12_SHA: '7acce06c3d22cb5dfe959f2c4a43902471d21332'
+  NOOP_BUNDLE_PREFIX: com.noopapp
+
+# Only the newest source SHA needs a build. Older queued candidates must not
+# consume macOS runners or produce an IPA that appears to be the final revision.
+concurrency:
+  group: jetlag-experimental-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python tools and repository acceptance
+        run: |
+          python3 -m unittest discover -s Tools -p 'test_*.py'
+          (cd Tools/linux-capture && python3 -m unittest discover -p 'test_*.py')
+      - name: Localization regression gate
+        env:
+          NOOP_PUSH_BEFORE: ${{ github.event.before }}
+        run: python3 Tools/i18n_audit.py --ci "${NOOP_PUSH_BEFORE:-HEAD~1}"
+
+  source-and-packages:
+    runs-on: macos-15-intel
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Source hygiene and Swift package suites
+        env:
+          NOOP_PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          python3 Tools/doc_comment_lint.py
+          git diff --exit-code a1969937639a79115bae3eee25ed4506c797e569 -- \
+            Strand/BLE Strand/Collect Strand/Data Packages/WhoopStore Packages/WhoopProtocol \
+            Packages/StrandAnalytics Config
+          BASE="$NOOP_PUSH_BEFORE"
+          if [[ -z "$BASE" || "$BASE" == 0000000000000000000000000000000000000000 ]]; then
+            BASE="$NOOP_UPSTREAM_V12_SHA"
+          elif ! git cat-file -e "$BASE^{commit}"; then
+            git fetch --no-tags origin "$BASE"
+          fi
+          git diff --check "$BASE" "$GITHUB_SHA"
+          FAILED=0
+          for manifest in Packages/*/Package.swift; do
+            PACKAGE="${manifest%/Package.swift}"
+            echo "::group::Testing $PACKAGE"
+            ( cd "$PACKAGE" && swift test ) || FAILED=1
+            echo "::endgroup::"
+          done
+          exit "$FAILED"
+      - name: Test offline Jet Lag itinerary persistence
+        run: |
+          swift test --package-path Experiments/JetLagPlanner
+          swift run --package-path Experiments/JetLagPlanner jetlag-simulate > jetlag-simulation.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jetlag-simulation
+          path: jetlag-simulation.json
+      - name: Build shared Swift tools and run their supported tests
+        run: |
+          set -euo pipefail
+          for TOOL in SleepBench SleepPSG Backfill; do
+            ( cd "Tools/$TOOL" && swift build && if grep -q testTarget Package.swift; then swift test; fi )
+          done
+
+  iphone-simulator:
+    runs-on: macos-15-intel
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Select an available iPhone simulator
+        run: |
+          xcrun simctl list devices available -j > /tmp/noop-phones.json
+          python3 - <<'PY'
+          import json, os
+          devices = json.load(open('/tmp/noop-phones.json'))['devices']
+          phones = [d for group in devices.values() for d in group if d['name'].startswith('iPhone')]
+          assert phones, 'No iPhone simulator'
+          with open(os.environ['GITHUB_ENV'], 'a') as out:
+              out.write('NOOP_SIMULATOR_ID=' + phones[0]['udid'] + '\n')
+          PY
+      - name: Build iPhone simulator app
+        run: |
+          xcodebuild -scheme NOOPiOS -configuration Debug \
+            -destination "platform=iOS Simulator,id=$NOOP_SIMULATOR_ID" \
+            -derivedDataPath build/ios-simulator \
+            BUNDLE_ID_PREFIX="$NOOP_BUNDLE_PREFIX" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Run iPhone safety regression tests
+        run: |
+          set -euo pipefail
+          xcodebuild -scheme NOOPiOS -configuration Debug \
+            -destination "platform=iOS Simulator,id=$NOOP_SIMULATOR_ID" \
+            -derivedDataPath build/ios-simulator \
+            -resultBundlePath build/ios-safety.xcresult \
+            BUNDLE_ID_PREFIX="$NOOP_BUNDLE_PREFIX" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test
+      - name: Save iPhone test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jetlag-experimental-445-iphone-tests
+          path: build/ios-safety.xcresult
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Install, launch and capture native iPhone screen
+        run: |
+          set -euo pipefail
+          xcrun simctl boot "$NOOP_SIMULATOR_ID" || true
+          xcrun simctl bootstatus "$NOOP_SIMULATOR_ID" -b
+          APP=$(find build/ios-simulator/Build/Products/Debug-iphonesimulator -maxdepth 1 -name '*.app' -type d | head -1)
+          test -n "$APP"
+          ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl install "$NOOP_SIMULATOR_ID" "$APP"
+          CONTAINER=$(xcrun simctl get_app_container "$NOOP_SIMULATOR_ID" "$ID" data)
+          mkdir -p "$CONTAINER/Documents"
+          printf '%s' 'NOOP synthetic update retention probe' > "$CONTAINER/Documents/upgrade-probe.txt"
+          xcrun simctl install "$NOOP_SIMULATOR_ID" "$APP"
+          UPDATED=$(xcrun simctl get_app_container "$NOOP_SIMULATOR_ID" "$ID" data)
+          test "$(cat "$UPDATED/Documents/upgrade-probe.txt")" = 'NOOP synthetic update retention probe'
+          rm "$UPDATED/Documents/upgrade-probe.txt"
+          echo 'Same-identity simulator reinstall retained synthetic Documents data; not a signed v12 device update.'
+          xcrun simctl launch "$NOOP_SIMULATOR_ID" "$ID"
+          mkdir -p iPhoneScreenshots
+          sleep 5
+          xcrun simctl io "$NOOP_SIMULATOR_ID" screenshot iPhoneScreenshots/launch.png
+      - name: Save simulator launch screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jetlag-experimental-445-iphone-smoke-evidence
+          path: iPhoneScreenshots
+          if-no-files-found: warn
+          retention-days: 14
+
+  unsigned-iphone-ipa:
+    needs: [source-and-packages, iphone-simulator, tools]
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Archive fresh unsigned physical-iPhone Release app
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p build
+          test ! -e build/NOOPiOS.xcarchive
+          BUILD_SETTINGS=(
+            -scheme NOOPiOS -configuration Release
+            -destination 'generic/platform=iOS'
+            -archivePath "$PWD/build/NOOPiOS.xcarchive"
+            -derivedDataPath build/dd
+            "BUNDLE_ID_PREFIX=$NOOP_BUNDLE_PREFIX"
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=
+          )
+          xcodebuild "${BUILD_SETTINGS[@]}" archive
+          xcodebuild "${BUILD_SETTINGS[@]}" -showBuildSettings -json > build/ios-release-settings.json
+      - name: Inspect, prepare and package IPA
+        run: |
+          set -euo pipefail
+          APP="$PWD/build/NOOPiOS.xcarchive/Products/Applications/NOOP.app"
+          test -d "$APP"
+          test -d "$APP/PlugIns/NOOPWidgets.appex"
+          test ! -e "$APP/Watch"
+          python3 - "$APP" <<'PY'
+          import json, os, pathlib, plistlib, subprocess, sys
+          app = pathlib.Path(sys.argv[1])
+          assert list(app.parent.glob('*.app')) == [app], 'Unexpected archived application'
+          assert not list(app.rglob('*.app')), 'Nested application payload'
+          assert list(app.rglob('*.appex')) == [app/'PlugIns/NOOPWidgets.appex'], 'Unexpected extension payload'
+          info = plistlib.loads((app/'Info.plist').read_bytes())
+          widget = plistlib.loads((app/'PlugIns/NOOPWidgets.appex/Info.plist').read_bytes())
+          settings = json.loads(pathlib.Path('build/ios-release-settings.json').read_text())
+          app_settings, = (item['buildSettings'] for item in settings if item['target'] == 'NOOPiOS')
+          assert info['CFBundleShortVersionString'] == widget['CFBundleShortVersionString'] == app_settings['MARKETING_VERSION'] == '12.0.0'
+          assert info['CFBundleVersion'] == widget['CFBundleVersion'] == app_settings['CURRENT_PROJECT_VERSION'] == '445'
+          assert info['AppGroupIdentifier'] == widget['AppGroupIdentifier'] == app_settings['APP_GROUP_ID'] == 'group.' + os.environ['NOOP_BUNDLE_PREFIX'] + '.noop.staging'
+          assert info['CFBundleIdentifier'] == os.environ['NOOP_BUNDLE_PREFIX'] + '.noop'
+          assert widget['CFBundleIdentifier'] == info['CFBundleIdentifier'] + '.widgets'
+          assert info['UIDeviceFamily'] == widget['UIDeviceFamily'] == [1], 'Expected iPhone-only app and widget'
+          def tool_version(*args):
+              return subprocess.check_output(args, text=True).strip()
+
+          toolchain = {
+              'runner_image':os.environ.get('ImageVersion'),
+              'macos':tool_version('sw_vers', '-productVersion'),
+              'xcode':tool_version('xcodebuild', '-version'),
+              'ios_sdk':tool_version('xcrun', '--sdk', 'iphoneos', '--show-sdk-version'),
+              'xcodegen':tool_version('xcodegen', '--version')
+          }
+          print('Apple toolchain:', json.dumps(toolchain, sort_keys=True))
+          (app/'NOOPBuildProvenance.json').write_text(json.dumps({
+              'repository':os.environ['GITHUB_REPOSITORY'],
+              'source_sha':os.environ['GITHUB_SHA'],
+              'build_action':'archive',
+              'platform':'iOS',
+              'device_family':'iPhone',
+              'configuration':'Release',
+              'workflow_run_id':os.environ['GITHUB_RUN_ID'],
+              'workflow_run_attempt':os.environ['GITHUB_RUN_ATTEMPT'],
+              'upstream_v12_sha':os.environ['NOOP_UPSTREAM_V12_SHA'],
+              'marketing_version':info['CFBundleShortVersionString'],
+              'build_number':info['CFBundleVersion'],
+              'toolchain':toolchain,
+              'edition':'Experimental Jet Lag build 445; not production-ready',
+              'staging_identity':False,
+              'installed_signed_identity_verified':False,
+              'spo2_summary_decoder':'unverified research; NOT production scoring',
+              'physical_device_validated':False,
+              'experimental_jet_lag':True,
+              'stability_checkpoint':'a1969937639a79115bae3eee25ed4506c797e569'
+          }, sort_keys=True, indent=2)+'\n')
+          PY
+          bash Tools/prepare-ios-sideload-app.sh "$APP"
+          EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
+          test "$(lipo -archs "$APP/$EXEC")" = arm64
+          WIDGET="$APP/PlugIns/NOOPWidgets.appex"
+          WIDGET_EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$WIDGET/Info.plist")
+          test "$(lipo -archs "$WIDGET/$WIDGET_EXEC")" = arm64
+          mkdir -p release-out Payload
+          # Package the freshly validated archive without changing bundle identity.
+          cp -R "$APP" "Payload/NOOP.app"
+          SHORT=$(printf '%s' "$GITHUB_SHA" | cut -c 1-12)
+          IPA="NOOP-JetLag-experimental-445-$SHORT-unsigned.ipa"
+          zip -qry "release-out/$IPA" Payload
+          python3 - "$IPA" <<'PY'
+          import hashlib, json, os, pathlib, plistlib, sys, zipfile
+          name=sys.argv[1]
+          file=pathlib.Path('release-out')/name
+          with zipfile.ZipFile(file) as z:
+              assert z.testzip() is None
+              names=z.namelist()
+              assert len(names)==len(set(names)), 'duplicate ZIP member name'
+              assert not any(n.startswith('/') or '..' in n.split('/') for n in names)
+              roots=[n for n in names if n.startswith('Payload/') and n.endswith('.app/Info.plist') and n.count('/')==2]
+              assert roots == ['Payload/NOOP.app/Info.plist'], 'Expected one iPhone app'
+              assert {p for n in names for p in n.split('/') if p.endswith('.app')} == {'NOOP.app'}
+              assert {p for n in names for p in n.split('/') if p.endswith('.appex')} == {'NOOPWidgets.appex'}
+              root='Payload/NOOP.app/'
+              app=plistlib.loads(z.read(root+'Info.plist'))
+              widgetRoot=root+'PlugIns/NOOPWidgets.appex/'
+              widget=plistlib.loads(z.read(widgetRoot+'Info.plist'))
+              provenance=json.loads(z.read(root+'NOOPBuildProvenance.json'))
+              assert provenance['source_sha']==os.environ['GITHUB_SHA']
+              assert provenance['upstream_v12_sha']==os.environ['NOOP_UPSTREAM_V12_SHA']
+              assert provenance['build_action']=='archive'
+              assert provenance['configuration']=='Release'
+              assert provenance['device_family']=='iPhone'
+              assert app['CFBundleIdentifier']==os.environ['NOOP_BUNDLE_PREFIX']+'.noop'
+              assert widget['CFBundleIdentifier']==app['CFBundleIdentifier']+'.widgets'
+              assert app['UIDeviceFamily']==widget['UIDeviceFamily']==[1]
+              assert app['CFBundleShortVersionString']==widget['CFBundleShortVersionString']=='12.0.0'
+              assert app['CFBundleVersion']==widget['CFBundleVersion']=='445'
+              assert root+app['CFBundleExecutable'] in names
+              assert widgetRoot+widget['CFBundleExecutable'] in names
+              assert app['AppGroupIdentifier']==widget['AppGroupIdentifier']=='group.'+os.environ['NOOP_BUNDLE_PREFIX']+'.noop.staging'
+              assert app['CFBundleVersion']==widget['CFBundleVersion']
+              assert not any('/Watch/' in n for n in names)
+              assert any(n.startswith(root+'_CodeSignature/') for n in names)
+              assert any(n.startswith(widgetRoot+'_CodeSignature/') for n in names)
+          digest=hashlib.sha256(file.read_bytes()).hexdigest()
+          (file.parent/(name+'.sha256.txt')).write_text(digest+'  '+name+'\n')
+          (file.parent/'manifest.json').write_text(json.dumps({
+              'filename':name,'sha256':digest,
+              'source_sha':provenance['source_sha'],
+              'build_action':provenance['build_action'],
+              'configuration':provenance['configuration'],
+              'device_family':provenance['device_family'],
+              'workflow_run_id':provenance['workflow_run_id'],
+              'workflow_run_attempt':provenance['workflow_run_attempt'],
+              'upstream_v12_sha':provenance['upstream_v12_sha'],
+              'marketing_version':provenance['marketing_version'],
+              'build_number':provenance['build_number'],
+              'toolchain':provenance['toolchain'],
+              'unsigned':True,'requires_sideload_resigning':True,
+              'safe_for_in_place_data_migration':False,
+              'physical_device_validated':False,
+              'experimental_jet_lag':True,
+              'stability_checkpoint':'a1969937639a79115bae3eee25ed4506c797e569'
+          },sort_keys=True,indent=2)+'\n')
+          print('Verified IPA:',name,'SHA256:',digest)
+          PY
+      - name: Compare packaged identity against original Ryanbr v12 IPA
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/ryanbr/noop/releases/download/v12.0.0/NOOP-ios-unsigned-v12.0.0.ipa \
+            -o build/upstream-v12.ipa
+          python3 Tools/verify_noop_upgrade.py build/upstream-v12.ipa release-out/*.ipa \
+            --output release-out/upgrade-identity.json
+      - name: Upload unsigned IPA and manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: jetlag-experimental-445-unsigned-iphone
+          path: release-out/*
+          if-no-files-found: error
+          retention-days: 90

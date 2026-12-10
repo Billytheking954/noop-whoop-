@@ -391,6 +391,10 @@ public enum RecoveryScorer {
         return max(0.0, min(100.0, score))
     }
 
+    static func eligibleBaseline(_ baseline: BaselineState?) -> BaselineState? {
+        baseline.flatMap { $0.usable ? $0 : nil }
+    }
+
     /// Convenience overload taking BaselineState directly. Enforces the cold-start
     /// gate using `hrvBaseline.usable`.
     public static func recovery(hrv: Double,
@@ -414,13 +418,13 @@ public enum RecoveryScorer {
                  // baseline the user never had. Gated here, in the one place every BaselineState
                  // caller passes through, rather than at each call site: the headline and the driver
                  // breakdown then agree by construction. Mirrors hrvBaselineUsable below.
-                 rhrBaseline: rhrBaseline.flatMap { $0.usable ? $0 : nil }.map(DriverBaseline.init),
-                 respBaseline: respBaseline.map(DriverBaseline.init),
+                 rhrBaseline: eligibleBaseline(rhrBaseline).map(DriverBaseline.init),
+                 respBaseline: eligibleBaseline(respBaseline).map(DriverBaseline.init),
                  sleepPerf: sleepPerf,
                  skinTempDev: skinTempDev,
                  hrvBaselineUsable: hrvBaseline.usable,
                  recoveryIndexSlope: recoveryIndexSlope,
-                 effortBaseline: effortBaseline.map(DriverBaseline.init),
+                 effortBaseline: eligibleBaseline(effortBaseline).map(DriverBaseline.init),
                  priorDayEffort: priorDayEffort)
     }
 }

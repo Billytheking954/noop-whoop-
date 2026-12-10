@@ -33,12 +33,11 @@ class StrainSampleDurationTest {
     private fun uniform(n: Int, stepS: Long): List<HrSample> =
         (0 until n).map { HrSample(deviceId = "t", ts = it * stepS, bpm = hard) }
 
-    // --- the invariant that keeps every pre-existing strain test green ---
+    // --- observed duration and terminal support ---
 
-    /** Uniform spacing: per-sample gaps all equal the first gap, so TRIMP is byte-identical to the old
-     *  single-factor code. This is why the fix moves no existing assertion. */
+    /** Observed intervals retain the real cadence. The terminal reading receives only one second. */
     @Test
-    fun uniformSeriesIsByteIdenticalToTheOldComputation() {
+    fun uniformSeriesCreditsObservedIntervalsWithoutExtrapolatingTheTail() {
         val hr = uniform(120, 30)
         val oldTrimp = run {
             var w = 0
@@ -46,8 +45,8 @@ class StrainSampleDurationTest {
             w.toDouble() * StrainScorer.sampleDurationMinutes(hr)
         }
         val newTrimp = StrainScorer.edwardsTRIMP(hr, rest, reserve, StrainScorer.sampleDurationsMinutes(hr))
-        assertEquals(oldTrimp, newTrimp, 1e-9)
-        assertEquals(240.0, newTrimp, 1e-9)   // 120 samples x zone-4 weight x 0.5 min
+        assertEquals(4.0 * 29.0 / 60.0, oldTrimp - newTrimp, 1e-9)
+        assertEquals(238.0 + 4.0 / 60.0, newTrimp, 1e-9)
     }
 
     // --- the reported defect ---
@@ -71,10 +70,12 @@ class StrainSampleDurationTest {
     fun addingContextAroundAWindowNeverShrinksItsTrimp() {
         val workout = (0 until 120).map { HrSample(deviceId = "t", ts = 1000L + it * 30L, bpm = hard) }
         val idleBefore = (0 until 60).map { HrSample(deviceId = "t", ts = it.toLong(), bpm = 55) }
-        val day = idleBefore + workout
+        val idleAfter = listOf(HrSample(deviceId = "t", ts = workout.last().ts + 1L, bpm = 55))
         val w = StrainScorer.edwardsTRIMP(workout, rest, reserve, StrainScorer.sampleDurationsMinutes(workout))
-        val d = StrainScorer.edwardsTRIMP(day, rest, reserve, StrainScorer.sampleDurationsMinutes(day))
-        assertTrue("day ($d) must be >= its own workout ($w)", d >= w - 1e-9)
+        for (day in listOf(idleBefore + workout, workout + idleAfter, idleBefore + workout + idleAfter)) {
+            val d = StrainScorer.edwardsTRIMP(day, rest, reserve, StrainScorer.sampleDurationsMinutes(day))
+            assertTrue("day ($d) must be >= its own workout ($w)", d >= w - 1e-9)
+        }
     }
 
     // --- the clamp ---
@@ -85,14 +86,21 @@ class StrainSampleDurationTest {
     fun dropoutGapIsClampedNotCredited() {
         val hr = series(0, 3 * 3600)
         val durations = StrainScorer.sampleDurationsMinutes(hr)
-        assertEquals(listOf(StrainScorer.maxSampleGapMin, StrainScorer.maxSampleGapMin), durations)
+        assertEquals(listOf(StrainScorer.maxSampleGapMin, StrainScorer.fallbackSampleMin), durations)
     }
 
     /** No genuine cadence is truncated: the clamp sits at 4x the sparsest real cadence (~30 s). */
     @Test
     fun thirtySecondCadenceIsNotClamped() {
         val durations = StrainScorer.sampleDurationsMinutes(uniform(3, 30))
-        assertEquals(listOf(0.5, 0.5, 0.5), durations)
+        assertEquals(listOf(0.5, 0.5, StrainScorer.fallbackSampleMin), durations)
+    }
+
+    @Test
+    fun terminalReadingDoesNotExtendAPrecedingDropout() {
+        val durations = StrainScorer.sampleDurationsMinutes(series(0, 1, 10_800))
+        assertEquals(listOf(1.0 / 60.0, 2.0, 1.0 / 60.0), durations)
+        assertEquals(2.0 + 2.0 / 60.0, durations.sum(), 1e-9)
     }
 
     // --- edges ---

@@ -244,7 +244,7 @@ public enum StrainScorer {
     }
 
     /// Per-sample durations (minutes): each reading covers the gap to the NEXT one, clamped to
-    /// `maxSampleGapMin`; the last reuses the gap before it.
+    /// `maxSampleGapMin`; the terminal reading has unknown support and receives only the 1 s fallback.
     ///
     /// #950: TRIMP used to take ONE duration inferred from the first two timestamps and multiply the whole
     /// zone-weight sum by it. NOOP's HR stream is not uniformly spaced — live Bluetooth arrives ~1 s apart,
@@ -253,9 +253,9 @@ public enum StrainScorer {
     /// different samples, so they picked different factors and the two Effort numbers stopped being
     /// comparable, which is what the report was about.
     ///
-    /// For a UNIFORMLY spaced series every gap is the same, so this returns the old value for every sample
-    /// and the resulting TRIMP is unchanged — which is why no existing test moves. Byte-parity twin of
-    /// Kotlin `sampleDurationsMinutes`.
+    /// Never extrapolate the previous gap beyond the final timestamp: a dropout is not evidence of
+    /// continued exertion, and a later reading must not retract already credited load. All observed
+    /// gaps retain their own cadence. Byte-parity twin of Kotlin `sampleDurationsMinutes`.
     static func sampleDurationsMinutes(_ hr: [HRSample]) -> [Double] {
         if hr.isEmpty { return [] }
         if hr.count == 1 { return [fallbackSampleMin] }
@@ -266,7 +266,7 @@ public enum StrainScorer {
             let minutes = deltaS > 0 ? deltaS / 60.0 : fallbackSampleMin
             out.append(min(minutes, maxSampleGapMin))
         }
-        out.append(out[out.count - 1])   // the final reading has no successor; reuse the gap before it
+        out.append(fallbackSampleMin)   // unknown duration, never extend a preceding dropout
         return out
     }
 

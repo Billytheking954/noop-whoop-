@@ -1,0 +1,308 @@
+import Foundation
+
+/// Transparent, conservative experimental scheduling. Bounds are engineering policies, not measured
+/// adaptation rates. Sleep timing is an uncertain proxy: no DLMO/CBTmin or treatment claim is made.
+/// Scientific rationale and deliberate limitations: docs/audits/jetlag-scientific-validation-20261209.md.
+public enum AdaptiveSchedule {
+    private static let day: TimeInterval = 86400
+    private struct Span { var start: Date; var end: Date }
+
+    public static func make(timeline: JourneyTimeline, settings: TravelSettings,
+                            sleeps: [TravelSleep], now: Date, previous: TravelPlan? = nil,
+                            feedback: [TravelFeedback] = []) throws -> TravelPlan {
+        try settings.validate()
+        for sleep in sleeps { try sleep.validate() }
+        let flights = timeline.itinerary.flights
+        guard flights.count <= 24, timeline.itinerary.elapsed <= 180 * day,
+              now.timeIntervalSince1970.isFinite else { throw TravelFailure.excessiveJourney }
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        let recent = mainSleeps(sleeps, now: now, homeZone: settings.homeZone)
+        let itineraryData = try ItineraryStore.encode(timeline)
+        var keyData = itineraryData
+        var trajectorySettings = settings
+        trajectorySettings.notifications = false
+        trajectorySettings.usesCaffeine = false
+        keyData.append(try encoder.encode(trajectorySettings))
+        let configurationKey = TravelFingerprint.of(keyData)
+        let previous = previous?.configurationKey == configurationKey ? previous : nil
+        keyData.append(try encoder.encode(settings.usesCaffeine))
+        keyData.append(try encoder.encode(recent))
+        keyData.append(try encoder.encode(feedback))
+        // Reopening on the same UTC day does not apply another daily step. All event times are absolute.
+        keyData.append(Data(String(Int(now.timeIntervalSince1970 / day)).utf8))
+        let key = TravelFingerprint.of(keyData)
+        if let previous, previous.inputKey == key, now < previous.validUntil {
+            try previous.validate()
+            return previous
+        }
+
+        let origin = flights[0].departure.place
+        let latest = recent.last
+        let baselineMinutes = wakeCenter(recent, fallbackZone: settings.homeZone) ?? Double(settings.wakeMinutes)
+        let variability = wakeVariability(recent, center: baselineMinutes, fallbackZone: settings.homeZone)
+        let sleepDebt = recent.suffix(3).isEmpty ? 0 :
+            recent.suffix(3).map(\.hours).reduce(0, +) / Double(recent.suffix(3).count)
+        let duration = min(12, max(settings.ageGroup.minimumSleepHours, settings.sleepHours) +
+                           (sleepDebt > 0 && sleepDebt < settings.ageGroup.minimumSleepHours ? 0.5 : 0))
+        let start = max(now.addingTimeInterval(-day), flights[0].departure.instant.addingTimeInterval(-3 * day))
+        let finish = min(start.addingTimeInterval(42 * day),
+                         max(now.addingTimeInterval(7 * day), flights.last!.arrival.instant.addingTimeInterval(10 * day)))
+        var anchor = latest?.end ?? wallTime(near: now, minutes: baselineMinutes, zone: origin.zone)
+        // Prior proposed timing prevents an arbitrary reset when one new night differs. This blend is
+        // a bounded scheduling continuity policy; it does not estimate how far the body clock shifted.
+        if let previous, let old = previous.days.min(by: {
+            abs($0.wake.timeIntervalSince(anchor)) < abs($1.wake.timeIntervalSince(anchor))
+        }), previous.lastSleepEnd != latest?.end, latest != nil,
+           abs(old.wake.timeIntervalSince(anchor)) < 12 * 3600 {
+            let correction = max(-900, min(900, old.wake.timeIntervalSince(anchor) * 0.25))
+            anchor = anchor.addingTimeInterval(correction)
+        }
+        var alreadyScheduled = false
+        var preservedFirstShift: Double?
+        if let previous, previous.lastSleepEnd == latest?.end,
+           let old = previous.days.first(where: { $0.wake >= start.addingTimeInterval(-3600) }) {
+            anchor = old.wake
+            alreadyScheduled = true
+            preservedFirstShift = old.shiftMinutes
+        }
+        if !alreadyScheduled {
+            while anchor < start { anchor = anchor.addingTimeInterval(day) }
+            while anchor.addingTimeInterval(-day) >= start { anchor = anchor.addingTimeInterval(-day) }
+        }
+
+        let fresh = latest.map { now.timeIntervalSince($0.end) <= 48 * 3600 } ?? false
+        let missedLight = feedback.contains { ($0.kind == .seekLight || $0.kind == .avoidLight) &&
+            $0.outcome == .skipped && $0.at <= now && now.timeIntervalSince($0.at) < day }
+        let lastZones = recent.suffix(3).compactMap(\.zoneIdentifier)
+        let stableZone = lastZones.count == 3 && Set(lastZones).count == 1
+        let lightEligible = settings.ageGroup.supportsTimedLight && !settings.cautiousMode &&
+            recent.count >= 3 && variability <= 90 && fresh && !missedLight && stableZone
+        var notes = ["Experimental schedule; sleep timing is not a measured circadian phase. Follow tiredness and safety needs before the plan."]
+        if !lightEligible { notes.append("Targeted light timing is withheld. It requires adult safety settings and at least three stable, recent nights in one known zone. Sleep and caffeine guidance is shown only when age-appropriate.") }
+        if recent.contains(where: { $0.zoneIdentifier == nil }) {
+            notes.append("Some recording time zones are unknown. Home time is used only for the habitual-time summary; no acquisition zone is reconstructed.")
+        }
+        if missedLight { notes.append("A recent light recommendation was skipped. Targeted light is paused for a day; new sleep records can inform the next schedule. Completing a recommendation is not treated as proof of adaptation.") }
+        if settings.ageGroup == .child || settings.ageGroup == .teen || settings.ageGroup == .unknown {
+            notes.append("No targeted phase shifting or caffeine encouragement for children, teenagers or an unconfirmed age. Younger children need an individual sleep plan with a parent and clinician.")
+        }
+        if settings.ageGroup == .olderAdult {
+            notes.append("Use smaller schedule changes and protect sleep. Consider medication, eye conditions, falls and caffeine sensitivity with a clinician; age does not establish a personal adaptation rate.")
+        }
+        if settings.ageGroup == .child {
+            notes.append("For children under 13, only ticket times and user-selected rests are supported. Sleep needs vary widely; no automatic sleep, light or caffeine schedule is prescribed.")
+        }
+        if settings.ageGroup == .unknown {
+            notes.append("Confirm an age group in Travel preferences before automatic sleep guidance is enabled. Ticket times and user-selected rests remain available.")
+        }
+
+        var days: [TravelScheduleDay] = []
+        var wake = anchor
+        while wake < finish && days.count < 44 {
+            let place = targetPlace(timeline, at: wake)
+            let target = wallTime(near: wake, minutes: Double(settings.wakeMinutes), zone: place.zone)
+            let difference = wrappedMinutes(target.timeIntervalSince(wake) / 60)
+            let adult = settings.ageGroup.supportsTimedLight
+            let bound: Double = settings.ageGroup == .olderAdult || settings.cautiousMode ? 30 :
+                (difference < 0 ? 45 : 60)
+            let step = adult && !(alreadyScheduled && days.isEmpty) ? max(-bound, min(bound, difference)) : 0
+            wake = wake.addingTimeInterval(step * 60)
+            days.append(TravelScheduleDay(wake: wake, sleepHours: duration,
+                                          zoneIdentifier: place.zone.identifier,
+                                          shiftMinutes: days.isEmpty ? (preservedFirstShift ?? step) : step))
+            wake = wake.addingTimeInterval(day)
+        }
+
+        // New sleep evidence may change FUTURE proposals, never a wake target for an opportunity
+        // already started. Keep the rolling prefix only for the same itinerary/safety configuration;
+        // explicit ticket or sleep-preference edits invalidate `previous` above. Older days remain in
+        // the document's bounded history. Future opportunities must not overlap the retained sleep.
+        if let previous {
+            let started = previous.days.filter {
+                $0.wake >= start.addingTimeInterval(-3600) &&
+                    $0.wake.addingTimeInterval(-$0.sleepHours * 3600) <= now
+            }
+            if let last = started.last {
+                days = Array((started + days.filter {
+                    $0.wake.addingTimeInterval(-$0.sleepHours * 3600) > now &&
+                        $0.wake.addingTimeInterval(-$0.sleepHours * 3600) >= last.wake
+                }).prefix(45))
+            }
+        }
+
+        // Boarding, landing and short transfers are unavailable, not a promise to sleep through them.
+        var blocked = flights.flatMap { [Span(start: $0.departure.instant.addingTimeInterval(-5400),
+                                              end: $0.departure.instant.addingTimeInterval(3600)),
+                                        Span(start: $0.arrival.instant.addingTimeInterval(-3600),
+                                             end: $0.arrival.instant.addingTimeInterval(5400))] }
+        blocked += timeline.itinerary.connections.filter { $0.elapsed < 3 * 3600 }.map {
+            Span(start: $0.arrival.instant, end: $0.departure.instant)
+        }
+        var advice: [TravelAdvice] = []
+        var sleepSpans: [Span] = []
+        let caffeineBlocks = days.map { d in
+            Span(start: d.wake.addingTimeInterval(-d.sleepHours * 3600 - 8 * 3600), end: d.wake)
+        }
+        for d in days where settings.ageGroup != .child && settings.ageGroup != .unknown {
+            let span = Span(start: d.wake.addingTimeInterval(-d.sleepHours * 3600), end: d.wake)
+            for part in subtract(span, blocked: blocked) where part.end.timeIntervalSince(part.start) >= 1800 {
+                sleepSpans.append(part)
+                let inFlight = flights.contains { $0.departure.instant <= part.start && part.end <= $0.arrival.instant }
+                advice.append(TravelAdvice(kind: part.end.timeIntervalSince(part.start) >= 3 * 3600 ? .sleep : .rest,
+                                           start: part.start, end: part.end, zoneIdentifier: d.zoneIdentifier,
+                                           flightOpportunity: inFlight))
+            }
+        }
+        for rest in timeline.rests {
+            let span = Span(start: rest.window.starts.instant, end: rest.window.ends.instant)
+            for part in subtract(span, blocked: blocked + sleepSpans) where part.end.timeIntervalSince(part.start) >= 1800 {
+                sleepSpans.append(part)
+                advice.append(TravelAdvice(kind: .rest, start: part.start, end: part.end,
+                                           zoneIdentifier: rest.window.starts.place.zone.identifier,
+                                           flightOpportunity: flights.contains { $0.departure.instant <= part.start && part.end <= $0.arrival.instant }))
+            }
+        }
+
+        var withheldLargeShift = false
+        for d in days where settings.ageGroup != .child && settings.ageGroup != .unknown {
+            let beforeSleep = d.wake.addingTimeInterval(-d.sleepHours * 3600)
+            advice.append(TravelAdvice(kind: .avoidCaffeine, start: beforeSleep.addingTimeInterval(-8 * 3600),
+                                       end: d.wake, zoneIdentifier: d.zoneIdentifier))
+            let nextSleep = d.wake.addingTimeInterval(day - d.sleepHours * 3600)
+            let caffeineEnd = min(d.wake.addingTimeInterval(4 * 3600), nextSleep.addingTimeInterval(-8 * 3600))
+            if settings.ageGroup == .adult && settings.usesCaffeine && !settings.cautiousMode && caffeineEnd > d.wake {
+                for part in subtract(Span(start: d.wake, end: caffeineEnd), blocked: sleepSpans + caffeineBlocks) {
+                    advice.append(TravelAdvice(kind: .caffeine, start: part.start, end: part.end, zoneIdentifier: d.zoneIdentifier))
+                }
+            }
+            guard lightEligible, let latest,
+                  d.wake <= min(now.addingTimeInterval(48 * 3600), latest.end.addingTimeInterval(48 * 3600)) else { continue }
+            // Sleep is a weak proxy after a large clock jump. Fail closed instead of manufacturing
+            // a precise PRC crossover for UK–Australia. Eight hours is a conservative product gate.
+            let zone = TimeZone(identifier: d.zoneIdentifier)!
+            let observedZone = latest.zoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? origin.zone
+            let jump = abs(wrappedMinutes(Double(zone.secondsFromGMT(for: d.wake) - observedZone.secondsFromGMT(for: d.wake)) / 60))
+            if jump >= 8 * 60 {
+                withheldLargeShift = true
+                continue
+            }
+            guard abs(d.shiftMinutes) > 0.01 else { continue }
+            // Review literature places Tmin roughly 3–4.5 hours before habitual waking. This is only
+            // a scheduling proxy; broad windows stay three hours away from its uncertain crossover.
+            let proxy = d.wake.addingTimeInterval(-3.75 * 3600)
+            let advance = d.shiftMinutes < 0
+            let seek = Span(start: proxy.addingTimeInterval((advance ? 3 : -6) * 3600),
+                            end: proxy.addingTimeInterval((advance ? 6 : -3) * 3600))
+            let avoid = Span(start: proxy.addingTimeInterval((advance ? -6 : 3) * 3600),
+                             end: proxy.addingTimeInterval((advance ? -3 : 6) * 3600))
+            for (kind, span) in [(TravelAdvice.Kind.seekLight, seek), (.avoidLight, avoid)] {
+                for part in subtract(span, blocked: sleepSpans + blocked) where part.end.timeIntervalSince(part.start) >= 1800 {
+                    advice.append(TravelAdvice(kind: kind, start: part.start, end: part.end, zoneIdentifier: d.zoneIdentifier))
+                }
+            }
+        }
+        if withheldLargeShift { notes.append("Timed light is withheld for shifts of eight hours or more: sleep alone cannot safely locate the light-response crossover. No rapid adaptation is predicted.") }
+        advice = advice.compactMap { item in
+            let end = min(item.end, finish)
+            guard item.start < end else { return nil }
+            return TravelAdvice(kind: item.kind, start: item.start, end: end,
+                                zoneIdentifier: item.zoneIdentifier, flightOpportunity: item.flightOpportunity)
+        }
+        // Keep past recommendations for continuity only while the itinerary and preferences still match
+        // at the controller level. Future advice is always replaced, never appended by notification code.
+        var adviceIDs = Set<String>()
+        advice = advice.filter { adviceIDs.insert($0.id).inserted }
+            .sorted { $0.start == $1.start ? $0.id < $1.id : $0.start < $1.start }
+        let plan = TravelPlan(version: 1, inputKey: key, configurationKey: configurationKey, generatedAt: now, validUntil: finish,
+                              lastSleepEnd: latest?.end, recordedNights: recent.count,
+                              timedLightAvailable: advice.contains { $0.kind == .seekLight },
+                              notes: notes, days: days, advice: advice,
+                              acknowledgedAdviceIDs: Array(Set(feedback.map(\.adviceID))).sorted())
+        try plan.validate()
+        return plan
+    }
+
+    public static func place(at instant: Date, in timeline: JourneyTimeline) -> Place {
+        for flight in timeline.itinerary.flights {
+            if instant < flight.arrival.instant { return flight.departure.place }
+        }
+        return timeline.itinerary.flights.last!.arrival.place
+    }
+
+    private static func targetPlace(_ timeline: JourneyTimeline, at instant: Date) -> Place {
+        let flights = timeline.itinerary.flights
+        for (i, flight) in flights.enumerated() where instant < flight.arrival.instant {
+            if instant < flight.departure.instant.addingTimeInterval(-3 * day) { return flight.departure.place }
+            var last = i
+            while last + 1 < flights.count && flights[last + 1].departure.instant.timeIntervalSince(flights[last].arrival.instant) < day { last += 1 }
+            return flights[last].arrival.place
+        }
+        return flights.last!.arrival.place
+    }
+
+    private static func mainSleeps(_ sleeps: [TravelSleep], now: Date, homeZone: String) -> [TravelSleep] {
+        var byDay: [String: TravelSleep] = [:]
+        for sleep in sleeps where sleep.end <= now && sleep.end >= now.addingTimeInterval(-14 * day) &&
+            (3.5...14).contains(sleep.hours) {
+            var cal = Calendar(identifier: .gregorian)
+            cal.timeZone = TimeZone(identifier: sleep.zoneIdentifier ?? homeZone)!
+            let c = cal.dateComponents([.year, .month, .day], from: sleep.end)
+            let key = "\(c.year!)-\(c.month!)-\(c.day!)-\(cal.timeZone.identifier)"
+            if let old = byDay[key] {
+                if (sleep.manual && !old.manual) || (sleep.manual == old.manual && sleep.hours > old.hours) {
+                    byDay[key] = sleep
+                }
+            } else { byDay[key] = sleep }
+        }
+        var nights: [TravelSleep] = []
+        for sleep in byDay.values.sorted(by: { $0.end < $1.end }) {
+            if let last = nights.last, sleep.end.timeIntervalSince(last.end) < 18 * 3600 {
+                if sleep.manual || (!last.manual && sleep.hours > last.hours) { nights[nights.count - 1] = sleep }
+            } else { nights.append(sleep) }
+        }
+        return nights
+    }
+
+    private static func wakeMinute(_ sleep: TravelSleep, zone: String) -> Double {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: sleep.zoneIdentifier ?? zone)!
+        return Double(cal.component(.hour, from: sleep.end) * 60 + cal.component(.minute, from: sleep.end))
+    }
+    private static func wakeCenter(_ sleeps: [TravelSleep], fallbackZone: String) -> Double? {
+        let values = sleeps.suffix(7).map { wakeMinute($0, zone: fallbackZone) }
+        return values.min { a, b in
+            values.reduce(0) { $0 + abs(wrappedMinutes($1 - a)) } < values.reduce(0) { $0 + abs(wrappedMinutes($1 - b)) }
+        }
+    }
+    private static func wakeVariability(_ sleeps: [TravelSleep], center: Double, fallbackZone: String) -> Double {
+        sleeps.suffix(7).map { abs(wrappedMinutes(wakeMinute($0, zone: fallbackZone) - center)) }.max() ?? 1440
+    }
+    private static func wrappedMinutes(_ value: Double) -> Double {
+        var result = value.truncatingRemainder(dividingBy: 1440)
+        if result > 720 { result -= 1440 }
+        if result < -720 { result += 1440 }
+        return result
+    }
+    private static func wallTime(near instant: Date, minutes: Double, zone: TimeZone) -> Date {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = zone
+        let start = cal.startOfDay(for: instant)
+        let candidates = (-1...1).compactMap { offset -> Date? in
+            guard let date = cal.date(byAdding: .day, value: offset, to: start) else { return nil }
+            // Generated suggestions can move forward out of a DST gap. Ticket input remains strict.
+            return cal.date(bySettingHour: Int(minutes) / 60, minute: Int(minutes) % 60, second: 0,
+                            of: date, matchingPolicy: .nextTime, repeatedTimePolicy: .first)
+        }
+        return candidates.min { abs($0.timeIntervalSince(instant)) < abs($1.timeIntervalSince(instant)) }!
+    }
+    private static func subtract(_ span: Span, blocked: [Span]) -> [Span] {
+        blocked.reduce([span]) { parts, block in
+            parts.flatMap { part -> [Span] in
+                guard block.start < part.end && part.start < block.end else { return [part] }
+                var result: [Span] = []
+                if part.start < block.start { result.append(Span(start: part.start, end: block.start)) }
+                if block.end < part.end { result.append(Span(start: block.end, end: part.end)) }
+                return result
+            }
+        }
+    }
+}

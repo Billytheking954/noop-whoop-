@@ -403,6 +403,10 @@ object RecoveryScorer {
         return max(0.0, min(100.0, score))
     }
 
+    /** Swift twin: `RecoveryScorer.eligibleBaseline`. */
+    internal fun eligibleBaseline(baseline: BaselineState?): BaselineState? =
+        baseline?.takeIf { it.usable }
+
     /**
      * Convenience overload taking [BaselineState] directly. Enforces the cold-start
      * gate using `hrvBaseline.usable`. Mirrors the Swift `recovery(...)` overload.
@@ -430,13 +434,13 @@ object RecoveryScorer {
         // Gated here, in the one place every BaselineState caller passes through, rather than at each
         // call site: the headline and the driver breakdown then agree by construction. Mirrors how
         // hrvBaselineUsable is already derived below.
-        rhrBaseline = rhrBaseline?.takeIf { it.usable }?.let { DriverBaseline(it) },
-        respBaseline = respBaseline?.let { DriverBaseline(it) },
+        rhrBaseline = eligibleBaseline(rhrBaseline)?.let { DriverBaseline(it) },
+        respBaseline = eligibleBaseline(respBaseline)?.let { DriverBaseline(it) },
         sleepPerf = sleepPerf,
         skinTempDev = skinTempDev,
         hrvBaselineUsable = hrvBaseline.usable,
         recoveryIndexSlope = recoveryIndexSlope,
-        effortBaseline = effortBaseline?.let { DriverBaseline(it) },
+        effortBaseline = eligibleBaseline(effortBaseline)?.let { DriverBaseline(it) },
         priorDayEffort = priorDayEffort,
     )
 }

@@ -45,7 +45,8 @@ final class EffortScoreFunnelTests: XCTestCase {
     // MARK: - Per-zone minutes (#2438)
 
     /// Sample series whose bpm values straddle every Edwards threshold from BOTH sides, one minute apart
-    /// so each reading is credited exactly one minute. The expected list is shared with the Kotlin twin.
+    /// so each observed interval is one minute; the final reading has only one second of support.
+    /// The expected list is shared with the Kotlin twin.
     private static let zoneProbe: [Int] = [60, 60, 60, 119, 120, 131, 132, 143, 144, 155, 156, 167, 168]
 
     private func probeSamples() -> [HRSample] {
@@ -58,7 +59,7 @@ final class EffortScoreFunnelTests: XCTestCase {
         let hr = probeSamples()
         let durations = StrainScorer.sampleDurationsMinutes(hr)
         XCTAssertEqual(StrainScorer.zoneMinutes(hr, restingHR: 60, hrReserve: 120, durations: durations),
-                       [4.0, 2.0, 2.0, 2.0, 2.0, 1.0])
+                       [4.0, 2.0, 2.0, 2.0, 2.0, 1.0 / 60.0])
     }
 
     /// The buckets partition exactly the duration TRIMP integrates over, so a reader can check the two
@@ -77,7 +78,7 @@ final class EffortScoreFunnelTests: XCTestCase {
         let durations = StrainScorer.sampleDurationsMinutes(hr)
         let zones = StrainScorer.zoneMinutes(hr, restingHR: 60, hrReserve: 120, durations: durations)
         XCTAssertEqual(StrainScorer.edwardsTRIMP(hr, restingHR: 60, hrReserve: 120, durations: durations), 0.0)
-        XCTAssertEqual(zones[0], 10.0)
+        XCTAssertEqual(zones[0], 9.0 + 1.0 / 60.0, accuracy: 1e-9)
         XCTAssertEqual(Array(zones[1...]), [0.0, 0.0, 0.0, 0.0, 0.0])
     }
 

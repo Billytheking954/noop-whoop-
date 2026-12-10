@@ -647,8 +647,10 @@ final class IntelligenceEngine: ObservableObject {
         return !rows.isEmpty
     }
 
-    /// Completion flag for the shared full-history Effort and sleep-wear repair pass.
-    static let effortRescoreFlagKey = "intelligence.effortRescore.v313.done"
+    /// Re-arm raw-backed computed history once for corrected terminal Effort support. The existing
+    /// repair preserves imported rows, cached-only days and user-edited sleep. Stored workout scores
+    /// retain their original provenance; this is not a broad rewrite of recorded workouts.
+    static let effortRescoreFlagKey = "intelligence.effortRescore.durationTail1.done"
 
     /// One-shot, on-upgrade FULL-history Effort rescore (#313 PART B). The Effort hero gauge + numbers
     /// moved from the old 0–21 axis to NOOP's own 0–100 axis. On-device computed rows since v2.6.1
@@ -3048,7 +3050,7 @@ final class IntelligenceEngine: ObservableObject {
     /// 21-day rescore; cleared implicitly by any scoring-stream insert (the fingerprint moves), so it self-heals.
     // Re-score the recent window after retaining unknown leading sleep evidence and aging Charge
     // baselines through missing calendar nights. Existing raw records and identity stay unchanged.
-    private static let analyzeWatermarkKey = "noop.analyzeWatermark.evidenceFreshness2"
+    private static let analyzeWatermarkKey = "noop.analyzeWatermark.durationTail1"
 
     /// CAPTURE-B (#814/#799): build the universal `dayOwner …` self-diagnostic line VERBATIM (the Test
     /// Centre export parser depends on this exact shape). `readId` is the owner this day was read+scored

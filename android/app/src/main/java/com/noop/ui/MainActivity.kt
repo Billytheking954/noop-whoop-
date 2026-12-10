@@ -348,7 +348,7 @@ object NoopPrefs {
      *  via [AppViewModel]. Distinct from the WHOOP strap's own "broadcast HR" firmware config. */
     const val KEY_HR_BROADCAST = "noop.hrBroadcast"
 
-    const val KEY_ANALYZE_WATERMARK = "noop.analyzeWatermark"
+    const val KEY_ANALYZE_WATERMARK = "noop.analyzeWatermark.durationTail1"
     const val KEY_STEPS_MOTION_CACHE = "noop.stepsMotionCache.v1"
 
     /** "Power saving" (#477): when on, NOOP stretches its periodic strap-sync cadence (15 → 45 min) while
@@ -1433,7 +1433,7 @@ object NoopPrefs {
 
     /** Whether the one-shot #313 full-history Effort rescore has run. Set true once it completes so the
      *  on-upgrade pass that regenerates deep-history strain on the 0–100 axis never re-runs. */
-    const val KEY_EFFORT_RESCORE_DONE = "noop.effortRescore.v313.done"
+    const val KEY_EFFORT_RESCORE_DONE = "noop.effortRescore.durationTail1.done"
 
     fun effortRescoreDone(context: Context): Boolean =
         of(context).getBoolean(KEY_EFFORT_RESCORE_DONE, false)

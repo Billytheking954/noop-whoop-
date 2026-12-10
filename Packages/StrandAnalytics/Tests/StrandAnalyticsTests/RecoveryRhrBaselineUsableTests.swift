@@ -100,4 +100,30 @@ final class RecoveryRhrBaselineUsableTests: XCTestCase {
         XCTAssertTrue(lines.contains { $0.contains("charge term rhr ") })
         XCTAssertTrue(lines.contains { $0.contains("charge baseline rhr ") })
     }
+
+    func testOptionalRespirationAndEffortEligibility() throws {
+        let bad = state(14, 1, .calibrating, nValid: 0)
+        let stale = state(14, 1, .stale, nValid: 20)
+        let good = state(14, 1, .trusted, nValid: 20)
+        func score(_ resp: BaselineState?, _ effort: BaselineState?) -> Double? {
+            RecoveryScorer.recovery(hrv: 55, rhr: 62, resp: 18, hrvBaseline: hrvBase,
+                rhrBaseline: nil, respBaseline: resp, sleepPerf: nil,
+                effortBaseline: effort, priorDayEffort: 60)
+        }
+        let expected = try XCTUnwrap(score(nil, nil))
+        for invalid in [bad, stale] {
+            XCTAssertEqual(try XCTUnwrap(score(invalid, nil)), expected, accuracy: 1e-12)
+            XCTAssertEqual(try XCTUnwrap(score(nil, invalid)), expected, accuracy: 1e-12)
+            let rows = RecoveryScorer.chargeDrivers(hrv: 55, rhr: 62, resp: 18,
+                hrvBaseline: hrvBase, rhrBaseline: nil, respBaseline: invalid, sleepPerf: nil)
+            XCTAssertFalse(rows.contains { $0.label == "Respiratory rate" })
+            let trace = RecoveryScorer.recoveryTrace(hrv: 55, rhr: 62, resp: 18,
+                hrvBaseline: hrvBase, rhrBaseline: nil, respBaseline: invalid, sleepPerf: nil)
+            XCTAssertEqual(try XCTUnwrap(trace.score), expected, accuracy: 1e-12)
+            XCTAssertFalse(trace.trace.contains { $0.contains("charge term resp ") || $0.contains("charge baseline resp ") })
+        }
+        XCTAssertNotEqual(score(good, nil), expected)
+        XCTAssertNotEqual(score(nil, good), expected)
+    }
+
 }

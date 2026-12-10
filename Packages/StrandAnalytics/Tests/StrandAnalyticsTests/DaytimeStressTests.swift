@@ -531,4 +531,32 @@ final class DaytimeStressTests: XCTestCase {
         XCTAssertGreaterThan(suppressed, normal,
             "suppressed RMSSD vs. the personal baseline should read MORE stressed than normal variability")
     }
+
+    func testSustainedHighRunRequiresConsecutiveScoredHours() {
+        func point(_ hour: Int, _ level: Double?, masked: Bool = false) -> DaytimeStress.HourPoint {
+            .init(hour: hour, startTs: hour * 3600, level: level, meanHR: 90,
+                  rmssd: nil, maskedForActivity: masked)
+        }
+        let high = [point(9, 2.1), point(10, 2.4), point(11, 2.3)]
+        XCTAssertEqual(DaytimeStress.consecutiveHighHours(high), 3)
+        XCTAssertEqual(DaytimeStress.consecutiveHighHours([high[0], high[1], point(12, 2.3)]), 1)
+        XCTAssertEqual(DaytimeStress.consecutiveHighHours([high[0], point(10, nil), high[2]]), 1)
+        XCTAssertEqual(DaytimeStress.consecutiveHighHours([high[0], point(10, nil, masked: true), high[2]]), 1)
+        XCTAssertEqual(DaytimeStress.consecutiveHighHours([high[0], high[1], point(11, nil)]), 0)
+        let result = DaytimeStress.Result(hours: high, sustainedHigh: true, sustainedRun: 3,
+                                         dayMean: 2.27, peak: high[1])
+        XCTAssertTrue(result.isCurrentSustainedHigh(at: 11 * 3600 + 1800, tzOffsetSeconds: 0))
+        XCTAssertFalse(result.isCurrentSustainedHigh(at: 12 * 3600, tzOffsetSeconds: 0))
+    }
+
+
+    func testInterruptedHighHoursDoNotTriggerSustainedHigh() {
+        let hr = (8...10).flatMap { hourHR($0, bpm: 58) }
+            + hourHR(13, bpm: 120) + hourHR(15, bpm: 125) + hourHR(16, bpm: 130)
+        let result = DaytimeStress.analyze(hr: hr, rr: [])
+        XCTAssertEqual(result.hours.filter { ($0.level ?? 0) >= DaytimeStress.highBandFloor }.count, 3)
+        XCTAssertEqual(result.sustainedRun, 2)
+        XCTAssertFalse(result.sustainedHigh)
+    }
+
 }
