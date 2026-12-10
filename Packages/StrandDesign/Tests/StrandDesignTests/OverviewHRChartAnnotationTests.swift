@@ -20,6 +20,30 @@ final class OverviewHRChartAnnotationTests: XCTestCase {
     /// A day window: 86 400 s starting at t=100 000 (arbitrary epoch, values only matter relatively).
     private let day: ClosedRange<Date> = Date(timeIntervalSince1970: 100_000)...Date(timeIntervalSince1970: 186_400)
 
+    func testVisibleReadingNeverSnapsOutsideWindowOrAcrossMissingSegment() {
+        let points = [
+            TrendPoint(date: date(0), value: 50, segment: "a"),
+            TrendPoint(date: date(60), value: 60, segment: "a"),
+            TrendPoint(date: date(300), value: 70, segment: "b")
+        ]
+        let domain = date(40)...date(260)
+        XCTAssertEqual(OverviewHRChart.visibleReading(at: date(40), points: points, domain: domain, tolerance: 30)?.value, 60)
+        XCTAssertNil(OverviewHRChart.visibleReading(at: date(20), points: points, domain: date(20)...date(260), tolerance: 30))
+        XCTAssertEqual(OverviewHRChart.visibleReading(at: date(60), points: points, domain: domain, tolerance: nil)?.value, 60)
+        XCTAssertNil(OverviewHRChart.visibleReading(at: date(180), points: points, domain: domain, tolerance: nil))
+        XCTAssertNil(OverviewHRChart.visibleReading(at: date(260), points: points, domain: domain, tolerance: 60))
+        XCTAssertNil(OverviewHRChart.visibleReading(at: date(300), points: points, domain: domain, tolerance: nil))
+    }
+
+    func testOnlyOverlappingIntervalsProduceVisibleBands() {
+        let domain = date(100)...date(200)
+        XCTAssertTrue(OverviewHRChart.overlaps(start: date(50), end: date(150), domain: domain))
+        XCTAssertTrue(OverviewHRChart.overlaps(start: date(150), end: date(250), domain: domain))
+        XCTAssertFalse(OverviewHRChart.overlaps(start: date(200), end: date(250), domain: domain))
+        XCTAssertFalse(OverviewHRChart.overlaps(start: date(50), end: date(100), domain: domain))
+        XCTAssertFalse(OverviewHRChart.overlaps(start: date(150), end: date(150), domain: domain))
+    }
+
     // MARK: mainSleep — the main night, never a nap
 
     /// The LONGEST overlapping block wins, exactly like the classic Today: a 7h night beats a 40m nap.

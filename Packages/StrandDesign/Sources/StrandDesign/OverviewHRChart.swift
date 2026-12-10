@@ -82,6 +82,7 @@ public struct OverviewHRChart: View {
 
     private let averageValue: Double
     private let isolatedDates: Set<Date>
+    private let workoutPeaks: [UUID: TrendPoint]
 
     public init(
         points: [TrendPoint],
@@ -121,6 +122,10 @@ public struct OverviewHRChart: View {
         self.dateFormat = dateFormat
         self.selectionTolerance = selectionTolerance
         self.isolatedDates = isolatedTrendDates(sorted)
+        self.workoutPeaks = Dictionary(workouts.compactMap { workout in
+            sorted.lazy.filter { $0.date >= workout.start && $0.date <= workout.end }
+                .max(by: { $0.value < $1.value }).map { (workout.id, $0) }
+        }, uniquingKeysWith: { first, _ in first })
         self.averageValue = sorted.isEmpty
             ? valueRange.lowerBound
             : sorted.map(\.value).reduce(0, +) / Double(sorted.count)
@@ -252,11 +257,19 @@ public struct OverviewHRChart: View {
         LinearGradient(gradient: gradient, startPoint: .bottom, endPoint: .top)
     }
 
-    /// The peak HR sample inside a workout window, where its glyph is anchored.
-    private func peak(in w: WorkoutSpan) -> TrendPoint? {
-        points
-            .filter { $0.date >= w.start && $0.date <= w.end }
-            .max(by: { $0.value < $1.value })
+    /// Do not snap a cursor or its measurement outside the visible domain. Keep actual samples.
+    static func visibleReading(at cursor: Date, points: [TrendPoint], domain: ClosedRange<Date>,
+                               tolerance: TimeInterval?) -> TrendPoint? {
+        guard domain.contains(cursor),
+              let point = nearestTrendPoint(to: cursor, in: points, maximumDistance: tolerance,
+                                            respectSegmentBoundaries: true),
+              domain.contains(point.date) else { return nil }
+        return point
+    }
+
+    /// An interval is visible only if it overlaps the plotted time window.
+    static func overlaps(start: Date, end: Date, domain: ClosedRange<Date>) -> Bool {
+        start < end && start < domain.upperBound && end > domain.lowerBound
     }
 
     // MARK: Mark layers
@@ -273,7 +286,7 @@ public struct OverviewHRChart: View {
             startPoint: .top, endPoint: .bottom)
         let lineStroke = valueGradient
         // Sleep band — shaded region behind the curve (drawn first so the HR line/area sit on top).
-        if let sleep, sleep.end > xDomain.lowerBound {
+        if let sleep, Self.overlaps(start: sleep.start, end: sleep.end, domain: xDomain) {
             RectangleMark(
                 xStart: .value("Sleep start", clampX(sleep.start)),
                 xEnd: .value("Sleep end", clampX(sleep.end))
@@ -307,13 +320,13 @@ public struct OverviewHRChart: View {
                 .foregroundStyle(StrandPalette.sleepLight.opacity(0.5))
                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
         }
-        if let recovery {
-            RuleMark(x: .value("Recovery", clampX(recovery.date)))
+        if let recovery, xDomain.contains(recovery.date) {
+            RuleMark(x: .value("Recovery", recovery.date))
                 .foregroundStyle(recovery.color.opacity(0.85))
                 .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
         }
-        if let effort {
-            RuleMark(x: .value("Effort", clampX(effort.date)))
+        if let effort, xDomain.contains(effort.date) {
+            RuleMark(x: .value("Effort", effort.date))
                 .foregroundStyle(effort.color.opacity(0.85))
                 .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
         }
@@ -323,7 +336,8 @@ public struct OverviewHRChart: View {
 
     /// Screen x for a date (plot-relative position offset into container coords). nil if off-scale.
     private func xPos(_ date: Date, _ proxy: ChartProxy, _ plot: CGRect) -> CGFloat? {
-        proxy.position(forX: date).map { $0 + plot.minX }
+        guard xDomain.contains(date) else { return nil }
+        return proxy.position(forX: date).map { $0 + plot.minX }
     }
 
     /// Rough label width for edge-clamping (footnote ≈ 6.5pt/char + padding/glyph).
@@ -340,21 +354,21 @@ public struct OverviewHRChart: View {
     @ViewBuilder
     private func markerLabels(proxy: ChartProxy, plot: CGRect) -> some View {
         let topY = plot.minY + 12
-        if let sleep, let label = sleep.label, sleep.end > xDomain.lowerBound {
+        if let sleep, let label = sleep.label, Self.overlaps(start: sleep.start, end: sleep.end, domain: xDomain) {
             placed(SleepBandLabel(text: label),
                    atX: xPos(clampX(sleep.start), proxy, plot) ?? plot.minX,
                    topY: topY, width: estWidth(label, extra: 34), plot: plot)
         }
-        if let recovery, let rx = xPos(clampX(recovery.date), proxy, plot) {
+        if let recovery, let rx = xPos(recovery.date, proxy, plot) {
             placed(MarkerLabel(text: recovery.label, color: recovery.color),
                    atX: rx, topY: topY, width: estWidth(recovery.label), plot: plot)
         }
-        if let effort, let sx = xPos(clampX(effort.date), proxy, plot) {
+        if let effort, let sx = xPos(effort.date, proxy, plot) {
             placed(MarkerLabel(text: effort.label, color: effort.color),
                    atX: sx, topY: topY, width: estWidth(effort.label), plot: plot)
         }
         ForEach(workouts) { w in
-            if let pk = peak(in: w),
+            if let pk = workoutPeaks[w.id],
                let px = xPos(pk.date, proxy, plot),
                let pyRel = proxy.position(forY: pk.value) {
                 let cx = min(max(px, plot.minX + 14), plot.maxX - 14)
@@ -366,9 +380,10 @@ public struct OverviewHRChart: View {
 
     @ViewBuilder
     private func hoverLayer(proxy: ChartProxy, plot: CGRect, container: CGSize) -> some View {
-        if showsHover, let hx = hoverX,
+        if showsHover, let hx = hoverX, hx >= plot.minX, hx <= plot.maxX,
            let cursor: Date = proxy.value(atX: hx - plot.minX) {
-            let sample = nearestTrendPoint(to: cursor, in: points, maximumDistance: selectionTolerance)
+            let sample = Self.visibleReading(at: cursor, points: points, domain: xDomain,
+                                             tolerance: selectionTolerance)
             let x = sample.flatMap { proxy.position(forX: $0.date) }.map { $0 + plot.minX } ?? hx
             let y = sample.flatMap { proxy.position(forY: $0.value) }.map { $0 + plot.minY }
             let color = sample.map { StrandPalette.sample(stops: gradient.toStops(), at: unit($0.value)) }
@@ -462,7 +477,11 @@ public struct OverviewHRChart: View {
                 }
                 #if os(iOS)
                 .noopChartScrub(enabled: touchScrub && showsHover) { position in
-                    hoverX = position.map { min(max($0.x, plot.minX), plot.maxX) }
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        hoverX = position.map { min(max($0.x, plot.minX), plot.maxX) }
+                    }
                 }
                 #endif
             }
