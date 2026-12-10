@@ -12,6 +12,34 @@ final class TravelClockScheduleTests: XCTestCase {
         return try JourneyTimeline(itinerary: Itinerary(flights: [flight]))
     }
 
+    func testWidgetContextAndLegacySnapshotCompatibility() throws {
+        let now = date("2026-12-23T07:00:00Z")
+        let journey = try timeline(from: "Europe/London", to: "Asia/Manila", departure: now.addingTimeInterval(3600))
+        let original = try AdaptiveSchedule.make(timeline: journey, settings: TravelSettings(), sleeps: [], now: now)
+        let flight = journey.itinerary.flights[0]
+        let active = TravelAdvice(kind: .sleep, start: flight.departure.instant,
+            end: flight.departure.instant.addingTimeInterval(3600), zoneIdentifier: "Europe/London", flightOpportunity: true)
+        let next = TravelAdvice(kind: .rest, start: active.end, end: active.end.addingTimeInterval(3600), zoneIdentifier: "Europe/London")
+        let spanning = TravelAdvice(kind: .rest, start: flight.departure.instant.addingTimeInterval(-60),
+            end: active.end, zoneIdentifier: "Europe/London")
+        let plan = TravelPlan(version: original.version, inputKey: original.inputKey, configurationKey: original.configurationKey,
+            generatedAt: now, validUntil: original.validUntil, lastSleepEnd: nil, recordedNights: 0,
+            timedLightAvailable: false, notes: [], days: original.days, advice: [active, next], acknowledgedAdviceIDs: [])
+        let snapshot = TravelWidgetSnapshot(plan: plan, destination: "Manila", destinationZone: "Asia/Manila", timeline: journey)
+        XCTAssertEqual(snapshot.adviceContexts?[active.id], "Europe/London → Asia/Manila")
+        XCTAssertNil(TravelWidgetSnapshot.context(for: spanning, in: journey))
+        XCTAssertEqual(snapshot.primaryAdvice(at: now), active)
+        XCTAssertEqual(snapshot.followingAdvice(at: now), next)
+        XCTAssertEqual(snapshot.primaryAdvice(at: active.start), active)
+        XCTAssertEqual(snapshot.primaryAdvice(at: active.end), next)
+        XCTAssertNil(snapshot.primaryAdvice(at: plan.validUntil))
+        XCTAssertEqual(try JSONDecoder().decode(TravelWidgetSnapshot.self, from: JSONEncoder().encode(snapshot)), snapshot)
+        let legacy = TravelWidgetSnapshot(plan: plan, destination: "Manila", destinationZone: "Asia/Manila")
+        let decoded = try JSONDecoder().decode(TravelWidgetSnapshot.self, from: JSONEncoder().encode(legacy))
+        XCTAssertNil(decoded.adviceContexts)
+        XCTAssertEqual(decoded.primaryAdvice(at: now), active)
+    }
+
     func testSchedulesAcrossAustralianFoldsGapsAndFractionalZonesKeepAbsoluteOrder() throws {
         let zones = ["Australia/Sydney", "Australia/Adelaide", "Australia/Darwin", "Australia/Lord_Howe", "Asia/Manila", "Asia/Kathmandu", "Pacific/Chatham"]
         for stamp in ["2027-04-01T07:00:00Z", "2027-09-30T07:00:00Z", "2027-03-26T07:00:00Z", "2027-10-29T07:00:00Z"] {
