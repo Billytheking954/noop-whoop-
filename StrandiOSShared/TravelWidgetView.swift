@@ -55,4 +55,3 @@ struct TravelWidgetView: View {
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
-

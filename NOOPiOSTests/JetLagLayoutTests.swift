@@ -24,13 +24,17 @@ final class JetLagLayoutTests: XCTestCase {
                 family == .systemSmall ? CGSize(width: 150, height: 150) : CGSize(width: 160, height: 64)
             let content = TravelWidgetView(entry: TravelWidgetEntry(date: now, snapshot: snapshot), familyOverride: family)
             let host = UIHostingController(rootView: content)
-            host.view.frame = CGRect(origin: .zero, size: size)
+            let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            host.view.frame = window.bounds
             host.view.layoutIfNeeded()
             try await Task.sleep(for: .milliseconds(200))
             let image = UIGraphicsImageRenderer(size: size).image { _ in
-                host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
             }
             let attachment = XCTAttachment(image: image)
+            window.isHidden = true
             attachment.name = "JetLag-widget-\(family)"
             attachment.lifetime = .keepAlways
             add(attachment)
