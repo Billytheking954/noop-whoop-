@@ -165,12 +165,20 @@ jobs:
             -resultBundlePath build/ios-safety.xcresult \
             BUNDLE_ID_PREFIX="$NOOP_BUNDLE_PREFIX" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test
+      - name: Export native layout attachments
+        if: always()
+        run: |
+          if [ -d build/ios-safety.xcresult ]; then
+            xcrun xcresulttool export attachments --path build/ios-safety.xcresult --output-path build/layout-attachments
+          fi
       - name: Save iPhone test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: travel-integration-iphone-tests
-          path: build/ios-safety.xcresult
+          path: |
+            build/ios-safety.xcresult
+            build/layout-attachments
           if-no-files-found: warn
           retention-days: 14
       - name: Install, launch and capture native iPhone screen

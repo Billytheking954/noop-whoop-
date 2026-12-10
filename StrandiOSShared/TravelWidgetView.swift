@@ -1,0 +1,58 @@
+import SwiftUI
+import WidgetKit
+import StrandDesign
+import JetLagPlanner
+
+struct TravelWidgetEntry: TimelineEntry {
+    let date: Date
+    let snapshot: TravelWidgetSnapshot?
+}
+
+struct TravelWidgetView: View {
+    let entry: TravelWidgetEntry
+    var familyOverride: WidgetFamily? = nil
+    @Environment(\.widgetFamily) private var systemFamily
+    private var family: WidgetFamily { familyOverride ?? systemFamily }
+    private var advice: TravelAdvice? { entry.snapshot?.primaryAdvice(at: entry.date) }
+    var body: some View {
+        VStack(alignment: .leading, spacing: NoopMetrics.space1) {
+            if family != .accessoryRectangular {
+                Text(travelText("Jet Lag · Experimental", table: "JetLag"))
+                    .font(StrandFont.caption).foregroundStyle(StrandPalette.accent).lineLimit(1)
+            }
+            if let snapshot = entry.snapshot, entry.date < snapshot.plan.validUntil {
+                if let advice {
+                    HStack(alignment: .top, spacing: NoopMetrics.space3) {
+                        recommendation(advice, snapshot: snapshot)
+                        if family == .systemMedium, let next = snapshot.followingAdvice(at: entry.date) {
+                            Divider()
+                            recommendation(next, snapshot: snapshot)
+                        }
+                    }
+
+                } else {
+                    Text(travelText("No timed action now", table: "JetLag")).font(StrandFont.caption)
+                }
+            } else {
+                Text(travelText("Open NOOP to create or refresh your travel plan.", table: "JetLag")).font(StrandFont.caption)
+            }
+        }
+        .containerBackground(StrandPalette.surfaceBase, for: .widget)
+        .widgetURL(URL(string: "noop://jetlag"))
+    }
+    private func recommendation(_ advice: TravelAdvice, snapshot: TravelWidgetSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: NoopMetrics.space1) {
+            Text(verbatim: (advice.start > entry.date ? travelText("Next", table: "JetLag") + " · " : "") + travelText(advice.title))
+                .font(StrandFont.caption.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
+            Text(verbatim: TravelTimelineClock.range(advice))
+                .font(StrandFont.caption).monospacedDigit()
+                .lineLimit(family == .accessoryRectangular ? 2 : 3).minimumScaleFactor(0.7)
+            if family != .accessoryRectangular {
+                Text(verbatim: snapshot.adviceContexts?[advice.id] ?? snapshot.destination)
+                    .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+                    .lineLimit(2).minimumScaleFactor(0.75)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+

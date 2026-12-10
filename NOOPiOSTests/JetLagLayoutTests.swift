@@ -1,6 +1,7 @@
 import XCTest
 import SwiftUI
 import UIKit
+import WidgetKit
 import JetLagPlanner
 @testable import NOOPiOS
 
@@ -8,6 +9,34 @@ import JetLagPlanner
 /// Uses isolated files and inert delivery; no user itinerary or system notification is touched.
 @MainActor
 final class JetLagLayoutTests: XCTestCase {
+    func testCompactWidgetLayoutAttachments() async throws {
+        let now = ISO8601DateFormatter().date(from: "2027-10-30T22:00:00Z")!
+        let place = try JetLagEntry.place("Europe/London")
+        let destination = try JetLagEntry.place("Australia/Brisbane")
+        let journey = try JourneyTimeline(itinerary: Itinerary(flights: [Flight(
+            departure: .init(instant: now.addingTimeInterval(86400), place: place),
+            arrival: .init(instant: now.addingTimeInterval(2 * 86400), place: destination))]))
+        let plan = try AdaptiveSchedule.make(timeline: journey, settings: TravelSettings(ageGroup: .adult), sleeps: [], now: now)
+        let snapshot = TravelWidgetSnapshot(plan: plan, destination: destination.name,
+                                           destinationZone: destination.zone.identifier, timeline: journey)
+        for family in [WidgetFamily.systemSmall, .systemMedium, .accessoryRectangular] {
+            let size = family == .systemMedium ? CGSize(width: 320, height: 150) :
+                family == .systemSmall ? CGSize(width: 150, height: 150) : CGSize(width: 160, height: 64)
+            let content = TravelWidgetView(entry: TravelWidgetEntry(date: now, snapshot: snapshot), familyOverride: family)
+            let host = UIHostingController(rootView: content)
+            host.view.frame = CGRect(origin: .zero, size: size)
+            host.view.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(200))
+            let image = UIGraphicsImageRenderer(size: size).image { _ in
+                host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
+            }
+            let attachment = XCTAttachment(image: image)
+            attachment.name = "JetLag-widget-\(family)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+    }
+
     private final class SilentClient: JetLagNotificationClient {
         func isAuthorized() async -> Bool { false }
         func requestPermission() async throws -> Bool { false }
