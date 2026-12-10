@@ -348,6 +348,7 @@ public struct TrendChart: View {
 
     private func updateCursor(_ x: CGFloat?, proxy: ChartProxy, plot: CGRect, retainReading: Bool) {
         guard let x else {
+            if retainReading { selection = .latest; return }
             guard case .cursor = selection else { return }
             let readout = selection.resolve(in: points, tolerance: selectionTolerance)
             if retainReading, largeSelection, let point = readout.point {
@@ -362,7 +363,13 @@ public struct TrendChart: View {
             selection = .latest
             return
         }
-        selection = .cursor(date)
+        if retainReading, let point = nearestTrendPoint(to: date, in: points,
+                                                       maximumDistance: selectionTolerance,
+                                                       respectSegmentBoundaries: true) {
+            selection = .reading(point.date)
+        } else {
+            selection = .cursor(date)
+        }
     }
 
     /// The days the x-axis marks, so the marks and their label format agree about which days are shown.

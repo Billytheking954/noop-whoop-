@@ -79,7 +79,9 @@ public struct Hypnogram: View {
         nightSpan: TimeInterval? = nil
     ) {
         let sorted = intervals.sorted { $0.start < $1.start }
-        self.intervals = smoothingSeconds > 0
+        // An inspectable timeline must show the recorded stage at the selected instant.
+        // Keep display smoothing only for decorative, noninteractive copies.
+        self.intervals = smoothingSeconds > 0 && !showsHover
             ? Hypnogram.displaySmoothed(sorted, minDuration: smoothingSeconds)
             : sorted
         self.height = height

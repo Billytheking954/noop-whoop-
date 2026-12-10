@@ -218,9 +218,21 @@ struct StrandiOSApp: App {
         }
     }
 
+    @ViewBuilder private var launchRoot: some View {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--chart-interaction-fixture") {
+            ChartInteractionFixture()
+        } else {
+            iOSRootView()
+        }
+        #else
+        iOSRootView()
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
-            iOSRootView()
+            launchRoot
                 .environmentObject(model)
                 .environmentObject(model.ble)   // #334: Today pull-to-sync reads BLEManager (no HR churn)
                 .environmentObject(model.live)
