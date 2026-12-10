@@ -16,13 +16,14 @@ struct JetLagView: View {
     @State private var exportFile = JetLagExport(data: Data())
     @State private var localError: String?
     @State private var selectedGuidanceDay: Date?
+    @State private var calendarPresented = false
 
     var body: some View {
         ScreenScaffold(title: LocalizedStringKey(travelText("Jet Lag", table: "JetLag")), subtitle: LocalizedStringKey(travelText("Experimental travel guidance", table: "JetLag"))) {
             NoopCard {
                 VStack(alignment: .leading, spacing: NoopMetrics.space2) {
                     Text(travelText("Protect sleep. Treat timing as approximate.", table: "JetLag")).font(StrandFont.headline)
-                    Text(travelText("Sleep records do not measure your body-clock phase. Follow tiredness, cabin instructions and safety needs before this plan. No medication or light-therapy dose is prescribed.", table: "JetLag"))
+                    Text(travelText("Sleep-based estimates, not measured body-clock phase. Rest when tired; never drive drowsy. Cabin instructions and safety take priority. No medication or light-therapy dose is prescribed."))
                         .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
                 }
             }
@@ -30,22 +31,27 @@ struct JetLagView: View {
                 NoopCard { Text(verbatim: error).font(StrandFont.caption).foregroundStyle(StrandPalette.textPrimary) }
             }
             if let timeline = travel.timeline, let document = travel.document {
-                controls(document)
-                itinerary(timeline)
+                if document.settings.ageGroup == .unknown || document.settings.ageGroup == .child {
+                    Text(travelText("Automatic sleep guidance requires a confirmed age of 13 or older. Children need an individual plan with a parent and clinician."))
+                        .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+                }
                 if let plan = document.plan {
-                    advice(plan)
-                    NoopCard {
-                        VStack(alignment: .leading, spacing: NoopMetrics.space2) {
-                            Text(travelText("Timing and safety", table: "JetLag")).font(StrandFont.headline)
-                            Text(verbatim: String(format: travelText("%lld recent main sleep records · %lld previous recommendations retained", table: "JetLag"), Int64(plan.recordedNights), Int64(document.history.count)))
-                                .font(StrandFont.caption)
-                            ForEach(plan.notes, id: \.self) { Text(verbatim: travelText($0)).font(StrandFont.caption) }
-                            Text(travelText("Recording zones during stays are inferred from your tickets. Review them after diversions or unrecorded travel. A logged sleep with an explicit zone takes priority for the travel plan.", table: "JetLag"))
-                                .font(StrandFont.caption)
-                            Text(travelText("Reminders cover the next 48 hours. Open NOOP after new sleep, a flight change or at least daily to refresh them. Permission, Focus and iOS policy can silence delivery. These reminders do not set a strap or phone wake alarm.", table: "JetLag"))
-                                .font(StrandFont.caption)
-                        }.foregroundStyle(StrandPalette.textSecondary)
+                    advice(plan, timeline: timeline, document: document)
+                }
+                NavigationLink {
+                    ScreenScaffold(title: LocalizedStringKey(travelText("Journey & settings"))) {
+                        itinerary(timeline)
+                        controls(document)
                     }
+                } label: {
+                    Label(travelText("Journey & settings"), systemImage: "slider.horizontal.3")
+                }
+                NavigationLink {
+                    ScreenScaffold(title: LocalizedStringKey(travelText("Guidance & safety"))) {
+                        safety(document)
+                    }
+                } label: {
+                    Label(travelText("Guidance & safety"), systemImage: "info.circle")
                 }
             } else {
                 NoopCard {
@@ -179,67 +185,143 @@ struct JetLagView: View {
         } catch { localError = "Remove rest windows belonging to this leg before removing its ticket." }
     }
 
-    private func advice(_ plan: TravelPlan) -> some View {
-        // Minute updates belong only to this visible view; background delivery uses saved boundaries.
+    private func safety(_ document: TravelDocument) -> some View {
+        NoopCard {
+            VStack(alignment: .leading, spacing: NoopMetrics.space3) {
+                if let plan = document.plan {
+                    Text(verbatim: String(format: travelText("%lld recent main sleep records · %lld previous recommendations retained"), Int64(plan.recordedNights), Int64(document.history.count)))
+                    ForEach(plan.notes, id: \.self) { Text(verbatim: travelText($0)) }
+                    ForEach(TravelAdvice.Kind.allCases, id: \.self) { kind in
+                        let sample = TravelAdvice(kind: kind, start: plan.generatedAt, end: plan.validUntil, zoneIdentifier: document.settings.homeZone)
+                        Text(verbatim: travelText(sample.title)).font(StrandFont.headline)
+                        Text(verbatim: travelText(sample.detail))
+                    }
+                }
+                Text(travelText("Recording zones during stays are inferred from your tickets. Review them after diversions or unrecorded travel. A logged sleep with an explicit zone takes priority for the travel plan."))
+                Text(travelText("Reminders cover the next 48 hours. Open NOOP after new sleep, a flight change or at least daily to refresh them. Permission, Focus and iOS policy can silence delivery. These reminders do not set a strap or phone wake alarm."))
+            }.font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+        }
+    }
+
+    private func advice(_ plan: TravelPlan, timeline: JourneyTimeline, document: TravelDocument) -> some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let now = context.date
-            NoopCard {
-                VStack(alignment: .leading, spacing: NoopMetrics.space3) {
-                    Text(travelText("Now and next", table: "JetLag")).font(StrandFont.headline)
-                    if now >= plan.validUntil {
-                        Text(travelText("This plan needs an update. Reopen NOOP to refresh recorded sleep and advice.", table: "JetLag")).font(StrandFont.body)
-                    } else {
-                        let current = plan.active(at: now)
-                        if current.isEmpty { Text(travelText("No timed action now. Rest if you need it.", table: "JetLag")).font(StrandFont.body) }
-                        ForEach(current) { adviceRow($0) }
-                        if let next = plan.next(at: now) {
-                            Text(travelText("Next", table: "JetLag")).strandOverline()
-                            adviceRow(next)
-                        }
+            let days = TravelDayTimeline(timeline: timeline, plan: plan, history: document.history, now: now)
+            let selected = days.selectedDate(selectedGuidanceDay, now: now)
+            VStack(alignment: .leading, spacing: NoopMetrics.space3) {
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        Text(selected, format: Date.FormatStyle(timeZone: days.calendar.timeZone).weekday().day().month()).font(StrandFont.headline)
+                        Spacer()
+                        dateButtons
+                    }
+                    VStack(alignment: .leading, spacing: NoopMetrics.space2) {
+                        Text(selected, format: Date.FormatStyle(timeZone: days.calendar.timeZone).weekday().day().month()).font(StrandFont.headline)
+                        dateButtons
                     }
                 }
-            }
-            NoopCard {
-                VStack(alignment: .leading, spacing: NoopMetrics.space3) {
-                    Text(travelText("Upcoming guidance", table: "JetLag")).font(StrandFont.headline)
-                    Picker(travelText("Guidance day", table: "JetLag"), selection: $selectedGuidanceDay) {
-                        Text(travelText("Upcoming", table: "JetLag")).tag(Optional<Date>.none)
-                        ForEach(plan.days, id: \.wake) { day in
-                            Text(verbatim: JetLagClock.label(day.wake, zone: day.zoneIdentifier)).tag(Optional(day.wake))
-                        }
-                    }
-                    ForEach(guidance(plan, now: now)) { adviceRow($0) }
-                }
-            }
-        }
-    }
-
-    private func guidance(_ plan: TravelPlan, now: Date) -> [TravelAdvice] {
-        guard let selectedGuidanceDay, let day = plan.days.first(where: { $0.wake == selectedGuidanceDay }),
-              let zone = TimeZone(identifier: day.zoneIdentifier) else {
-            return Array(plan.advice.filter { $0.end > now }.prefix(60))
-        }
-        var cal = Calendar(identifier: .gregorian); cal.timeZone = zone
-        let start = cal.startOfDay(for: day.wake)
-        let end = cal.date(byAdding: .day, value: 1, to: start)!
-        return plan.advice.filter { $0.start < end && start < $0.end }
-    }
-
-    private func adviceRow(_ item: TravelAdvice) -> some View {
-        VStack(alignment: .leading, spacing: NoopMetrics.space1) {
-            Text(verbatim: travelText(item.title)).font(StrandFont.headline)
-            Text(verbatim: JetLagClock.range(item)).font(StrandFont.caption).monospacedDigit()
-            Text(verbatim: travelText(item.detail)).font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
-            if let feedback = travel.document?.feedback.last(where: { $0.adviceID == item.id }) {
-                Text(verbatim: feedback.outcome == .completed ? travelText("Recorded as completed", table: "JetLag") : travelText("Recorded as skipped", table: "JetLag"))
+                Text(verbatim: travelText("Dates in") + " " + TravelTimelineClock.zoneLabel(days.calendar.timeZone, at: selected))
                     .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
-            } else {
-                HStack(spacing: NoopMetrics.space3) {
-                    Button(travelText("Done", table: "JetLag")) { travel.feedback(item, outcome: .completed) }
-                    Button(travelText("Skipped", table: "JetLag")) { travel.feedback(item, outcome: .skipped) }
-                }.font(StrandFont.caption)
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: NoopMetrics.space2) {
+                            ForEach(days.dates, id: \.self) { date in
+                                Button { selectedGuidanceDay = date } label: {
+                                    VStack(spacing: NoopMetrics.space1) {
+                                        Text(date, format: Date.FormatStyle(timeZone: days.calendar.timeZone).weekday(.abbreviated))
+                                        Text(date, format: Date.FormatStyle(timeZone: days.calendar.timeZone).day().month(.abbreviated))
+                                    }
+                                    .font(StrandFont.caption)
+                                    .padding(NoopMetrics.space3)
+                                    .background(date == selected ? StrandPalette.accent.opacity(0.18) : StrandPalette.surfaceRaised)
+                                    .clipShape(RoundedRectangle(cornerRadius: NoopMetrics.space2))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(date == selected ? .isSelected : [])
+                                .id(date)
+                            }
+                        }
+                    }
+                    .onAppear { proxy.scrollTo(selected, anchor: .center) }
+                    .onChange(of: selected) { _, date in proxy.scrollTo(date, anchor: .center) }
+                }
+                if now >= plan.validUntil {
+                    Text(travelText("This plan needs an update. Reopen NOOP to refresh recorded sleep and advice.")).font(StrandFont.caption)
+                    Button(travelText("Refresh travel plan")) { travel.forceRefresh() }
+                }
+                let items = days.recommendations(on: selected)
+                if items.isEmpty {
+                    Text(travelText("No recommendations for this day.")).font(StrandFont.body)
+                }
+                ForEach(items) { item in
+                    adviceRow(item, now: now, plan: plan, timeline: timeline, document: document,
+                              selected: selected, calendar: days.calendar)
+                }
             }
-        }.frame(maxWidth: .infinity, alignment: .leading)
+            .sheet(isPresented: $calendarPresented) {
+                NavigationStack {
+                    DatePicker(travelText("Guidance day"), selection: Binding(
+                        get: { selected }, set: { selectedGuidanceDay = days.calendar.startOfDay(for: $0) }),
+                        in: days.dates.first!...days.dates.last!, displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                        .environment(\.timeZone, days.calendar.timeZone)
+                        .padding(NoopMetrics.space3)
+                        .navigationTitle(travelText("Guidance day"))
+                        .toolbar { ToolbarItem(placement: .confirmationAction) {
+                            Button(travelText("Done")) { calendarPresented = false }
+                        } }
+                }.presentationDetents([.medium, .large])
+            }
+        }
+    }
+
+    private var dateButtons: some View {
+        HStack(spacing: NoopMetrics.space3) {
+            Button(travelText("Today")) { selectedGuidanceDay = nil }
+            Button { calendarPresented = true } label: {
+                Label(travelText("Calendar"), systemImage: "calendar")
+            }
+        }.font(StrandFont.caption)
+    }
+
+    private func adviceRow(_ item: TravelAdvice, now: Date, plan: TravelPlan, timeline: JourneyTimeline,
+                           document: TravelDocument, selected: Date, calendar: Calendar) -> some View {
+        let state = TravelRecommendationState.resolve(item, at: now, validUntil: plan.validUntil, feedback: document.feedback,
+                                                       historical: !plan.advice.contains { $0.id == item.id })
+        return NoopCard {
+            HStack(alignment: .top, spacing: NoopMetrics.space3) {
+                Image(systemName: state == .completed ? "checkmark.circle.fill" : state == .current ? "circle.inset.filled" : "circle")
+                    .foregroundStyle(state == .current ? StrandPalette.accent : StrandPalette.textSecondary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: NoopMetrics.space2) {
+                    Text(verbatim: travelText(state.rawValue)).strandOverline()
+                    Text(verbatim: travelText(item.title)).font(StrandFont.headline)
+                    Text(verbatim: TravelTimelineClock.range(item, timeline: timeline, browsingDay: selected, calendar: calendar))
+                        .font(StrandFont.caption).monospacedDigit()
+                    if TravelTimelineClock.zone(at: item.start, in: timeline).inFlight {
+                        Text(travelText("In flight · destination time")).font(StrandFont.caption)
+                    }
+                    let safetyVisible = item.kind == .seekLight || item.kind == .avoidLight || item.kind == .caffeine
+                    if safetyVisible {
+                        Text(verbatim: travelText(item.detail))
+                            .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+                    }
+                    if !safetyVisible || state == .current || state == .elapsed {
+                        DisclosureGroup(travelText("Details")) {
+                            if !safetyVisible {
+                                Text(verbatim: travelText(item.detail)).font(StrandFont.caption)
+                            }
+                            if state == .current || state == .elapsed {
+                                HStack(spacing: NoopMetrics.space3) {
+                                    Button(travelText("Done")) { travel.feedback(item, outcome: .completed) }
+                                    Button(travelText("Skipped")) { travel.feedback(item, outcome: .skipped) }
+                                }.font(StrandFont.caption)
+                            }
+                        }.font(StrandFont.caption)
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
     }
 }
 
