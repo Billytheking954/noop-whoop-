@@ -8,7 +8,7 @@ public struct TravelDayTimeline: Sendable {
 
     public init(timeline: JourneyTimeline, plan: TravelPlan?, history: [TravelAdvice] = [], now: Date) {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = AdaptiveSchedule.place(at: now, in: timeline).zone
+        calendar.timeZone = TravelTimelineClock.zone(at: now, in: timeline).zone
         self.calendar = calendar
         var byID = Dictionary(history.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         for item in plan?.advice ?? [] { byID[item.id] = item }
@@ -77,23 +77,18 @@ public enum TravelTimelineClock {
 
     public static func range(_ advice: TravelAdvice, timeline: JourneyTimeline, browsingDay: Date,
                              calendar: Calendar) -> String {
-        let start = zone(at: advice.start, in: timeline)
-        let end = zone(at: advice.end.addingTimeInterval(-0.001), in: timeline)
-        func stamp(_ date: Date, zone: TimeZone) -> String {
-            let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX")
-            f.timeZone = zone; f.calendar = Calendar(identifier: .gregorian)
-            // Include the local date whenever it differs from the selected date, even across zones.
-            let local = f.calendar.dateComponents(in: zone, from: date)
-            let selected = calendar.dateComponents([.year, .month, .day], from: browsingDay)
-            let same = local.year == selected.year && local.month == selected.month && local.day == selected.day
-            f.dateFormat = same ? "HH:mm" : "d MMM HH:mm"
-            return f.string(from: date)
-        }
-        let sameZone = start.zone == end.zone && start.zone.secondsFromGMT(for: advice.start) == end.zone.secondsFromGMT(for: advice.end)
-        if sameZone {
-            return stamp(advice.start, zone: start.zone) + "–" + stamp(advice.end, zone: end.zone) + " · " + zoneLabel(start.zone, at: advice.start)
-        }
-        return stamp(advice.start, zone: start.zone) + " · " + zoneLabel(start.zone, at: advice.start) + " → " +
-            stamp(advice.end, zone: end.zone) + " · " + zoneLabel(end.zone, at: advice.end)
+        return range(advice)
+    }
+
+    public static func range(_ advice: TravelAdvice) -> String {
+        guard let zone = TimeZone(identifier: advice.zoneIdentifier) else { return "—" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = zone
+        formatter.dateFormat = "d MMM HH:mm"
+        return formatter.string(from: advice.start) + "–" + formatter.string(from: advice.end) +
+            " · " + zoneLabel(zone, at: advice.start) +
+            (zone.secondsFromGMT(for: advice.start) == zone.secondsFromGMT(for: advice.end) ? "" :
+                " → " + zoneLabel(zone, at: advice.end))
     }
 }

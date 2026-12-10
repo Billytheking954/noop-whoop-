@@ -366,7 +366,9 @@ struct RootTabView: View {
             .navigationBarTitleDisplayMode(.inline)
             // #1027: same fix as quickScreen — the pillar screens draw the full-bleed liquid sky, so a
             // transparent nav bar keeps it edge-to-edge instead of an opaque band clipping the top on scroll.
-            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbar(.visible, for: .navigationBar)
+                .toolbarBackground(StrandPalette.surfaceBase, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { routedPillar = nil }
@@ -419,7 +421,9 @@ struct RootTabView: View {
                 // surfaceBase toolbar background sat on top of that sky and, as the content scrolled up, its
                 // extended status-bar band CLIPPED the sky + the in-content header ("Live Body Console").
                 // Hiding the bar background lets the sky stay continuous under the floating Done button.
-                .toolbarBackground(.hidden, for: .navigationBar)
+                .toolbar(.visible, for: .navigationBar)
+                .toolbarBackground(StrandPalette.surfaceBase, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Done") { quickAction = nil }
@@ -461,7 +465,7 @@ struct RootTabView: View {
         NavigationStack(path: path) {
             view
                 .background(StrandPalette.surfaceBase.ignoresSafeArea())
-                .toolbar(.hidden, for: .navigationBar)
+                .toolbar(path.wrappedValue.isEmpty ? .hidden : .visible, for: .navigationBar)
                 .tabRouteDestinations()
         }
         // Drive this tab's root scroll-to-top on an at-root re-tap (#198 follow-up); read by ScreenScaffold
@@ -502,7 +506,9 @@ struct RootTabView: View {
             route.destination
                 .background(StrandPalette.surfaceBase.ignoresSafeArea())
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbarBackground(.hidden, for: .navigationBar)
+                .toolbar(.visible, for: .navigationBar)
+                .toolbarBackground(StrandPalette.surfaceBase, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
         }
     }
 
@@ -582,7 +588,9 @@ struct RootTabView: View {
                 route.destination
                     .background(StrandPalette.surfaceBase.ignoresSafeArea())
                     .navigationBarTitleDisplayMode(.inline)
-                    .toolbarBackground(.hidden, for: .navigationBar)
+                    .toolbar(.visible, for: .navigationBar)
+                .toolbarBackground(StrandPalette.surfaceBase, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
             }
         }
         // Scroll the More index to the top on an at-root re-tap (#198 follow-up); read by its ScreenScaffold.

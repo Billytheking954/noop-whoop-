@@ -83,7 +83,7 @@ final class JetLagController: ObservableObject {
                 }
                 let original = try TravelDocumentStore.encode(candidate)
                 candidate.sleeps = observations(for: candidate, now: now)
-                try candidate.recalculate(now: now)
+                candidate = try await store.recalculate(candidate, now: now)
                 if try TravelDocumentStore.encode(candidate) != original { try await store.save(candidate) }
                 document = candidate
                 try await deliver(candidate, now: now)
@@ -213,7 +213,7 @@ final class JetLagController: ObservableObject {
 
     private func commit(_ value: TravelDocument, now: Date) async throws {
         var candidate = value
-        try candidate.recalculate(now: now)
+        candidate = try await store.recalculate(candidate, now: now)
         try await store.save(candidate)
         document = candidate
         loaded = true
@@ -268,7 +268,7 @@ enum JetLagClock {
         return f.string(from: date) + " [" + zone + "]"
     }
     static func range(_ advice: TravelAdvice) -> String {
-        label(advice.start, zone: advice.zoneIdentifier) + " – " + label(advice.end, zone: advice.zoneIdentifier)
+        TravelTimelineClock.range(advice)
     }
 }
 #endif

@@ -36,13 +36,12 @@ struct TravelWidgetView: View {
                         .font(StrandFont.headline).lineLimit(family == .accessoryRectangular ? 1 : 2)
                         .minimumScaleFactor(0.75)
                     Text(verbatim: Self.range(advice))
-                        .font(StrandFont.caption).monospacedDigit().lineLimit(2).minimumScaleFactor(0.8)
-                    if family != .accessoryRectangular {
+                        .font(StrandFont.caption).monospacedDigit().lineLimit(family == .accessoryRectangular ? 2 : 3).minimumScaleFactor(0.7)
+                    if family == .systemMedium {
                         Text(verbatim: [travelDuration(advice), snapshot.adviceContexts?[advice.id]]
                             .compactMap { $0 }.joined(separator: " · "))
                             .font(StrandFont.caption).lineLimit(2)
-                        Text(verbatim: advice.zoneIdentifier.replacingOccurrences(of: "_", with: " "))
-                            .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary).lineLimit(1)
+                        EmptyView()
                     }
                     if family == .systemMedium, let next = snapshot.followingAdvice(at: entry.date) {
                         Divider()
@@ -61,22 +60,7 @@ struct TravelWidgetView: View {
         .widgetURL(URL(string: "noop://jetlag"))
     }
     private static func range(_ advice: TravelAdvice) -> String {
-        guard let zone = TimeZone(identifier: advice.zoneIdentifier) else { return "—" }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        let f = DateFormatter(); f.locale = .autoupdatingCurrent; f.timeZone = zone
-        // At a date or DST transition, show BOTH dates/offsets rather than collapsing an ambiguous range.
-        if calendar.isDate(advice.start, inSameDayAs: advice.end),
-           zone.secondsFromGMT(for: advice.start) == zone.secondsFromGMT(for: advice.end) {
-            f.dateFormat = "EEE d MMM"
-            let day = f.string(from: advice.start)
-            f.dateFormat = "HH:mm"
-            let start = f.string(from: advice.start), end = f.string(from: advice.end)
-            f.dateFormat = "ZZZZZ"
-            return day + " · " + start + "–" + end + " " + f.string(from: advice.start)
-        }
-        f.dateFormat = "d MMM HH:mm ZZZZZ"
-        return f.string(from: advice.start) + "–" + f.string(from: advice.end)
+        TravelTimelineClock.range(advice)
     }
 }
 

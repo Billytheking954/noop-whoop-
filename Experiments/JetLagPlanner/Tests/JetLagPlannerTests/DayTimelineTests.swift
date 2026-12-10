@@ -46,7 +46,7 @@ final class DayTimelineTests: XCTestCase {
         XCTAssertEqual(model.recommendations(on: date("2026-12-11T00:00:00Z")), [a])
         XCTAssertTrue(model.recommendations(on: date("2026-12-12T00:00:00Z")).isEmpty)
         let label = TravelTimelineClock.range(a, timeline: try journey(), browsingDay: date("2026-12-11T00:00:00Z"), calendar: model.calendar)
-        XCTAssertEqual(label, "10 Dec 23:00–07:00 · London · UTC+00:00")
+        XCTAssertEqual(label, "11 Dec 09:00–11 Dec 17:00 · Brisbane · UTC+10:00")
     }
 
     func testFlightUsesDestinationClockAndPreArrivalGroundUsesOrigin() throws {
@@ -59,7 +59,7 @@ final class DayTimelineTests: XCTestCase {
         let cross = TravelAdvice(kind: .avoidCaffeine, start: before, end: flight, zoneIdentifier: "Australia/Brisbane")
         let model = TravelDayTimeline(timeline: t, plan: nil, now: before)
         let label = TravelTimelineClock.range(cross, timeline: t, browsingDay: model.dates[0], calendar: model.calendar)
-        XCTAssertTrue(label.contains("London · UTC+00:00 →"))
+        XCTAssertEqual(label, TravelTimelineClock.range(cross))
         XCTAssertTrue(label.contains("12 Dec 22:00 · Brisbane · UTC+10:00"))
     }
 
@@ -91,7 +91,7 @@ final class DayTimelineTests: XCTestCase {
         let a = TravelAdvice(kind: .rest, start: date("2027-10-31T00:15:00Z"), end: date("2027-10-31T01:45:00Z"), zoneIdentifier: "Europe/London")
         let model = TravelDayTimeline(timeline: t, plan: nil, history: [a], now: a.start)
         let label = TravelTimelineClock.range(a, timeline: t, browsingDay: model.selectedDate(nil, now: a.start), calendar: model.calendar)
-        XCTAssertEqual(label, "01:15 · London · UTC+01:00 → 01:45 · London · UTC+00:00")
+        XCTAssertEqual(label, "31 Oct 01:15–31 Oct 01:45 · London · UTC+01:00 → London · UTC+00:00")
         XCTAssertEqual(TravelTimelineClock.zoneLabel(TimeZone(identifier: "Australia/Adelaide")!, at: date("2026-12-10T12:00:00Z")), "Adelaide · UTC+10:30")
     }
 

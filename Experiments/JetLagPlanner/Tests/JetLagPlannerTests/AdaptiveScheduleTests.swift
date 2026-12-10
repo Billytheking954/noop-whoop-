@@ -3,6 +3,56 @@ import XCTest
 @testable import JetLagPlanner
 
 final class AdaptiveScheduleTests: XCTestCase {
+    func test459CaffeineNeverRemovesBothKindsAndArchivedAdvice() throws {
+        let now = date("2026-12-23T07:00:00Z")
+        var enabled = settings(); enabled.usesCaffeine = true
+        var document = try TravelDocument(timeline: timeline(), settings: enabled, sleeps: records(now: now))
+        try document.recalculate(now: now)
+        XCTAssertTrue(document.plan!.advice.contains { $0.kind == .avoidCaffeine })
+        document.history = document.plan!.advice.filter { $0.kind == .avoidCaffeine }
+        document.history = Array(document.history.prefix(200))
+        document.settings.usesCaffeine = false
+        try document.recalculate(now: now)
+        XCTAssertFalse((document.plan!.advice + document.history).contains { $0.kind == .caffeine || $0.kind == .avoidCaffeine })
+        XCTAssertFalse(TravelDelivery.reminders(plan: document.plan!, now: now, otherPendingCount: 0).contains {
+            $0.advice.kind == .caffeine || $0.advice.kind == .avoidCaffeine
+        })
+    }
+
+    func test459PracticalScheduleUsesSingleClockAndNeverPlansMealsOrWakeDuringSleep() throws {
+        let now = date("2026-12-23T07:00:00Z"), journey = try timeline()
+        var preferences = settings(); preferences.usesCaffeine = false
+        let plan = try AdaptiveSchedule.make(timeline: journey, settings: preferences, sleeps: records(now: now), now: now)
+        for kind in [TravelAdvice.Kind.stayAwake, .breakfast, .lunch, .dinner, .hydration, .sleepPreparation] {
+            XCTAssertTrue(plan.advice.contains { $0.kind == kind })
+        }
+        let sleep = plan.advice.filter { $0.kind == .sleep || $0.kind == .rest }
+        let boundaries = journey.itinerary.flights.flatMap { [$0.departure.instant, $0.arrival.instant] }
+        for item in plan.advice {
+            XCTAssertEqual(item.zoneIdentifier, TravelTimelineClock.zone(at: item.start, in: journey).zone.identifier)
+            XCTAssertNotNil(TravelWidgetSnapshot.context(for: item, in: journey))
+            XCTAssertFalse(boundaries.contains { item.start < $0 && $0 < item.end })
+            if [.stayAwake, .breakfast, .lunch, .dinner, .hydration, .sleepPreparation].contains(item.kind) {
+                XCTAssertFalse(sleep.contains { overlaps(item, $0) })
+            }
+        }
+        for reminder in TravelDelivery.reminders(plan: plan, now: now, otherPendingCount: 0) {
+            XCTAssertEqual(reminder.fire.timeIntervalSince1970, floor(reminder.advice.start.timeIntervalSince1970))
+        }
+        let inFlight = journey.itinerary.flights[0].departure.instant.addingTimeInterval(3600)
+        let model = TravelDayTimeline(timeline: journey, plan: plan, now: inFlight)
+        XCTAssertEqual(model.calendar.timeZone.identifier, journey.itinerary.flights[0].arrival.place.zone.identifier)
+        XCTAssertEqual(model.selectedDate(nil, now: inFlight), model.calendar.startOfDay(for: inFlight))
+    }
+
+    func test459ScheduleGenerationPerformance() throws {
+        let journey = try timeline(), now = date("2026-12-23T07:00:00Z")
+        let preferences = settings(), sleeps = records(now: now)
+        measure {
+            _ = try! AdaptiveSchedule.make(timeline: journey, settings: preferences, sleeps: sleeps, now: now)
+        }
+    }
+
     private let utc = TimeZone(secondsFromGMT: 0)!
     private func date(_ value: String) -> Date { ISO8601DateFormatter().date(from: value)! }
     private func place(_ zone: String) throws -> Place { try Place(id: zone, name: zone, zoneIdentifier: zone) }
@@ -147,7 +197,7 @@ final class AdaptiveScheduleTests: XCTestCase {
             XCTAssertTrue(r.id.hasPrefix(TravelDelivery.prefix))
             XCTAssertGreaterThan(r.fire, now)
             XCTAssertLessThan(r.fire, now.addingTimeInterval(48 * 3600))
-            XCTAssertFalse(p.advice.filter { [.sleep, .rest].contains($0.kind) }.contains { $0.start <= r.fire && r.fire < $0.end })
+            XCTAssertFalse(p.advice.filter { [.sleep, .rest].contains($0.kind) }.contains { $0.id != r.advice.id && $0.start <= r.fire && r.fire < $0.end })
             XCTAssertEqual(TravelDelivery.utcComponents(for: r.fire).date, r.fire)
         }
     }

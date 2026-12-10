@@ -53,6 +53,9 @@ public struct TravelDocument: Codable, Sendable {
             history = Array(past.reversed().filter { ids.insert($0.id).inserted }.prefix(200).reversed())
             plan = replacement
         }
+        if !settings.usesCaffeine {
+            history.removeAll { $0.kind == .caffeine || $0.kind == .avoidCaffeine }
+        }
         try validate()
     }
 }
@@ -62,6 +65,11 @@ public actor TravelDocumentStore {
     private let fileURL: URL
     public init(fileURL: URL) { self.fileURL = fileURL }
 
+    public func recalculate(_ document: TravelDocument, now: Date) throws -> TravelDocument {
+        var candidate = document
+        try candidate.recalculate(now: now)
+        return candidate
+    }
     public func load() throws -> TravelDocument? {
         guard fileURL.isFileURL else { throw Failure.invalidFile }
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return nil }

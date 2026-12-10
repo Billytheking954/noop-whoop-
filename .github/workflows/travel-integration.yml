@@ -273,7 +273,7 @@ jobs:
           settings = json.loads(pathlib.Path('build/ios-release-settings.json').read_text())
           app_settings, = (item['buildSettings'] for item in settings if item['target'] == 'NOOPiOS')
           assert info['CFBundleShortVersionString'] == widget['CFBundleShortVersionString'] == app_settings['MARKETING_VERSION'] == '12.0.0'
-          assert info['CFBundleVersion'] == widget['CFBundleVersion'] == app_settings['CURRENT_PROJECT_VERSION'] == '448'
+          assert info['CFBundleVersion'] == widget['CFBundleVersion'] == app_settings['CURRENT_PROJECT_VERSION'] == '459'
           assert info['AppGroupIdentifier'] == widget['AppGroupIdentifier'] == app_settings['APP_GROUP_ID'] == 'group.' + os.environ['NOOP_BUNDLE_PREFIX'] + '.noop.staging'
           assert info['CFBundleIdentifier'] == os.environ['NOOP_BUNDLE_PREFIX'] + '.noop'
           assert widget['CFBundleIdentifier'] == info['CFBundleIdentifier'] + '.widgets'
@@ -302,7 +302,7 @@ jobs:
               'marketing_version':info['CFBundleShortVersionString'],
               'build_number':info['CFBundleVersion'],
               'toolchain':toolchain,
-              'edition':'Travel integration build 448; physical acceptance pending',
+              'edition':'Travel integration build 459; physical acceptance pending',
               'staging_identity':False,
               'installed_signed_identity_verified':False,
               'spo2_summary_decoder':'unverified research; NOT production scoring',
@@ -321,7 +321,7 @@ jobs:
           # Package the freshly validated archive without changing bundle identity.
           cp -R "$APP" "Payload/NOOP.app"
           SHORT=$(printf '%s' "$GITHUB_SHA" | cut -c 1-12)
-          IPA="NOOP-Travel-integration-448-$SHORT-unsigned.ipa"
+          IPA="NOOP-Travel-integration-459-$SHORT-unsigned.ipa"
           zip -qry "release-out/$IPA" Payload
           python3 - "$IPA" <<'PY'
           import hashlib, json, os, pathlib, plistlib, sys, zipfile
@@ -390,7 +390,7 @@ jobs:
       - name: Upload unsigned IPA and manifest
         uses: actions/upload-artifact@v4
         with:
-          name: travel-integration-448-unsigned-iphone
+          name: travel-integration-459-unsigned-iphone
           path: release-out/*
           if-no-files-found: error
           retention-days: 90

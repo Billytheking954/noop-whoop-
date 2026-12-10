@@ -67,6 +67,7 @@ public struct TravelSleep: Codable, Equatable, Sendable {
 public struct TravelAdvice: Codable, Equatable, Identifiable, Sendable {
     public enum Kind: String, Codable, CaseIterable, Sendable {
         case sleep, rest, seekLight, avoidLight, caffeine, avoidCaffeine
+        case stayAwake, breakfast, lunch, dinner, hydration, sleepPreparation
     }
     public let id: String
     public let kind: Kind
@@ -83,22 +84,34 @@ public struct TravelAdvice: Codable, Equatable, Identifiable, Sendable {
 
     public var title: String {
         switch kind {
-        case .sleep: return flightOpportunity ? "In-flight sleep opportunity" : "Sleep opportunity"
+        case .sleep: return flightOpportunity ? "Sleep in flight" : "Sleep"
         case .rest: return "Optional rest"
-        case .seekLight: return "Comfortable daylight"
-        case .avoidLight: return "Keep light low"
+        case .seekLight: return "Seek light"
+        case .avoidLight: return "Avoid bright light"
         case .caffeine: return "Optional usual caffeine"
         case .avoidCaffeine: return "Avoid caffeine"
+        case .stayAwake: return "Stay awake"
+        case .breakfast: return "Breakfast"
+        case .lunch: return "Lunch"
+        case .dinner: return "Dinner"
+        case .hydration: return "Drink water regularly"
+        case .sleepPreparation: return "Prepare for sleep"
         }
     }
     public var detail: String {
         switch kind {
-        case .sleep: return "Protect your sleep need. Travel may shorten this opportunity; rest if sleepy and never drive drowsy. This does not set a wake alarm."
+        case .sleep: return "Sleep during this interval. Protect your sleep need. Travel may shorten this opportunity; rest if sleepy and never drive drowsy. This does not set a wake alarm."
         case .rest: return "Rest if needed. A short opportunity does not replace a full night's sleep; cabin and airport safety take priority."
         case .seekLight: return "If daylight is available, spend comfortable time outside. This is an approximate sleep-based window, not a light-therapy dose. Never look at the sun."
         case .avoidLight: return "Dim unnecessary light or use an eye mask when safe. Keep enough light for walking, driving and other safety needs."
         case .caffeine: return "Only if you already use it and it is suitable for you. No dose is prescribed. Skip it with sensitivity, pregnancy, medication concerns or clinician advice."
         case .avoidCaffeine: return "Leave at least eight hours before planned sleep. Caffeine can disturb sleep even when you do not notice it."
+        case .stayAwake: return "Stay awake during this interval; avoid planned naps. If you are struggling to stay awake, rest safely. Never drive drowsy."
+        case .breakfast: return "Eat breakfast during this window. Follow medical dietary needs and available cabin service."
+        case .lunch: return "Eat lunch during this window. Follow medical dietary needs and available cabin service."
+        case .dinner: return "Eat dinner during this window; finish before sleep preparation. Follow medical dietary needs and cabin service."
+        case .hydration: return "Keep water available and take regular small drinks while awake. Follow any prescribed fluid restriction; avoid excess alcohol."
+        case .sleepPreparation: return "Dim screens and cabin light. Prepare an eye mask and earplugs; make the space cool and comfortable. Follow crew instructions and keep safety announcements audible."
         }
     }
 }

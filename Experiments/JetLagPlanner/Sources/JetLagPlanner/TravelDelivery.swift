@@ -60,22 +60,22 @@ public struct TravelReminder: Equatable, Sendable {
 public enum TravelDelivery {
     public static let prefix = "noop.jetlag."
     /// At most twelve starts in the next two days; reserve four of iOS's 64 pending slots. Never
-    /// wake someone for light/caffeine advice. Absolute UTC triggers survive device-zone changes.
+    /// interrupt scheduled sleep for other advice. Sleep preparation has its own interval. Absolute UTC triggers survive device-zone changes.
     public static func reminders(plan: TravelPlan, now: Date, otherPendingCount: Int, retaining pending: [String: Date] = [:]) -> [TravelReminder] {
         let sleep = plan.advice.filter { $0.kind == .sleep || $0.kind == .rest }
         let count = max(0, min(12, 60 - max(0, otherPendingCount)))
         guard now < plan.validUntil else { return [] }
         return plan.advice.compactMap { advice -> TravelReminder? in
-            guard advice.kind != .caffeine, advice.kind != .rest,
+            guard [.sleep, .seekLight, .avoidLight, .avoidCaffeine, .sleepPreparation].contains(advice.kind),
                   !plan.acknowledgedAdviceIDs.contains(advice.id) else { return nil }
             // Calendar triggers store whole seconds. Compare that exact instant on reopen, including
             // plans whose bounded sleep correction produced a fractional-second target.
-            let rawFire = advice.start.addingTimeInterval(advice.kind == .sleep ? -900 : 0)
+            let rawFire = advice.start
             let fire = Date(timeIntervalSince1970: floor(rawFire.timeIntervalSince1970))
             let id = prefix + TravelFingerprint.of(Data(advice.id.utf8))
             guard fire > now, (fire > now.addingTimeInterval(60) || pending[id] == fire),
                   fire < now.addingTimeInterval(48 * 3600),
-                  !sleep.contains(where: { $0.start <= fire && fire < $0.end }) else { return nil }
+                  !sleep.contains(where: { $0.id != advice.id && $0.start <= fire && fire < $0.end }) else { return nil }
             return TravelReminder(id: id, fire: fire, advice: advice)
         }.sorted { $0.fire == $1.fire ? $0.id < $1.id : $0.fire < $1.fire }.prefix(count).map { $0 }
     }

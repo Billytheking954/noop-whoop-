@@ -191,7 +191,7 @@ struct JetLagView: View {
                 if let plan = document.plan {
                     Text(verbatim: String(format: travelText("%lld recent main sleep records · %lld previous recommendations retained", table: "JetLag"), Int64(plan.recordedNights), Int64(document.history.count)))
                     ForEach(plan.notes, id: \.self) { Text(verbatim: travelText($0)) }
-                    ForEach(TravelAdvice.Kind.allCases, id: \.self) { kind in
+                    ForEach(TravelAdvice.Kind.allCases.filter { document.settings.usesCaffeine || ($0 != .caffeine && $0 != .avoidCaffeine) }, id: \.self) { kind in
                         let sample = TravelAdvice(kind: kind, start: plan.generatedAt, end: plan.validUntil, zoneIdentifier: document.settings.homeZone)
                         Text(verbatim: travelText(sample.title)).font(StrandFont.headline)
                         Text(verbatim: travelText(sample.detail))
@@ -224,7 +224,7 @@ struct JetLagView: View {
                     .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: NoopMetrics.space2) {
+                        LazyHStack(spacing: NoopMetrics.space2) {
                             ForEach(days.dates, id: \.self) { date in
                                 Button { selectedGuidanceDay = date } label: {
                                     VStack(spacing: NoopMetrics.space1) {
@@ -288,7 +288,7 @@ struct JetLagView: View {
                            document: TravelDocument, selected: Date, calendar: Calendar) -> some View {
         let state = TravelRecommendationState.resolve(item, at: now, validUntil: plan.validUntil, feedback: document.feedback,
                                                        historical: !plan.advice.contains { $0.id == item.id })
-        return NoopCard {
+        return NoopCard(padding: NoopMetrics.space3) {
             HStack(alignment: .top, spacing: NoopMetrics.space3) {
                 Image(systemName: state == .completed ? "checkmark.circle.fill" : state == .current ? "circle.inset.filled" : "circle")
                     .foregroundStyle(state == .current ? StrandPalette.accent : StrandPalette.textSecondary)
@@ -303,7 +303,7 @@ struct JetLagView: View {
                     if TravelTimelineClock.zone(at: item.start, in: timeline).inFlight {
                         Text(travelText("In flight · destination time", table: "JetLag")).font(StrandFont.caption)
                     }
-                    let safetyVisible = item.kind == .seekLight || item.kind == .avoidLight || item.kind == .caffeine
+                    let safetyVisible = item.kind == .caffeine
                     if safetyVisible {
                         Text(verbatim: travelText(item.detail))
                             .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
@@ -370,7 +370,12 @@ private struct JetLagPreferences: View {
                         Text(travelText("With this off, sleep changes stay within 30 minutes per day and targeted light and caffeine encouragement are withheld.", table: "JetLag"))
                     }
                     Text(travelText("Leave light timing off with an uncertain sleep pattern, eye disease, bipolar disorder, photosensitive medication or clinician concerns. Only ordinary, comfortable daylight is suggested; no treatment lamp is prescribed.", table: "JetLag"))
-                    if settings.ageGroup == .adult { Toggle(travelText("I already use caffeine and it is suitable for me", table: "JetLag"), isOn: $settings.usesCaffeine) }
+                    if settings.ageGroup == .adult {
+                        Picker(travelText("Caffeine", table: "JetLag"), selection: $settings.usesCaffeine) {
+                            Text(travelText("Never", table: "JetLag")).tag(false)
+                            Text(travelText("I already use caffeine and it is suitable for me", table: "JetLag")).tag(true)
+                        }
+                    }
                     Text(travelText("The plan protects age-related minimum sleep opportunity and never recommends caffeine to minors or an unconfirmed age. It does not certify fitness to drive or treat a sleep disorder.", table: "JetLag"))
                 }
                 if let error { Text(verbatim: error) }

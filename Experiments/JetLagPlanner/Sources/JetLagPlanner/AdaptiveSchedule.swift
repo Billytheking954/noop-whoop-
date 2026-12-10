@@ -18,7 +18,8 @@ public enum AdaptiveSchedule {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         let recent = mainSleeps(sleeps, now: now, homeZone: settings.homeZone)
         let itineraryData = try ItineraryStore.encode(timeline)
-        var keyData = itineraryData
+        var keyData = Data("schedule459".utf8)
+        keyData.append(itineraryData)
         var trajectorySettings = settings
         trajectorySettings.notifications = false
         trajectorySettings.usesCaffeine = false
@@ -163,11 +164,38 @@ public enum AdaptiveSchedule {
             }
         }
 
+        for (index, d) in days.enumerated() where settings.ageGroup != .child && settings.ageGroup != .unknown {
+            guard index + 1 < days.count else { continue }
+            let next = days[index + 1]
+            let bedtime = next.wake.addingTimeInterval(-next.sleepHours * 3600)
+            guard bedtime > d.wake else { continue }
+            let waking = Span(start: d.wake, end: bedtime)
+            for part in subtract(waking, blocked: sleepSpans + blocked) {
+                for kind in [TravelAdvice.Kind.stayAwake, .hydration] {
+                    advice.append(TravelAdvice(kind: kind, start: part.start, end: part.end, zoneIdentifier: d.zoneIdentifier))
+                }
+            }
+            let preparation = Span(start: bedtime.addingTimeInterval(-1800), end: bedtime)
+            for part in subtract(preparation, blocked: sleepSpans + blocked) {
+                advice.append(TravelAdvice(kind: .sleepPreparation, start: part.start, end: part.end, zoneIdentifier: next.zoneIdentifier))
+            }
+            // Meal windows follow the proposed waking day. They never interrupt a planned sleep.
+            for (kind, hours) in [(TravelAdvice.Kind.breakfast, 0.5), (.lunch, 5.0), (.dinner, 10.0)] {
+                let meal = Span(start: d.wake.addingTimeInterval(hours * 3600),
+                                end: min(d.wake.addingTimeInterval((hours + 1) * 3600), preparation.start))
+                guard meal.end > meal.start else { continue }
+                for part in subtract(meal, blocked: sleepSpans + blocked) {
+                    advice.append(TravelAdvice(kind: kind, start: part.start, end: part.end, zoneIdentifier: d.zoneIdentifier))
+                }
+            }
+        }
         var withheldLargeShift = false
         for d in days where settings.ageGroup != .child && settings.ageGroup != .unknown {
             let beforeSleep = d.wake.addingTimeInterval(-d.sleepHours * 3600)
-            advice.append(TravelAdvice(kind: .avoidCaffeine, start: beforeSleep.addingTimeInterval(-8 * 3600),
-                                       end: d.wake, zoneIdentifier: d.zoneIdentifier))
+            if settings.usesCaffeine {
+                advice.append(TravelAdvice(kind: .avoidCaffeine, start: beforeSleep.addingTimeInterval(-8 * 3600),
+                                           end: d.wake, zoneIdentifier: d.zoneIdentifier))
+            }
             let nextSleep = d.wake.addingTimeInterval(day - d.sleepHours * 3600)
             let caffeineEnd = min(d.wake.addingTimeInterval(4 * 3600), nextSleep.addingTimeInterval(-8 * 3600))
             if settings.ageGroup == .adult && settings.usesCaffeine && !settings.cautiousMode && caffeineEnd > d.wake {
@@ -207,6 +235,15 @@ public enum AdaptiveSchedule {
             guard item.start < end else { return nil }
             return TravelAdvice(kind: item.kind, start: item.start, end: end,
                                 zoneIdentifier: item.zoneIdentifier, flightOpportunity: item.flightOpportunity)
+        }
+        let boundaries = flights.flatMap { [$0.departure.instant, $0.arrival.instant] }.sorted()
+        advice = advice.flatMap { item -> [TravelAdvice] in
+            let cuts = [item.start] + boundaries.filter { item.start < $0 && $0 < item.end } + [item.end]
+            return zip(cuts, cuts.dropFirst()).map { lo, hi in
+                let clock = TravelTimelineClock.zone(at: lo, in: timeline)
+                return TravelAdvice(kind: item.kind, start: lo, end: hi,
+                                    zoneIdentifier: clock.zone.identifier, flightOpportunity: clock.inFlight)
+            }
         }
         // Keep past recommendations for continuity only while the itinerary and preferences still match
         // at the controller level. Future advice is always replaced, never appended by notification code.
