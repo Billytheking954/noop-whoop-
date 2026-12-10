@@ -140,6 +140,7 @@ public struct OverviewHRChart: View {
     }
 
     @State private var hoverX: CGFloat? = nil
+    @State private var selectedReadout: String?
     /// The zoom window captured at the start of a magnify/drag gesture, so the gesture is applied
     /// against a stable anchor instead of compounding each frame.
     @State private var gestureAnchorDomain: ClosedRange<Date>? = nil
@@ -404,6 +405,18 @@ public struct OverviewHRChart: View {
         }
     }
 
+    private func updateHover(_ x: CGFloat?, proxy: ChartProxy, plot: CGRect) {
+        hoverX = x.map { min(max($0, plot.minX), plot.maxX) }
+        guard let hoverX, let cursor: Date = proxy.value(atX: hoverX - plot.minX) else {
+            selectedReadout = nil
+            return
+        }
+        let sample = Self.visibleReading(at: cursor, points: points, domain: xDomain,
+                                         tolerance: selectionTolerance)
+        let value = sample.map { valueFormat($0.value) } ?? String(localized: "No data", bundle: .module)
+        selectedReadout = "\(dateFormat(sample?.date ?? cursor)), \(value)"
+    }
+
     // MARK: Body
 
     /// Round wall-clock x-axis ticks for the visible domain, chosen by span.
@@ -461,6 +474,9 @@ public struct OverviewHRChart: View {
                     markerLabels(proxy: proxy, plot: plot)
                     hoverLayer(proxy: proxy, plot: plot, container: geo.size)
                 }
+                // Empty annotation/readout layers have no intrinsic size. Reserve the complete chart
+                // before installing the native touch surface, including when nothing is selected yet.
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
                 .contentShape(Rectangle())
                 .onContinuousHover(coordinateSpace: .local) { phase in
                     guard showsHover else { return }
@@ -470,8 +486,8 @@ public struct OverviewHRChart: View {
                     tx.disablesAnimations = true
                     withTransaction(tx) {
                         switch phase {
-                        case .active(let location): hoverX = location.x
-                        case .ended: hoverX = nil
+                        case .active(let location): updateHover(location.x, proxy: proxy, plot: plot)
+                        case .ended: updateHover(nil, proxy: proxy, plot: plot)
                         }
                     }
                 }
@@ -480,7 +496,7 @@ public struct OverviewHRChart: View {
                     var transaction = Transaction()
                     transaction.disablesAnimations = true
                     withTransaction(transaction) {
-                        hoverX = position.map { min(max($0.x, plot.minX), plot.maxX) }
+                        updateHover(position?.x, proxy: proxy, plot: plot)
                     }
                 }
                 #endif
@@ -524,7 +540,7 @@ public struct OverviewHRChart: View {
         // dead on touch — so on iPhone this chart spoke no heart rate at all.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Heart rate, 24 hours"))
-        .accessibilityValue(Text(accessibilitySummary))
+        .accessibilityValue(Text(verbatim: selectedReadout ?? accessibilitySummary))
     }
 
     /// One-line VoiceOver summary: the day's HR (count, mean, range) plus the band/marker context the

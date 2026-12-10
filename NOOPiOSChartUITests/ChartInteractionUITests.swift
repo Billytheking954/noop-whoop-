@@ -1,10 +1,11 @@
 import XCTest
 
 final class ChartInteractionUITests: XCTestCase {
-    private func launchFixture() -> XCUIApplication {
+    private func launchFixture(overview: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments.append("--chart-interaction-fixture")
+        if overview { app.launchArguments.append("--chart-overview-fixture") }
         app.launch()
         return app
     }
@@ -13,8 +14,16 @@ final class ChartInteractionUITests: XCTestCase {
         element.value as? String ?? ""
     }
 
+    func testOverviewTapAndPanWorkBeforeAnyAnnotationExists() {
+        assertTapAndHorizontalPan(overview: true)
+    }
+
     func testTapAndHorizontalPanSelectRealChartWithoutSwitchingTab() {
-        let app = launchFixture()
+        assertTapAndHorizontalPan(overview: false)
+    }
+
+    private func assertTapAndHorizontalPan(overview: Bool) {
+        let app = launchFixture(overview: overview)
         let chart = app.descendants(matching: .any)["fixture-trend"].firstMatch
         XCTAssertTrue(chart.waitForExistence(timeout: 20))
         let initial = value(of: chart)

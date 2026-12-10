@@ -17,10 +17,17 @@ struct ChartInteractionFixture: View {
                 Text(verbatim: "tab-\(tab)")
                     .frame(maxWidth: .infinity, minHeight: 72)
                     .accessibilityIdentifier("fixture-tab")
-                TrendChart(points: points, height: 240,
-                           valueFormat: { "\(Int($0.rounded())) bpm" },
-                           accessibilityLabel: "fixture-trend")
-                    .accessibilityIdentifier("fixture-trend")
+                if ProcessInfo.processInfo.arguments.contains("--chart-overview-fixture") {
+                    OverviewHRChart(points: points, valueRange: 40...100, height: 240,
+                                    touchScrub: true,
+                                    valueFormat: { "\(Int($0.rounded())) bpm" })
+                        .accessibilityIdentifier("fixture-trend")
+                } else {
+                    TrendChart(points: points, height: 240,
+                               valueFormat: { "\(Int($0.rounded())) bpm" },
+                               accessibilityLabel: "fixture-trend")
+                        .accessibilityIdentifier("fixture-trend")
+                }
                 Text(verbatim: "Scroll probe")
                     .frame(maxWidth: .infinity, minHeight: 60)
                     .padding(.top, 120)
