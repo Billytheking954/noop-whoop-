@@ -89,10 +89,16 @@ struct RootTabSwipeBridge: UIViewRepresentable {
                                                   startX: start, width: marker.bounds.width)
         }
 
-        // Keep ScrollView's vertical recognizer working normally. The admission above rejects its
-        // direction; chart/day recognizers only overlap the explicitly reserved edge strip.
+        // An admitted tab swipe owns the edge exclusively: simultaneous recognition could also
+        // advance Today's selected date. Interior starts are rejected before recognition and vertical
+        // motion fails shouldBegin, releasing the screen's ordinary scroll/day/chart recognizers.
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { true }
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            gestureRecognizer === pan && pan.isEnabled
+        }
 
         @objc private func handle(_ recognizer: UIPanGestureRecognizer) {
             guard recognizer.state == .ended,

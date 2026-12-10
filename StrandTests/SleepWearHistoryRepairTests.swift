@@ -2,7 +2,11 @@ import XCTest
 import WhoopProtocol
 import WhoopStore
 import StrandAnalytics
+#if os(iOS)
+@testable import NOOPiOS
+#else
 @testable import Strand
+#endif
 
 @MainActor
 final class SleepWearHistoryRepairTests: XCTestCase {
@@ -15,7 +19,8 @@ final class SleepWearHistoryRepairTests: XCTestCase {
             "profile.stepsCalibrationConfidence", "profile.stepsCalibrationManual",
             "profile.stepsManualCoefficient", "profile.stepsHasBankedMotion",
             IntelligenceEngine.effortRescoreFlagKey, IntelligenceEngine.sleepWearRescoreFlagKey,
-            "noop.analyzeWatermark", "analyzeRecent.stepsMotionCache.v1",
+            "noop.analyzeWatermark", "noop.analyzeWatermark.evidenceFreshness2", "noop.analyzeWatermark.durationTail1",
+            "intelligence.effortRescore.v313.done", "analyzeRecent.stepsMotionCache.v1",
             "noop.hrvBaselineEpoch", "noop.recoveryBaselineEpoch", UnitPrefs.hrvWindowKey,
             RescoreBackgroundScheduler.owedKey, RescoreBackgroundScheduler.owedTokenKey,
             RescoreBackgroundScheduler.lastPassSecondsKey, DayCycleMode.storageKey,
@@ -50,8 +55,16 @@ final class SleepWearHistoryRepairTests: XCTestCase {
         try await verifyHistoryRepair(queueForcedRescore: true)
     }
 
-    private func verifyHistoryRepair(queueForcedRescore: Bool) async throws {
+    func testCompletedLegacyRepairDoesNotSuppressCorrectedEffortHistoryPass() async throws {
+        try await verifyHistoryRepair(queueForcedRescore: false, legacyFlags: true)
+    }
+
+    private func verifyHistoryRepair(queueForcedRescore: Bool, legacyFlags: Bool = false) async throws {
         try await withPreferences {
+            if legacyFlags {
+                UserDefaults.standard.set(true, forKey: "intelligence.effortRescore.v313.done")
+                UserDefaults.standard.set(true, forKey: IntelligenceEngine.sleepWearRescoreFlagKey)
+            }
             let store = try await WhoopStore.inMemory()
             let source = "my-whoop"
             let registry = DeviceRegistryStore(dbQueue: store.registryWriter)

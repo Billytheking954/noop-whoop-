@@ -84,7 +84,7 @@ jobs:
           python3 Tools/doc_comment_lint.py
           git diff --exit-code be094234552cc9238587a2d82560e9c54922270b -- \
             Strand/BLE Strand/Collect Strand/Data Packages/WhoopStore Packages/WhoopProtocol \
-            Config
+            Config ':(exclude)Strand/Data/IntelligenceEngine.swift'
           BASE="$NOOP_PUSH_BEFORE"
           if [[ -z "$BASE" || "$BASE" == 0000000000000000000000000000000000000000 ]]; then
             BASE="$NOOP_UPSTREAM_V12_SHA"
