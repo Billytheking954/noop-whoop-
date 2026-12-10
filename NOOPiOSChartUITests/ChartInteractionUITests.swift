@@ -29,6 +29,11 @@ final class ChartInteractionUITests: XCTestCase {
         XCTAssertNotEqual(dragged, tapped, "Horizontal drag must update the selected reading")
         XCTAssertTrue(dragged.contains("bpm"))
         XCTAssertEqual(app.staticTexts["fixture-tab"].label, "tab-0")
+        // A chart-originated edge drag must also stay on this tab.
+        let chartY = (chart.frame.midY - app.frame.minY) / app.frame.height
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: chartY))
+            .press(forDuration: 0.01, thenDragTo: left)
+        XCTAssertEqual(app.staticTexts["fixture-tab"].label, "tab-0")
     }
 
     func testVerticalPanScrollsAndOutsideEdgeSwipeNavigates() {
@@ -47,8 +52,10 @@ final class ChartInteractionUITests: XCTestCase {
         app.swipeDown()
         let header = app.staticTexts["fixture-tab"]
         XCTAssertTrue(header.waitForExistence(timeout: 10))
-        let edge = header.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5))
-        let end = header.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5))
+        let y = (header.frame.midY - app.frame.minY) / app.frame.height
+        XCTAssertTrue(header.isHittable)
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: y))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: y))
         edge.press(forDuration: 0.01, thenDragTo: end)
         XCTAssertEqual(header.label, "tab-3")
     }

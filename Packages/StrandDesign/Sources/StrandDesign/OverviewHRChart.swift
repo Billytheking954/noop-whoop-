@@ -480,7 +480,7 @@ public struct OverviewHRChart: View {
         .modifier(ZoomPanModifier(
             isActive: zoomBounds != nil,
             scrubActive: {
-                touchScrub && hoverX != nil
+                touchScrub && showsHover
             },
             isZoomed: { zoomDomain != nil },
             current: { xDomain },

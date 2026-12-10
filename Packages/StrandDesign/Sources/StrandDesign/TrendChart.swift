@@ -350,12 +350,7 @@ public struct TrendChart: View {
         guard let x else {
             if retainReading { selection = .latest; return }
             guard case .cursor = selection else { return }
-            let readout = selection.resolve(in: points, tolerance: selectionTolerance)
-            if retainReading, largeSelection, let point = readout.point {
-                selection = .reading(point.date)
-            } else {
-                selection = .latest
-            }
+            selection = .latest
             return
         }
         let bounded = min(max(x, plot.minX), plot.maxX)

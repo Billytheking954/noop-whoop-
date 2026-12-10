@@ -18,7 +18,8 @@ struct ChartInteractionFixture: View {
                     .frame(maxWidth: .infinity, minHeight: 72)
                     .accessibilityIdentifier("fixture-tab")
                 TrendChart(points: points, height: 240,
-                           valueFormat: { "\(Int($0.rounded())) bpm" })
+                           valueFormat: { "\(Int($0.rounded())) bpm" },
+                           accessibilityLabel: "fixture-trend")
                     .accessibilityIdentifier("fixture-trend")
                 Text(verbatim: "Scroll probe")
                     .frame(maxWidth: .infinity, minHeight: 60)

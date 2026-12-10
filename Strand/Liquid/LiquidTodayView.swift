@@ -76,6 +76,7 @@ struct LiquidTodayView: View {
     /// every hole up and drew a day of sparse live windows as one continuous line. That bites hardest on a
     /// strap whose history never offloads, where heart rate exists ONLY for the windows it was connected.
     @State private var hrSegments: [String] = []
+    @State private var hrDates: [Date] = []
     @State private var workouts: [WorkoutRow] = [] // newest-first
     /// #today-hosted-cards: the shared SleepModel that backs every SleepModel-derived hosted sleep card
     /// (Stages vs typical today; more to follow). Built ONCE in `load()` from the SAME inputs the Sleep tab
@@ -770,19 +771,24 @@ struct LiquidTodayView: View {
     private var heartRateSection: some View {
         VStack(spacing: 8) {
             sectionHead("HEART RATE", trailing: "Live")
-            // #979: the whole-day HR trend (Deep Timeline) still exists but was buried behind Metrics →
-            // Show all → Deep Timeline. The whole live HR card remains a one-tap route into it.
-            NavigationLink(value: TabRoute.fullDayChart) {
-                card {
-                    // Isolated leaf: it observes LiveState so the ~1 Hz HR notifies re-render ONLY
-                    // this card, never the whole Today. Shows the current bpm live with a rolling
-                    // beat-by-beat trace; falls back to today's banked 5-minute trace when idle.
+            card {
+                VStack(alignment: .leading, spacing: 8) {
                     LiquidLiveHR(tint: liquidHeart, fallback: hrValues, fallbackSegments: hrSegments,
-                                 animated: dataLoaded)
+                                 fallbackDates: hrDates, animated: dataLoaded)
+                    NavigationLink(value: TabRoute.fullDayChart) {
+                        HStack {
+                            Text("Full-day heart rate timeline")
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                        }
+                        .font(StrandFont.caption)
+                        .foregroundStyle(StrandPalette.textSecondary)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(LiquidPressStyle())
                 }
             }
-            .buttonStyle(LiquidPressStyle())
-            .accessibilityHint("Opens the full-day heart rate timeline")
             .background {
                 GeometryReader { geometry in
                     Color.clear.preference(key: LiquidHeartRateCardFrameKey.self,
@@ -1918,6 +1924,7 @@ struct LiquidTodayView: View {
         // would describe a different series than the one drawn.
         let hrBuckets = await hrA
         hrValues = hrBuckets.map { $0.bpm }
+        hrDates = hrBuckets.map { Date(timeIntervalSince1970: Double($0.ts)) }
         hrSegments = hrGapSegments(bucketTs: hrBuckets.map { $0.ts }, bucketSeconds: 300)
         workouts = (await wkA).filter { $0.startTs >= from && $0.startTs < to }
 
@@ -2597,15 +2604,14 @@ private struct LiquidLiveHR: View {
     /// so it passes nil and draws exactly as before; the banked buckets skip the hours nothing was
     /// recorded, and without this the sparkline joined across them as though the day were continuous.
     var fallbackSegments: [String] = []
+    var fallbackDates: [Date] = []
     var animated: Bool
 
     @EnvironmentObject private var live: LiveState
     @State private var samples: [Double] = []
+    @State private var sampleDates: [Date] = []
     @State private var beat = false
     @State private var scrubX: CGFloat?
-    #if os(iOS)
-    @State private var scrubEngaged = false
-    #endif
     private let maxSamples = 90   // ~1.5 min of 1 Hz live HR, enough to read the shape
 
     private var isLive: Bool { live.connected && samples.count >= 2 }
@@ -2686,7 +2692,7 @@ private struct LiquidLiveHR: View {
                     }
                 }
                 #if os(iOS)
-                .gesture(touchScrubGesture)
+                .noopChartScrub { scrubX = $0?.x }
                 #endif
                 HStack {
                     stat(String(localized: "Min"), series.min())
@@ -2705,13 +2711,25 @@ private struct LiquidLiveHR: View {
                     .padding(.vertical, 24)
             }
         }
-        .onAppear { if samples.isEmpty, let hr = live.heartRate, hr > 0 { samples = [Double(hr)] } }
+        .onAppear {
+            if samples.isEmpty, let hr = live.heartRate, hr > 0 {
+                // Initial cached HR has no recorded event time; do not assign it a fake timestamp.
+                samples = [Double(hr)]
+                sampleDates = [.distantPast]
+            }
+        }
         .onChangeCompat(of: live.heartRate) { hr in
             // No live heart rate (the strap off the wrist, or gone): drop the trace, so the card stops calling an
             // old one "Live" and shows today's average under its own label.
-            guard let hr, hr > 0 else { samples.removeAll(); return }
+            guard let hr, hr > 0 else { samples.removeAll(); sampleDates.removeAll(); scrubX = nil; return }
             samples.append(Double(hr))
-            if samples.count > maxSamples { samples.removeFirst(samples.count - maxSamples) }
+            // Live callback receipt time, not an asserted sensor timestamp.
+            sampleDates.append(Date())
+            if samples.count > maxSamples {
+                let excess = samples.count - maxSamples
+                samples.removeFirst(excess)
+                sampleDates.removeFirst(excess)
+            }
             beat.toggle()
         }
     }
@@ -2742,8 +2760,15 @@ private struct LiquidLiveHR: View {
                 }
                 .stroke(tint, lineWidth: NoopMetrics.hairlineWidth)
                 Circle().fill(tint).frame(width: 8, height: 8).position(x: x, y: y)
-                (Text("\(Int(series[index].rounded()))").font(StrandFont.captionNumber)
-                    + Text(" bpm").font(StrandFont.caption))
+                VStack(spacing: 2) {
+                    (Text("\(Int(series[index].rounded()))").font(StrandFont.captionNumber)
+                        + Text(" bpm").font(StrandFont.caption))
+                    let dates = isLive ? sampleDates : fallbackDates
+                    if dates.count == series.count, dates[index] != .distantPast {
+                        Text(dates[index], style: .time)
+                            .font(StrandFont.caption)
+                    }
+                }
                     .foregroundStyle(StrandPalette.textPrimary)
                     .padding(.horizontal, NoopMetrics.space2)
                     .padding(.vertical, NoopMetrics.space1)
@@ -2755,30 +2780,6 @@ private struct LiquidLiveHR: View {
         .accessibilityHidden(true)
     }
 
-    #if os(iOS)
-    private var touchScrubGesture: some Gesture {
-        LongPressGesture(minimumDuration: 0.25, maximumDistance: 8)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .local))
-            .onChanged { value in
-                guard case .second(true, let drag) = value else { return }
-                if !scrubEngaged {
-                    scrubEngaged = true
-                    StrandHaptic.selection.play()
-                }
-                if let drag {
-                    var transaction = Transaction()
-                    transaction.disablesAnimations = true
-                    withTransaction(transaction) { scrubX = drag.location.x }
-                }
-            }
-            .onEnded { _ in
-                scrubEngaged = false
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) { scrubX = nil }
-            }
-    }
-    #endif
 }
 
 /// Static technical grid behind the live trace. Canvas draws only when layout/style changes, so the

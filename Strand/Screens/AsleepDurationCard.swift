@@ -37,7 +37,7 @@ struct AsleepDurationData {
             }
         }
         let recent = mk(days.suffix(30))
-        let points = recent.count >= 2 ? recent : mk(days[...])
+        let points = segmentedTrendPoints((recent.count >= 2 ? recent : mk(days[...])).sorted { $0.date < $1.date }, maximumStep: 86_400)
         let totals = days.compactMap { $0.totalSleepMin }.filter { $0 > 0 }
         let typical = totals.isEmpty ? nil : totals.reduce(0, +) / Double(totals.count)
         return AsleepDurationData(points: points, typicalTotalMin: typical)
