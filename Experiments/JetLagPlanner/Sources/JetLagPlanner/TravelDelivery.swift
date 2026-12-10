@@ -5,8 +5,44 @@ public struct TravelWidgetSnapshot: Codable, Equatable, Sendable {
     public let plan: TravelPlan
     public let destination: String
     public let destinationZone: String
-    public init(plan: TravelPlan, destination: String, destinationZone: String) {
+    /// Optional so existing v1 widget snapshots still decode after an in-place upgrade.
+    public let adviceContexts: [String: String]?
+    public init(plan: TravelPlan, destination: String, destinationZone: String,
+                timeline: JourneyTimeline? = nil) {
         self.plan = plan; self.destination = destination; self.destinationZone = destinationZone
+        adviceContexts = timeline.map { journey in
+            var contexts: [String: String] = [:]
+            for advice in plan.advice {
+                if let context = Self.context(for: advice, in: journey) { contexts[advice.id] = context }
+            }
+            return contexts
+        }
+    }
+
+    /// Only label a location when the entire recommendation lies within that journey phase.
+    public static func context(for advice: TravelAdvice, in timeline: JourneyTimeline) -> String? {
+        let flights = timeline.itinerary.flights
+        if let flight = flights.first(where: { $0.departure.instant <= advice.start && advice.end <= $0.arrival.instant }) {
+            return flight.departure.place.name + " → " + flight.arrival.place.name
+        }
+        if let connection = timeline.itinerary.connections.first(where: { $0.arrival.instant <= advice.start && advice.end <= $0.departure.instant }) {
+            return connection.arrival.place.name
+        }
+        if let first = flights.first, advice.end <= first.departure.instant { return first.departure.place.name }
+        if let last = flights.last, advice.start >= last.arrival.instant { return last.arrival.place.name }
+        return nil
+    }
+
+    public func primaryAdvice(at now: Date) -> TravelAdvice? {
+        let active = plan.active(at: now)
+        return active.first { $0.kind == .sleep || $0.kind == .rest }
+            ?? active.first { $0.kind == .seekLight || $0.kind == .avoidLight }
+            ?? active.first ?? plan.next(at: now)
+    }
+
+    public func followingAdvice(at now: Date) -> TravelAdvice? {
+        guard let primary = primaryAdvice(at: now) else { return nil }
+        return plan.next(at: max(now, primary.start))
     }
     public func boundaries(after now: Date, limit: Int = 64) -> [Date] {
         guard now < plan.validUntil else { return [] }

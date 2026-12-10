@@ -3,6 +3,25 @@ import XCTest
 @testable import StrandDesign
 
 final class TrendChartSelectionTests: XCTestCase {
+    func testUnboundedCursorRespectsSegmentGapsAndEmptyDomainEdges() {
+        func t(_ seconds: Int) -> Date { Date(timeIntervalSince1970: Double(seconds)) }
+        let points = [
+            TrendPoint(date: t(0), value: 54, segment: "a"),
+            TrendPoint(date: t(60), value: 56, segment: "a"),
+            TrendPoint(date: t(300), value: 65, segment: "b")
+        ]
+        for time in [-1, 61, 180, 299, 301] {
+            let readout = TrendChartSelection.cursor(t(time)).resolve(in: points, tolerance: nil)
+            XCTAssertNil(readout.point)
+            XCTAssertEqual(readout.date, t(time))
+        }
+        XCTAssertEqual(TrendChartSelection.cursor(t(30)).resolve(in: points, tolerance: nil).point?.value, 54)
+        XCTAssertEqual(TrendChartSelection.cursor(t(300)).resolve(in: points, tolerance: nil).point?.value, 65)
+        XCTAssertEqual(TrendChartSelection.reading(t(60)).markerDate, t(60))
+        XCTAssertEqual(TrendChartSelection.cursor(t(60)).markerDate, t(60))
+        XCTAssertNil(TrendChartSelection.latest.markerDate)
+    }
+
     func testSelectionDoesNotFallbackInGap() {
         func t(_ seconds: Int) -> Date { Date(timeIntervalSince1970: Double(seconds)) }
         let points = [TrendPoint(date: t(0), value: 54), TrendPoint(date: t(60), value: 56),

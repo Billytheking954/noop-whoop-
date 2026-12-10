@@ -110,12 +110,21 @@ private struct WorkoutTimeAxisModifier: ViewModifier {
 /// Binary search avoids scanning every reading on each drag or hover event. Drawing may omit points,
 /// but selection must still return the original reading; an equal-distance tie chooses the earlier one.
 public func nearestTrendPoint(to date: Date, in points: [TrendPoint],
-                       maximumDistance: TimeInterval? = nil) -> TrendPoint? {
+                       maximumDistance: TimeInterval? = nil,
+                       respectSegmentBoundaries: Bool = false) -> TrendPoint? {
     guard !points.isEmpty else { return nil }
     var lower = 0, upper = points.count
     while lower < upper {
         let middle = (lower + upper) / 2
         if points[middle].date < date { lower = middle + 1 } else { upper = middle }
+    }
+    // A caller selecting a chart with no explicit sampling tolerance must not bridge a known
+    // missing/incompatible segment, nor snap an empty part of an explicit time domain to an endpoint.
+    if respectSegmentBoundaries, maximumDistance == nil {
+        if lower == 0 && date < points[0].date { return nil }
+        if lower == points.count { return nil }
+        if lower > 0, points[lower].date != date,
+           points[lower - 1].segment != points[lower].segment { return nil }
     }
     let point: TrendPoint
     if lower == 0 {
@@ -163,6 +172,13 @@ enum TrendChartSelection: Equatable {
     case reading(Date)
     case cursor(Date)
 
+    var markerDate: Date? {
+        switch self {
+        case .latest: return nil
+        case .reading(let date), .cursor(let date): return date
+        }
+    }
+
     func resolve(in points: [TrendPoint], tolerance: TimeInterval?) -> TrendChartReadout {
         switch self {
         case .latest:
@@ -171,7 +187,8 @@ enum TrendChartSelection: Equatable {
             let point = nearestTrendPoint(to: date, in: points, maximumDistance: 0)
             return TrendChartReadout(date: date, point: point)
         case .cursor(let date):
-            let point = nearestTrendPoint(to: date, in: points, maximumDistance: tolerance)
+            let point = nearestTrendPoint(to: date, in: points, maximumDistance: tolerance,
+                                          respectSegmentBoundaries: true)
             return TrendChartReadout(date: point?.date ?? date, point: point)
         }
     }
@@ -287,6 +304,8 @@ public struct TrendChart: View {
         self.displayPoints = ChartDownsample.minMaxBucketed(sorted, threshold: ChartDownsample.markThreshold,
                                                             targetCount: ChartDownsample.targetVertices)
         self.isolatedDates = isolatedTrendDates(sorted)
+        self.pointDates = sorted.map(\.date)
+        self.maximumPointValue = sorted.map(\.value).max() ?? 0
 
         // VoiceOver one-liner: count + mean + range — formatted with the SAME valueFormat the
         // tooltip uses, so units match. Computed once here, not per render.
@@ -310,6 +329,8 @@ public struct TrendChart: View {
     /// accessibility stay on the full-resolution `points` so those readouts are unchanged.
     private let displayPoints: [TrendPoint]
     private let isolatedDates: Set<Date>
+    private let pointDates: [Date]
+    private let maximumPointValue: Double
 
     private static let sharedDateFormatter: DateFormatter = {
         let f = DateFormatter(); f.dateFormat = "EEE d MMM"; return f
@@ -349,7 +370,10 @@ public struct TrendChart: View {
     /// Spans `displayPoints`, the set the marks are actually built from, rather than `points`. Bucketing
     /// keeps the extremes, so the two agree today; deriving the axis from a collection the chart is not
     /// drawing is the kind of thing that stops being true quietly.
-    private var axisDays: [Date] { ChartAxisDays.spanning(displayPoints.map(\.date)) }
+    private var axisDays: [Date] {
+        guard let first = displayPoints.first, let last = displayPoints.last else { return [] }
+        return ChartAxisDays.spanning([first.date, last.date])
+    }
 
     // Map data values onto the unit interval for gradient stops.
     private func unit(_ value: Double) -> Double {
@@ -374,7 +398,7 @@ public struct TrendChart: View {
     /// reason.
     var plotYDomain: ClosedRange<Double> {
         if let step = yAxisStep, step > 0 {
-            return 0...max(step, ceil((points.map(\.value).max() ?? 0) / step) * step)
+            return 0...max(step, ceil(maximumPointValue / step) * step)
         }
         return showsBars ? min(0, resolvedYDomain.lowerBound)...resolvedYDomain.upperBound : resolvedYDomain
     }
@@ -538,7 +562,7 @@ public struct TrendChart: View {
             GeometryReader { geo in
                 let plot = proxy.plotRectCompat(in: geo)
                 ZStack(alignment: .topLeading) {
-                    if showsHover, case .cursor(let cursorDate) = selection,
+                    if showsHover, let cursorDate = selection.markerDate,
                        let cursorX = proxy.position(forX: cursorDate) {
                         let sample = readout.point
                         let x = sample.flatMap { proxy.position(forX: $0.date) }.map { $0 + plot.minX } ?? (cursorX + plot.minX)
@@ -577,7 +601,11 @@ public struct TrendChart: View {
                 .contentShape(Rectangle())
                 #if os(iOS)
                 .noopChartScrub(enabled: showsHover && !points.isEmpty) { position in
-                    updateCursor(position?.x, proxy: proxy, plot: plot, retainReading: true)
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        updateCursor(position?.x, proxy: proxy, plot: plot, retainReading: true)
+                    }
                 }
                 #endif
                 .onContinuousHover(coordinateSpace: .local) { phase in
@@ -616,7 +644,7 @@ public struct TrendChart: View {
         .accessibilityAdjustableAction { adjustReading($0) }
         .accessibilityHidden(!showsHover && accessibilityLabel == nil)
         }
-        .onChange(of: points.map(\.date)) { _ in
+        .onChange(of: pointDates) { _ in
             selection = .latest
         }
     }
