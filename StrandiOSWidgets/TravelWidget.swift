@@ -38,7 +38,7 @@ struct TravelWidgetView: View {
                     Text(verbatim: Self.range(advice))
                         .font(StrandFont.caption).monospacedDigit().lineLimit(2).minimumScaleFactor(0.8)
                     if family != .accessoryRectangular {
-                        Text(verbatim: [Self.duration(advice), snapshot.adviceContexts?[advice.id]]
+                        Text(verbatim: [travelDuration(advice), snapshot.adviceContexts?[advice.id]]
                             .compactMap { $0 }.joined(separator: " · "))
                             .font(StrandFont.caption).lineLimit(2)
                         Text(verbatim: advice.zoneIdentifier.replacingOccurrences(of: "_", with: " "))
@@ -77,15 +77,6 @@ struct TravelWidgetView: View {
         }
         f.dateFormat = "d MMM HH:mm ZZZZZ"
         return f.string(from: advice.start) + "–" + f.string(from: advice.end)
-    }
-
-    private static func duration(_ advice: TravelAdvice) -> String {
-        let f = DateComponentsFormatter()
-        let seconds = advice.end.timeIntervalSince(advice.start)
-        f.allowedUnits = seconds < 60 ? [.second] : [.hour, .minute]
-        f.unitsStyle = .abbreviated
-        f.zeroFormattingBehavior = .dropAll
-        return f.string(from: advice.end.timeIntervalSince(advice.start)) ?? "—"
     }
 }
 

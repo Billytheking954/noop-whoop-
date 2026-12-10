@@ -298,6 +298,8 @@ struct JetLagView: View {
                     Text(verbatim: travelText(item.title)).font(StrandFont.headline)
                     Text(verbatim: TravelTimelineClock.range(item, timeline: timeline, browsingDay: selected, calendar: calendar))
                         .font(StrandFont.caption).monospacedDigit()
+                    Text(verbatim: travelDuration(item))
+                        .font(StrandFont.caption).monospacedDigit()
                     if TravelTimelineClock.zone(at: item.start, in: timeline).inFlight {
                         Text(travelText("In flight · destination time", table: "JetLag")).font(StrandFont.caption)
                     }

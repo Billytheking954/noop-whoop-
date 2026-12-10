@@ -4,6 +4,20 @@ import JetLagPlanner
 
 @MainActor
 final class JetLagIntegrationTests: XCTestCase {
+    func testRecommendationDurationUsesElapsedTimeAcrossClockChanges() throws {
+        let formatter = ISO8601DateFormatter()
+        let start = try XCTUnwrap(formatter.date(from: "2027-10-31T00:15:00Z"))
+        let end = try XCTUnwrap(formatter.date(from: "2027-10-31T01:45:00Z"))
+        // London repeats 01:00: the displayed 01:15–01:45 interval lasts ninety minutes.
+        let fold = TravelAdvice(kind: .rest, start: start, end: end, zoneIdentifier: "Europe/London")
+        let ordinary = TravelAdvice(kind: .rest, start: start, end: end, zoneIdentifier: "Australia/Brisbane")
+        let wallClockDifference = TravelAdvice(kind: .rest, start: start, end: start.addingTimeInterval(30 * 60),
+                                               zoneIdentifier: "Europe/London")
+        XCTAssertEqual(travelDuration(fold), travelDuration(ordinary))
+        XCTAssertNotEqual(travelDuration(fold), travelDuration(wallClockDifference))
+        XCTAssertNotEqual(travelDuration(fold), "—")
+    }
+
     private final class Client: JetLagNotificationClient {
         enum Failure: Error { case injected }
         var authorized = true
