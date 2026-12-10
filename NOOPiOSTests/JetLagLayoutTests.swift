@@ -24,7 +24,11 @@ final class JetLagLayoutTests: XCTestCase {
                 family == .systemSmall ? CGSize(width: 150, height: 150) : CGSize(width: 160, height: 64)
             let content = TravelWidgetView(entry: TravelWidgetEntry(date: now, snapshot: snapshot), familyOverride: family)
             let host = UIHostingController(rootView: content)
-            let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+            let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(origin: .zero, size: size)
+            host.safeAreaRegions = []
+            window.overrideUserInterfaceStyle = .dark
             window.rootViewController = host
             window.makeKeyAndVisible()
             host.view.frame = window.bounds
@@ -33,6 +37,7 @@ final class JetLagLayoutTests: XCTestCase {
             let image = UIGraphicsImageRenderer(size: size).image { _ in
                 window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
             }
+            XCTAssertGreaterThan(try XCTUnwrap(image.pngData()).count, 2000, "Layout capture contains no rendered content")
             let attachment = XCTAttachment(image: image)
             window.isHidden = true
             attachment.name = "JetLag-widget-\(family)"
@@ -76,7 +81,9 @@ final class JetLagLayoutTests: XCTestCase {
             let host = UIHostingController(rootView: NavigationStack {
                 JetLagView().environmentObject(controller)
             }.environment(\.dynamicTypeSize, type))
-            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: height))
+            let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(x: 0, y: 0, width: width, height: height)
             window.rootViewController = host
             window.makeKeyAndVisible()
             host.view.frame = window.bounds
@@ -87,6 +94,7 @@ final class JetLagLayoutTests: XCTestCase {
             let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
                 window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
             }
+            XCTAssertGreaterThan(try XCTUnwrap(image.pngData()).count, 2000, "Layout capture contains no rendered content")
             let attachment = XCTAttachment(image: image)
             attachment.name = "JetLag-\(Int(width))x\(Int(height))-\(type)"
             attachment.lifetime = .keepAlways
