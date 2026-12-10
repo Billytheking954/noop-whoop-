@@ -77,3 +77,17 @@ plus an assertion that rendering does not rewrite the saved document. Run the iP
 and inspect these attachments on macOS, especially the horizontal selector, long zone labels,
 calendar sheet and secondary editor navigation. Use `docs/BUILD.md` for the supported Xcode commands.
 Do not treat these unexecuted attachments as visual evidence or release approval.
+
+## CI follow-up
+
+[Run 48521477748](https://github.com/Billytheking954/noop-whoop-/actions/runs/48521477748)
+on commit `4d6c1d4` built the iPhone app and passed all 339 iPhone-hosted tests, including
+`JetLagLayoutTests.testDayTimelineIPhoneLayoutAttachmentsPreserveDocument`. Package, Android,
+parity and Python tests also passed. The native build/test portion previously pending above is
+therefore established for this revision; visual inspection of the attachments remains pending.
+
+The unsigned archive was skipped because the localization gate failed: implicit `travelText`
+defaults were interpreted as the default catalog by the static checker. All affected keys already
+had translations in `JetLag.xcstrings`. The follow-up makes the `JetLag` table explicit on literal
+calls, preserving runtime localization behavior. The exact CI check against `be094234552cc9238587a2d82560e9c54922270b`
+passes locally after this correction. A fresh workflow run must pass before an IPA is available.
