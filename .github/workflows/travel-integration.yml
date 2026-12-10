@@ -85,6 +85,19 @@ jobs:
           git diff --exit-code be094234552cc9238587a2d82560e9c54922270b -- \
             Strand/BLE Strand/Collect Strand/Data Packages/WhoopStore Packages/WhoopProtocol \
             Config ':(exclude)Strand/Data/IntelligenceEngine.swift'
+          # The scoring orchestrator exception permits only reviewed cache-key invalidation.
+          python3 - <<'PYCODE'
+          import pathlib, subprocess
+          path = 'Strand/Data/IntelligenceEngine.swift'
+          expected = subprocess.check_output(['git', 'show', 'be094234552cc9238587a2d82560e9c54922270b:' + path], text=True)
+          expected = expected.replace('"intelligence.effortRescore.v313.done"', '"intelligence.effortRescore.durationTail1.done"')
+          expected = expected.replace('"noop.analyzeWatermark.evidenceFreshness2"', '"noop.analyzeWatermark.durationTail1"')
+          expected = expected.replace('    /// Completion flag for the shared full-history Effort and sleep-wear repair pass.',
+              '    /// Re-arm raw-backed computed history once for corrected terminal Effort support. The existing\n'
+              '    /// repair preserves imported rows, cached-only days and user-edited sleep. Stored workout scores\n'
+              '    /// retain their original provenance; this is not a broad rewrite of recorded workouts.')
+          assert pathlib.Path(path).read_text() == expected, 'Unreviewed scoring orchestrator change'
+          PYCODE
           BASE="$NOOP_PUSH_BEFORE"
           if [[ -z "$BASE" || "$BASE" == 0000000000000000000000000000000000000000 ]]; then
             BASE="$NOOP_UPSTREAM_V12_SHA"

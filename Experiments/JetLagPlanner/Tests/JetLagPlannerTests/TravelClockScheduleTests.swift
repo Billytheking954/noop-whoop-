@@ -171,4 +171,24 @@ final class TravelClockScheduleTests: XCTestCase {
                                               retaining: [r.id: r.fire]).isEmpty)
     }
 
+    func testEarlyRecordedWakeKeepsTheNextNonOverlappingSleepOpportunity() throws {
+        let now = date("2026-12-23T07:00:00Z")
+        let t = try timeline(from: "Europe/London", to: "Australia/Sydney", departure: now.addingTimeInterval(86400))
+        let settings = TravelSettings(ageGroup: .adult, cautiousMode: false)
+        let original = try AdaptiveSchedule.make(timeline: t, settings: settings, sleeps: [], now: now)
+        let current = try XCTUnwrap(original.days.first { $0.wake > now })
+        for minutes in [0.0, 30, 60, 90] {
+            let opening = current.wake.addingTimeInterval(-current.sleepHours * 3600 + minutes * 60)
+            let sleep = TravelSleep(start: opening.addingTimeInterval(-6 * 3600), end: opening,
+                                    zoneIdentifier: "Europe/London", manual: true)
+            let p = try AdaptiveSchedule.make(timeline: t, settings: settings, sleeps: [sleep],
+                                              now: opening, previous: original)
+            XCTAssertTrue(p.days.contains(current))
+            let next = try XCTUnwrap(p.days.first { $0.wake > current.wake })
+            XCTAssertLessThan(next.wake.timeIntervalSince(current.wake), 36 * 3600,
+                              "Preserving a started target must not skip the next non-overlapping opportunity")
+            XCTAssertGreaterThanOrEqual(next.wake.addingTimeInterval(-next.sleepHours * 3600), current.wake)
+        }
+    }
+
 }

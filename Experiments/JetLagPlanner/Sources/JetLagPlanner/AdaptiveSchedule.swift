@@ -116,7 +116,7 @@ public enum AdaptiveSchedule {
         // New sleep evidence may change FUTURE proposals, never a wake target for an opportunity
         // already started. Keep the rolling prefix only for the same itinerary/safety configuration;
         // explicit ticket or sleep-preference edits invalidate `previous` above. Older days remain in
-        // the document's bounded history. Avoid a second wake within 18 hours of the retained target.
+        // the document's bounded history. Future opportunities must not overlap the retained sleep.
         if let previous {
             let started = previous.days.filter {
                 $0.wake >= start.addingTimeInterval(-3600) &&
@@ -125,7 +125,7 @@ public enum AdaptiveSchedule {
             if let last = started.last {
                 days = Array((started + days.filter {
                     $0.wake.addingTimeInterval(-$0.sleepHours * 3600) > now &&
-                        $0.wake.timeIntervalSince(last.wake) >= 18 * 3600
+                        $0.wake.addingTimeInterval(-$0.sleepHours * 3600) >= last.wake
                 }).prefix(45))
             }
         }
