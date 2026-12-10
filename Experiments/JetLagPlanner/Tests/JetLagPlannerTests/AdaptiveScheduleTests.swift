@@ -36,6 +36,9 @@ final class AdaptiveScheduleTests: XCTestCase {
                 XCTAssertFalse(sleep.contains { overlaps(item, $0) })
             }
         }
+        let oldZone = TravelAdvice(kind: .sleep, start: sleep[0].start, end: sleep[0].end, zoneIdentifier: "Pacific/Honolulu")
+        let display = TravelDayTimeline(timeline: journey, plan: plan, history: [oldZone], now: now)
+        XCTAssertFalse(display.advice.contains(oldZone), "Superseded clocks must not duplicate the current schedule")
         for reminder in TravelDelivery.reminders(plan: plan, now: now, otherPendingCount: 0) {
             XCTAssertEqual(reminder.fire.timeIntervalSince1970, floor(reminder.advice.start.timeIntervalSince1970))
         }

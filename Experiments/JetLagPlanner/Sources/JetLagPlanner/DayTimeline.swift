@@ -10,7 +10,13 @@ public struct TravelDayTimeline: Sendable {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TravelTimelineClock.zone(at: now, in: timeline).zone
         self.calendar = calendar
-        var byID = Dictionary(history.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
+        let current = plan?.advice ?? []
+        // A changed zone or flight-boundary split changes IDs. Retain the original history on disk,
+        // but display only the authoritative replacement for an overlapping recommendation.
+        let archived = history.filter { old in
+            !current.contains { $0.kind == old.kind && $0.start < old.end && old.start < $0.end }
+        }
+        var byID = Dictionary(archived.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         for item in plan?.advice ?? [] { byID[item.id] = item }
         advice = byID.values.sorted { $0.start == $1.start ? $0.id < $1.id : $0.start < $1.start }
         // Imported history is retained verbatim but must not expand the day selector to thousands

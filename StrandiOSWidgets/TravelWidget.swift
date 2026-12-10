@@ -41,7 +41,6 @@ struct TravelWidgetView: View {
                         Text(verbatim: [travelDuration(advice), snapshot.adviceContexts?[advice.id]]
                             .compactMap { $0 }.joined(separator: " · "))
                             .font(StrandFont.caption).lineLimit(2)
-                        EmptyView()
                     }
                     if family == .systemMedium, let next = snapshot.followingAdvice(at: entry.date) {
                         Divider()

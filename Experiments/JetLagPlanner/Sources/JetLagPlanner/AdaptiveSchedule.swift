@@ -176,9 +176,6 @@ public enum AdaptiveSchedule {
                 }
             }
             let preparation = Span(start: bedtime.addingTimeInterval(-1800), end: bedtime)
-            for part in subtract(preparation, blocked: sleepSpans + blocked) {
-                advice.append(TravelAdvice(kind: .sleepPreparation, start: part.start, end: part.end, zoneIdentifier: next.zoneIdentifier))
-            }
             // Meal windows follow the proposed waking day. They never interrupt a planned sleep.
             for (kind, hours) in [(TravelAdvice.Kind.breakfast, 0.5), (.lunch, 5.0), (.dinner, 10.0)] {
                 let meal = Span(start: d.wake.addingTimeInterval(hours * 3600),
@@ -187,6 +184,14 @@ public enum AdaptiveSchedule {
                 for part in subtract(meal, blocked: sleepSpans + blocked) {
                     advice.append(TravelAdvice(kind: kind, start: part.start, end: part.end, zoneIdentifier: d.zoneIdentifier))
                 }
+            }
+        }
+        // Prepare for actual available sleep, including sleep delayed by boarding buffers.
+        for sleep in advice where sleep.kind == .sleep || sleep.kind == .rest {
+            let window = Span(start: sleep.start.addingTimeInterval(-1800), end: sleep.start)
+            for part in subtract(window, blocked: sleepSpans + blocked) where part.end.timeIntervalSince(part.start) >= 300 {
+                advice.append(TravelAdvice(kind: .sleepPreparation, start: part.start, end: part.end,
+                                           zoneIdentifier: sleep.zoneIdentifier))
             }
         }
         var withheldLargeShift = false
