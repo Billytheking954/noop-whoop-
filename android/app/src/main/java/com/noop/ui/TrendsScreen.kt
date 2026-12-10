@@ -27,6 +27,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.HorizontalDivider
@@ -38,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,17 +96,26 @@ private val LIQUID_HERO_RADIUS: Dp = 26.dp
 
 @Composable
 fun TrendsScreen(vm: AppViewModel) {
-    // Reactive cache (oldest → newest) as the immediate backing.
-    val reactiveDays by vm.recentDays.collectAsStateWithLifecycle()
+    val publishedActiveStrapId by vm.activeStrapIdFlow.collectAsStateWithLifecycle()
+    val activeStrapId = publishedActiveStrapId ?: vm.activeStrapId
+    // Reset collection state with the source, so a strap switch cannot briefly reuse the old rows.
+    val reactiveDays = key(activeStrapId) {
+        val recentFlow = remember(vm, activeStrapId) { vm.repo.recentDaysMergedFlow(activeStrapId) }
+        val recent by recentFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+        recent
+    }
 
-    // Full history loaded once for the long (1Y / ALL) ranges; falls back to the flow
-    // until it lands so the screen is populated on first frame when any data exists.
-    var fullHistory by remember { mutableStateOf<List<DailyMetric>?>(null) }
-    LaunchedEffect(Unit) {
-        // Merged: imported WHOOP days win; on-device computed days gap-fill the trends. Reads the registry's
-        // ACTIVE strap id so daysMerged resolves the active-id ∪ canonical "my-whoop" union (SPINE / #814) ,
-        // a re-added strap's data and the canonical import both surface; a single-WHOOP install is unchanged.
-        fullHistory = vm.repo.daysMerged(vm.activeStrapId)
+    // Refresh long history when current daily rows change; fall back to the current source's flow
+    // if loading fails. Imported WHOOP days still win and computed days gap-fill in the repository.
+    var fullHistory by remember(activeStrapId) { mutableStateOf<List<DailyMetric>?>(null) }
+    LaunchedEffect(activeStrapId, reactiveDays) {
+        fullHistory = try {
+            vm.repo.daysMerged(activeStrapId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
     }
     val days = fullHistory ?: reactiveDays
 
@@ -136,26 +147,31 @@ fun TrendsScreen(vm: AppViewModel) {
     // are @Composable `remember` hooks, which can't run inside the LazyListScope content lambda. They're
     // cheap memoized resolves (no-ops over an empty `days`), so the empty branch below simply ignores
     // them , same as Intelligence's hoisted range/filter. Mirrors the eager body's per-composition resolve.
-    val recovery = remember(days, range) { resolveMetric(days, range) { it.recovery } }
-    val hrv = remember(days, range) { resolveMetric(days, range) { it.avgHrv } }
-    val rhr = remember(days, range) { resolveMetric(days, range) { it.restingHr?.toDouble() } }
-    val strain = remember(days, range) { resolveMetric(days, range) { it.strain } }
+    val today = LocalDate.now()
+    val recovery = remember(days, range, today) { resolveMetric(days, range, today) { it.recovery } }
+    val hrv = remember(days, range, today) { resolveMetric(days, range, today) { it.avgHrv } }
+    val rhr = remember(days, range, today) { resolveMetric(days, range, today) { it.restingHr?.toDouble() } }
+    val strain = remember(days, range, today) { resolveMetric(days, range, today) { it.strain } }
     // Rest = the sleep_performance COMPOSITE (0–100) , the SAME metric the Today Rest score/tile and the
     // Sleep Rest-detail plot (#614 follow-up), NOT raw efficiency, which is a different number under the
     // same "Rest" label and made the Trends Rest graph disagree with the Today Rest score (#732).
     // sleep_performance is a metricSeries (imported-wins resolved), not a DailyMetric column, so fetch the
     // resolved series and key it by day for the existing windowing/widening below. Mirrors the source
     // TodayScreen's restScore reads, so the two screens now plot the same number.
-    var sleepPerfByDay by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
-    LaunchedEffect(days) {
-        sleepPerfByDay = runCatching {
+    var sleepPerfByDay by remember(activeStrapId) { mutableStateOf<Map<String, Double>>(emptyMap()) }
+    LaunchedEffect(activeStrapId, reactiveDays) {
+        sleepPerfByDay = try {
             vm.repo.resolvedSeries("sleep_performance", "my-whoop", "0000-00-00", "9999-99-99",
-                strapDeviceId = vm.activeStrapId)
+                strapDeviceId = activeStrapId)
                 .values.associate { it.first to it.second }
-        }.getOrDefault(emptyMap())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyMap()
+        }
     }
-    val rest = remember(days, range, sleepPerfByDay) {
-        resolveMetric(days, range) { d -> sleepPerfByDay[d.day] }
+    val rest = remember(days, range, sleepPerfByDay, today) {
+        resolveMetric(days, range, today) { d -> sleepPerfByDay[d.day] }
     }
     val recAvg = recovery.values.averageOrNull()
     val rangeSubtitle = range.days?.let { dayCount ->
@@ -255,7 +271,7 @@ fun TrendsScreen(vm: AppViewModel) {
                 values = recovery.values,
                 dates = recovery.dates,
                 formatY = { "${it.roundToInt()}" },
-                change = periodChange(recovery.values),
+                change = recovery.comparison?.delta,
                 higherIsBetter = true,
                 changeFmt = { "${it.roundToInt()}" },
                 // Lift the ceiling ~6% so a near-100 peak and the now-cap halo clear the top gridline ,
@@ -599,20 +615,22 @@ private data class ResolvedMetric(
     val effective: TrendsRange,
     val widened: Boolean,
     val caption: String,
+    val comparison: CalendarTrendChange?,
 )
 
 /**
  * Walk the widening order once: take the smallest range ≥ selected whose window holds
  * ≥1 non-null point for [value]; if none do, fall back to ALL. Windows are taken
- * relative to the LATEST recorded day, exactly like the macOS `days(for:)`.
+ * relative to one captured local day, matching the Apple trend resolver.
  */
 private fun resolveMetric(
     days: List<DailyMetric>,
     selected: TrendsRange,
+    today: LocalDate,
     value: (DailyMetric) -> Double?,
 ): ResolvedMetric {
     for (r in selected.widening) {
-        val pts = windowPoints(days, r, value)
+        val pts = windowPoints(days, r, today, value)
         if (pts.isNotEmpty()) {
             return ResolvedMetric(
                 values = pts.map { it.second },
@@ -620,40 +638,44 @@ private fun resolveMetric(
                 effective = r,
                 widened = r != selected,
                 caption = caption(pts.size, r, selected),
+                comparison = calendarTrendComparison(pts, today.toString(), r.days),
             )
         }
     }
-    val pts = windowPoints(days, TrendsRange.All, value)
+    val pts = windowPoints(days, TrendsRange.All, today, value)
     return ResolvedMetric(
         values = pts.map { it.second },
         dates = pts.map { it.first },
         effective = TrendsRange.All,
         widened = TrendsRange.All != selected,
         caption = caption(pts.size, TrendsRange.All, selected),
+        comparison = calendarTrendComparison(pts, today.toString(), null),
     )
 }
 
 /**
  * Non-null metric points (day, value) within [range]'s trailing window, taken relative to
- * the latest recorded day (oldest → newest). `days` is the full oldest-first history. A null
+ * one captured local day (oldest → newest). `days` is the full oldest-first history. A null
  * `range.days` (ALL) returns every non-null point. The day string is carried alongside each
  * value so the chart can draw a real date X-axis.
  */
 private fun windowPoints(
     days: List<DailyMetric>,
     range: TrendsRange,
+    today: LocalDate,
     value: (DailyMetric) -> Double?,
 ): List<Pair<String, Double>> {
     if (days.isEmpty()) return emptyList()
+    val eligible = days.filter { it.day <= today.toString() }
     val sliced = when (val n = range.days) {
-        null -> days
+        null -> eligible
         // Trailing N CALENDAR days ending today , anchored to the phone's date, NOT the last N rows
         // (which on a stale import made months-old data fill the W/M/3M windows, looking current , #23).
         // ISO yyyy-MM-dd sorts chronologically. Empty short windows auto-widen via resolveMetric, so old
         // imports surface under a wider range / All history rather than masquerading as recent.
         else -> {
-            val cutoff = LocalDate.now().minusDays((n - 1).toLong()).toString()
-            days.filter { it.day >= cutoff }
+            val cutoff = today.minusDays((n - 1).toLong()).toString()
+            eligible.filter { it.day >= cutoff }
         }
     }
     return sliced.mapNotNull { d -> value(d)?.let { d.day to it } }
@@ -970,19 +992,20 @@ private fun prettyAxisDate(day: String?): String =
 @Composable
 internal fun TrendHostCard(card: HostedCard, days: List<DailyMetric>, effortScale: EffortScale) {
     val range = TrendsRange.Month
+    val today = LocalDate.now()
     when (card) {
         HostedCard.TREND_HRV -> MetricTrendCard(
             title = stringResource(R.string.trends_hrv_full), unit = "ms",
             color = Palette.metricPurple,
             higherIsBetter = true,
-            resolved = remember(days) { resolveMetric(days, range) { it.avgHrv } },
+            resolved = remember(days, today) { resolveMetric(days, range, today) { it.avgHrv } },
             fmt = { "${it.roundToInt()}" },
         )
         HostedCard.TREND_RESTING_HR -> MetricTrendCard(
             title = stringResource(R.string.trends_resting_hr_full), unit = "bpm",
             color = Palette.metricRose,
             higherIsBetter = false,
-            resolved = remember(days) { resolveMetric(days, range) { it.restingHr?.toDouble() } },
+            resolved = remember(days, today) { resolveMetric(days, range, today) { it.restingHr?.toDouble() } },
             fmt = { "${it.roundToInt()}" },
         )
         HostedCard.TREND_EFFORT -> MetricTrendCard(
@@ -995,7 +1018,7 @@ internal fun TrendHostCard(card: HostedCard, days: List<DailyMetric>, effortScal
             tint = Palette.effortColor,
             tipColor = Palette.effortBright,
             higherIsBetter = null,
-            resolved = remember(days) { resolveMetric(days, range) { it.strain } },
+            resolved = remember(days, today) { resolveMetric(days, range, today) { it.strain } },
             fmt = { UnitFormatter.effortDisplay(it, effortScale) },
         )
         else -> Unit
@@ -1025,7 +1048,7 @@ private fun MetricTrendCard(
         values = resolved.values,
         dates = resolved.dates,
         formatY = fmt,
-        change = periodChange(resolved.values),
+        change = resolved.comparison?.delta,
         higherIsBetter = higherIsBetter,
         changeFmt = fmt,
         footer = listOf(
@@ -1036,19 +1059,6 @@ private fun MetricTrendCard(
             stringResource(R.string.trends_max) to (resolved.values.maxOrNull()?.let { fmt(it) } ?: EM_DASH),
         ),
     )
-}
-
-/**
- * The window's trend as a signed mean-of-recent-half minus mean-of-earlier-half , drives the card's
- * TrendChip so a glance reads the direction, like Today's deltas. null for a window too short to split.
- */
-private fun periodChange(values: List<Double>): Double? {
-    if (values.size < 4) return null
-    val mid = values.size / 2
-    val earlier = values.take(mid)
-    val recent = values.drop(mid)
-    if (earlier.isEmpty() || recent.isEmpty()) return null
-    return recent.average() - earlier.average()
 }
 
 /** Evenly-spaced labelled stats under a chart, separated by a hairline rule. */

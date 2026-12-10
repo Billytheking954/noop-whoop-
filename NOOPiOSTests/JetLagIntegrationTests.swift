@@ -236,4 +236,65 @@ final class JetLagIntegrationTests: XCTestCase {
         XCTAssertEqual(controller.document?.sleeps, [])
         XCTAssertEqual(controller.document?.plan?.recordedNights, 0)
     }
+    func testForegroundKeepsImminentReminderButStillCancelsChangedOrAcknowledgedAdvice() async throws {
+        let p = try plan()
+        let reminder = try XCTUnwrap(TravelDelivery.reminders(plan: p, now: now(), otherPendingCount: 0).first)
+        for seconds in [60.0, 30, 1] {
+            let client = Client()
+            client.requests = [.init(id: reminder.id, fire: reminder.fire), .init(id: "strap-alarm", fire: reminder.fire)]
+            let opening = reminder.fire.addingTimeInterval(-seconds)
+            _ = try await JetLagNotifications.reconcile(plan: p, enabled: true, now: opening, client: client)
+            XCTAssertTrue(client.requests.contains { $0.id == reminder.id })
+            XCTAssertFalse(client.added.contains { $0.id == reminder.id })
+            XCTAssertFalse(client.removed.contains(reminder.id))
+            _ = try await JetLagNotifications.reconcile(plan: p, enabled: false, now: opening, client: client)
+            XCTAssertEqual(client.requests.map(\.id), ["strap-alarm"])
+        }
+        let opening = reminder.fire.addingTimeInterval(-30)
+        let empty = Client()
+        _ = try await JetLagNotifications.reconcile(plan: p, enabled: true, now: opening, client: empty)
+        XCTAssertFalse(empty.added.contains { $0.id == reminder.id }, "Do not create a new imminent alert")
+        let changed = Client(); changed.requests = [.init(id: reminder.id, fire: reminder.fire.addingTimeInterval(1))]
+        _ = try await JetLagNotifications.reconcile(plan: p, enabled: true, now: opening, client: changed)
+        XCTAssertTrue(changed.removed.contains(reminder.id), "Same ID with changed time is not a valid pending request")
+        let acknowledged = try AdaptiveSchedule.make(timeline: timeline(), settings: TravelSettings(ageGroup: .adult, cautiousMode: false),
+            sleeps: [], now: now(), previous: p,
+            feedback: [TravelFeedback(advice: reminder.advice, outcome: .completed, at: now())])
+        let client = Client(); client.requests = [.init(id: reminder.id, fire: reminder.fire)]
+        _ = try await JetLagNotifications.reconcile(plan: acknowledged, enabled: true, now: opening, client: client)
+        XCTAssertTrue(client.removed.contains(reminder.id))
+    }
+
+    func testRecoveredTravelFileCanBeEditedWithoutImportOrRelaunch() async throws {
+        let file = url(); defer { try? FileManager.default.removeItem(at: file) }
+        try Data("temporarily unreadable".utf8).write(to: file)
+        let controller = JetLagController(fileURL: file, client: Client(), publish: { _ in })
+        controller.refresh(sleeps: [], now: now())
+        await controller.waitForOperations()
+        XCTAssertNotNil(controller.error)
+        let valid = try TravelDocument(timeline: timeline(), settings: TravelSettings(ageGroup: .adult))
+        try await TravelDocumentStore(fileURL: file).save(valid)
+        controller.refresh(sleeps: [], now: now())
+        await controller.waitForOperations()
+        var settings = valid.settings; settings.wakeMinutes += 30
+        controller.save(timeline: try timeline(), settings: settings, now: now())
+        await controller.waitForOperations()
+        XCTAssertNil(controller.error)
+        let reopened = try await TravelDocumentStore(fileURL: file).load()
+        XCTAssertEqual(reopened?.settings.wakeMinutes, settings.wakeMinutes)
+    }
+
+    func testNewImminentAlertCannotConsumeTheLastSchedulingSlot() async throws {
+        let p = try plan()
+        let first = try XCTUnwrap(TravelDelivery.reminders(plan: p, now: now(), otherPendingCount: 0).first)
+        let opening = first.fire.addingTimeInterval(-30)
+        let expected = try XCTUnwrap(TravelDelivery.reminders(plan: p, now: opening, otherPendingCount: 0).first)
+        let client = Client()
+        client.requests = (0..<59).map { .init(id: "other-\($0)", fire: opening.addingTimeInterval(3600)) }
+        let count = try await JetLagNotifications.reconcile(plan: p, enabled: true, now: opening, client: client)
+        XCTAssertEqual(count, 1)
+        XCTAssertEqual(client.added.map(\.id), [expected.id])
+        XCTAssertEqual(client.requests.count, 60)
+    }
+
 }

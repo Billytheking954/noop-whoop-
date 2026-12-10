@@ -1,15 +1,75 @@
 import XCTest
+import CoreGraphics
+import UIKit
 import WhoopStore
 import StrandAnalytics
 @testable import NOOPiOS
 
 @MainActor
 final class NewFeatureRegressionTests: XCTestCase {
-    func testRootTabSwipeLeavesTodayAndTrendsGesturesToTheirScreens() {
+    func testRootTabSwipeRejectsPushedScreensAndRetiredTabsBeforeRecognition() {
         for tab in 0...4 {
             XCTAssertFalse(RootTabView.allowsRootTabSwipe(tab: tab, atRoot: false))
-            XCTAssertEqual(RootTabView.allowsRootTabSwipe(tab: tab, atRoot: true), tab == 2 || tab == 4)
+            XCTAssertEqual(RootTabView.allowsRootTabSwipe(tab: tab, atRoot: true), tab != 3)
+            XCTAssertFalse(RootTabView.admitsRootTabSwipeStart(tab: tab, atRoot: false,
+                                                            startX: 0, width: 390))
         }
+        XCTAssertFalse(RootTabView.allowsRootTabSwipe(tab: -1, atRoot: true))
+        XCTAssertFalse(RootTabView.allowsRootTabSwipe(tab: 5, atRoot: true))
+    }
+
+    func testTodayAndTrendsReserveInteriorDayAndChartDragsButAdmitEdgeTabSwipes() {
+        for tab in [0, 1] {
+            for x: CGFloat in [0, 12, 24, 366, 378, 390] {
+                XCTAssertTrue(RootTabView.admitsRootTabSwipeStart(tab: tab, atRoot: true,
+                                                               startX: x, width: 390))
+            }
+            for x: CGFloat in [25, 100, 195, 365] {
+                XCTAssertFalse(RootTabView.admitsRootTabSwipeStart(tab: tab, atRoot: true,
+                                                                startX: x, width: 390))
+            }
+        }
+        for tab in [2, 4] {
+            XCTAssertTrue(RootTabView.admitsRootTabSwipeStart(tab: tab, atRoot: true,
+                                                           startX: 195, width: 390))
+        }
+        XCTAssertFalse(RootTabView.admitsRootTabSwipeStart(tab: 0, atRoot: true, startX: -1, width: 390))
+        XCTAssertFalse(RootTabView.admitsRootTabSwipeStart(tab: 0, atRoot: true, startX: 0, width: 0))
+    }
+
+    func testTabSwipeRequiresDeliberateHorizontalTravel() {
+        XCTAssertTrue(RootTabView.isHorizontalTabSwipe(dx: -80, dy: 20))
+        XCTAssertTrue(RootTabView.isHorizontalTabSwipe(dx: 80, dy: -20))
+        XCTAssertFalse(RootTabView.isHorizontalTabSwipe(dx: 60, dy: 0))
+        XCTAssertFalse(RootTabView.isHorizontalTabSwipe(dx: 80, dy: 60))
+        XCTAssertFalse(RootTabView.isHorizontalTabSwipe(dx: 0, dy: 100))
+    }
+
+    func testRootSwipeRecognizerReusesHostAndDisablesBeforeAPushedScreen() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let host = UIViewController()
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        host.loadViewIfNeeded()
+        let marker = RootTabSwipeBridge.Marker(frame: host.view.bounds)
+        host.view.addSubview(marker)
+        let originalCount = host.view.gestureRecognizers?.count ?? 0
+        let coordinator = RootTabSwipeBridge.Coordinator(.init(tab: 0, atRoot: true, onSwipe: { _ in }))
+        coordinator.install(from: marker)
+        let attached = host.view.gestureRecognizers?.last
+        XCTAssertNotNil(attached)
+        XCTAssertEqual(host.view.gestureRecognizers?.count, originalCount + 1)
+        XCTAssertEqual(attached?.isEnabled, true)
+        coordinator.configuration = .init(tab: 0, atRoot: false, onSwipe: { _ in })
+        coordinator.install(from: marker)
+        XCTAssertEqual(host.view.gestureRecognizers?.count, originalCount + 1)
+        XCTAssertEqual(attached?.isEnabled, false)
+        coordinator.configuration = .init(tab: 1, atRoot: true, onSwipe: { _ in })
+        coordinator.install(from: marker)
+        XCTAssertEqual(attached?.isEnabled, true)
+        coordinator.detach()
+        XCTAssertEqual(host.view.gestureRecognizers?.count ?? 0, originalCount)
     }
 
     func testPlanAndMoreSwipesNeverSelectTheRetiredCoachTab() {

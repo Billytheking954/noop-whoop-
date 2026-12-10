@@ -27,19 +27,19 @@ final class StrainSampleDurationTests: XCTestCase {
         (0..<n).map { HRSample(ts: $0 * stepS, bpm: hard) }
     }
 
-    // MARK: - the invariant that keeps every pre-existing strain test green
+    // MARK: - observed duration and terminal support
 
-    /// Uniform spacing: per-sample gaps all equal the first gap, so TRIMP is byte-identical to the old
-    /// single-factor code. This is why the fix moves no existing assertion.
-    func testUniformSeriesIsByteIdenticalToTheOldComputation() {
+    /// Observed intervals retain the real cadence. Only the terminal reading lacks a successor,
+    /// so it receives one second rather than assuming another full interval.
+    func testUniformSeriesCreditsObservedIntervalsWithoutExtrapolatingTheTail() {
         let hr = uniform(120, stepS: 30)
         var w = 0
         for s in hr { w += StrainScorer.zoneWeight(Double(s.bpm), restingHR: rest, hrReserve: reserve) }
         let oldTrimp = Double(w) * StrainScorer.sampleDurationMinutes(hr)
         let newTrimp = StrainScorer.edwardsTRIMP(hr, restingHR: rest, hrReserve: reserve,
                                                  durations: StrainScorer.sampleDurationsMinutes(hr))
-        XCTAssertEqual(oldTrimp, newTrimp, accuracy: 1e-9)
-        XCTAssertEqual(newTrimp, 240.0, accuracy: 1e-9)   // 120 samples x zone-4 weight x 0.5 min
+        XCTAssertEqual(oldTrimp - newTrimp, 4.0 * 29.0 / 60.0, accuracy: 1e-9)
+        XCTAssertEqual(newTrimp, 238.0 + 4.0 / 60.0, accuracy: 1e-9)
     }
 
     // MARK: - the reported defect
@@ -62,12 +62,14 @@ final class StrainSampleDurationTests: XCTestCase {
     func testAddingContextAroundAWindowNeverShrinksItsTrimp() {
         let workout = (0..<120).map { HRSample(ts: 1000 + $0 * 30, bpm: hard) }
         let idleBefore = (0..<60).map { HRSample(ts: $0, bpm: 55) }
-        let day = idleBefore + workout
+        let idleAfter = [HRSample(ts: workout.last!.ts + 1, bpm: 55)]
         let w = StrainScorer.edwardsTRIMP(workout, restingHR: rest, hrReserve: reserve,
                                           durations: StrainScorer.sampleDurationsMinutes(workout))
-        let d = StrainScorer.edwardsTRIMP(day, restingHR: rest, hrReserve: reserve,
-                                          durations: StrainScorer.sampleDurationsMinutes(day))
-        XCTAssertGreaterThanOrEqual(d, w - 1e-9)
+        for day in [idleBefore + workout, workout + idleAfter, idleBefore + workout + idleAfter] {
+            let d = StrainScorer.edwardsTRIMP(day, restingHR: rest, hrReserve: reserve,
+                                              durations: StrainScorer.sampleDurationsMinutes(day))
+            XCTAssertGreaterThanOrEqual(d, w - 1e-9)
+        }
     }
 
     // MARK: - the clamp
@@ -76,12 +78,18 @@ final class StrainSampleDurationTests: XCTestCase {
     /// the whole hole — otherwise a single zone-5 sample invents hours of effort.
     func testDropoutGapIsClampedNotCredited() {
         let durations = StrainScorer.sampleDurationsMinutes(series(0, 3 * 3600))
-        XCTAssertEqual(durations, [StrainScorer.maxSampleGapMin, StrainScorer.maxSampleGapMin])
+        XCTAssertEqual(durations, [StrainScorer.maxSampleGapMin, StrainScorer.fallbackSampleMin])
     }
 
     /// No genuine cadence is truncated: the clamp sits at 4x the sparsest real cadence (~30 s).
     func testThirtySecondCadenceIsNotClamped() {
-        XCTAssertEqual(StrainScorer.sampleDurationsMinutes(uniform(3, stepS: 30)), [0.5, 0.5, 0.5])
+        XCTAssertEqual(StrainScorer.sampleDurationsMinutes(uniform(3, stepS: 30)), [0.5, 0.5, StrainScorer.fallbackSampleMin])
+    }
+
+    func testTerminalReadingDoesNotExtendAPrecedingDropout() {
+        let durations = StrainScorer.sampleDurationsMinutes(series(0, 1, 10_800))
+        XCTAssertEqual(durations, [1.0 / 60.0, 2.0, 1.0 / 60.0])
+        XCTAssertEqual(durations.reduce(0, +), 2.0 + 2.0 / 60.0, accuracy: 1e-9)
     }
 
     // MARK: - edges

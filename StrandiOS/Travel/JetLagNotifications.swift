@@ -58,8 +58,14 @@ enum JetLagNotifications {
         let pending = await client.pending()
         let ours = pending.filter { $0.id.hasPrefix(TravelDelivery.prefix) }
         let authorized = await client.isAuthorized()
+        let retained = Dictionary(ours.compactMap { request in request.fire.map { (request.id, $0) } },
+                                  uniquingKeysWith: { first, _ in first })
         let desired = enabled && authorized ? plan.map {
-            TravelDelivery.reminders(plan: $0, now: now, otherPendingCount: pending.count - ours.count)
+            // A lead-time cutoff applies to NEW requests, not a valid request already due.
+            // Reopening just before delivery must not cancel it. Match both ID and fire time so
+            // changed/acknowledged advice, disabled permission and stale plans still cancel.
+            TravelDelivery.reminders(plan: $0, now: now, otherPendingCount: pending.count - ours.count,
+                                     retaining: retained)
         } ?? [] : []
         let ids = Set(desired.map(\.id))
         client.remove(ours.filter { !ids.contains($0.id) }.map(\.id))

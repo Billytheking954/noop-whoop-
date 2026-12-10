@@ -113,6 +113,23 @@ public enum AdaptiveSchedule {
             wake = wake.addingTimeInterval(day)
         }
 
+        // New sleep evidence may change FUTURE proposals, never a wake target for an opportunity
+        // already started. Keep the rolling prefix only for the same itinerary/safety configuration;
+        // explicit ticket or sleep-preference edits invalidate `previous` above. Older days remain in
+        // the document's bounded history. Avoid a second wake within 18 hours of the retained target.
+        if let previous {
+            let started = previous.days.filter {
+                $0.wake >= start.addingTimeInterval(-3600) &&
+                    $0.wake.addingTimeInterval(-$0.sleepHours * 3600) <= now
+            }
+            if let last = started.last {
+                days = Array((started + days.filter {
+                    $0.wake.addingTimeInterval(-$0.sleepHours * 3600) > now &&
+                        $0.wake.timeIntervalSince(last.wake) >= 18 * 3600
+                }).prefix(45))
+            }
+        }
+
         // Boarding, landing and short transfers are unavailable, not a promise to sleep through them.
         var blocked = flights.flatMap { [Span(start: $0.departure.instant.addingTimeInterval(-5400),
                                               end: $0.departure.instant.addingTimeInterval(3600)),

@@ -230,7 +230,7 @@ struct TrendsView: View {
                     .font(StrandFont.footnote)
                     .foregroundStyle(StrandPalette.textTertiary)
                 TrendChip(text: deltaText, color: color)
-                (Text("Days") + Text(verbatim: " \(comparison.earlierCount) → \(comparison.recentCount)"))
+                Text("Days: \(comparison.earlierCount) → \(comparison.recentCount)")
                     .font(StrandFont.footnote)
                     .foregroundStyle(StrandPalette.textTertiary)
             }

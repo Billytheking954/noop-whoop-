@@ -80,7 +80,7 @@ class EffortScoreFunnelTest {
         val hr = probeSamples()
         val durations = StrainScorer.sampleDurationsMinutes(hr)
         assertEquals(
-            listOf(4.0, 2.0, 2.0, 2.0, 2.0, 1.0),
+            listOf(4.0, 2.0, 2.0, 2.0, 2.0, 1.0 / 60.0),
             StrainScorer.zoneMinutes(hr, 60.0, 120.0, durations),
         )
     }
@@ -106,7 +106,7 @@ class EffortScoreFunnelTest {
         val durations = StrainScorer.sampleDurationsMinutes(hr)
         val zones = StrainScorer.zoneMinutes(hr, 60.0, 120.0, durations)
         assertEquals(0.0, StrainScorer.edwardsTRIMP(hr, 60.0, 120.0, durations), 1e-9)
-        assertEquals(10.0, zones[0], 1e-9)
+        assertEquals(9.0 + 1.0 / 60.0, zones[0], 1e-9)
         assertEquals(listOf(0.0, 0.0, 0.0, 0.0, 0.0), zones.drop(1))
     }
 

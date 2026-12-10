@@ -611,7 +611,8 @@ public struct TrendChart: View {
         // double-announced; the crisp interactive copy passes showsHover:true (default) and speaks.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel.map(Text.init) ?? Text("Trend", bundle: .module))
-        .accessibilityValue(Text(selection == .latest ? a11ySummary : "\(readout.date.map(dateFormat) ?? "—"), \(readoutValue)"))
+        .accessibilityValue(selection == .latest ? Text(verbatim: a11ySummary) :
+            Text("\(readout.date.map(dateFormat) ?? "—"), \(readoutValue)", bundle: .module))
         .accessibilityAdjustableAction { adjustReading($0) }
         .accessibilityHidden(!showsHover && accessibilityLabel == nil)
         }

@@ -3,6 +3,10 @@ import Foundation
 import WidgetKit
 
 extension WidgetSnapshot {
+    // Nil is an unknown configuration: keep fresh timelines until WidgetKit answers successfully.
+    @MainActor static var installedGlanceWidgetKinds: Set<String>?
+    static let glanceWidgetKinds: Set<String> = ["NOOPWidget", "HeartRateWidget", "StressWidget"]
+
     /// The ACTIVE device's charge for the widget (#2075).
     ///
     /// `LiveState.batteryPct` is the WHOOP's, and `LiveState` is one object every live source writes
@@ -150,31 +154,28 @@ extension WidgetSnapshot {
     /// `previous` lets the live fast path pass the snapshot it already loaded (it runs on the main actor,
     /// so that value is still current); the full publish path omits it and this loads once for the dedup.
     @MainActor
-    private static func saveAndReloadIfChanged(_ snap: WidgetSnapshot, previous: WidgetSnapshot? = nil) {
+    static func saveAndReloadIfChanged(_ snap: WidgetSnapshot, previous: WidgetSnapshot? = nil,
+        persist: ((WidgetSnapshot, [HrPoint]) -> Void)? = nil,
+        reload: (String) -> Void = { WidgetCenter.shared.reloadTimelines(ofKind: $0) }) {
         let previous = previous ?? load()
+        let save = persist ?? { value, series in value.save(previousSeries: series) }
         if renderedContentChanged(from: previous, to: snap) {
-            snap.save(previousSeries: previous?.hrSeries ?? [])
-            WidgetCenter.shared.reloadAllTimelines()
-            // Android skips the update entirely when no widget is placed; WidgetKit offers no
-            // synchronous way to know, so the reload still goes out and is instead recorded honestly.
-            // Counting it as a reload would make a widget-removed export read exactly like a
-            // widget-installed one, which is half the comparison the counters exist for.
-            if WidgetTelemetry.widgetsInstalled {
-                WidgetTelemetry.noteReloaded()
-            } else {
-                WidgetTelemetry.noteNoWidget()
-            }
+            save(snap, previous?.hrSeries ?? [])
+            let kinds = installedGlanceWidgetKinds ?? glanceWidgetKinds
+            for kind in kinds.sorted() { reload(kind) }
+            if kinds.isEmpty { WidgetTelemetry.noteNoWidget() }
+            else { WidgetTelemetry.noteReloaded() }
         } else if WidgetSnapshot.traceNeedsPoint(previous: previous, bpm: snap.bpm, now: snap.updated) {
             // A steady heart changes nothing the header renders, so the branch above declines — but the
             // TRACE still wants this minute's point, or it stops advancing at rest and prunes to empty
             // (#1957). Persist without a reload: the point is for the next timeline WidgetKit builds,
             // and spending a reload a minute is exactly what the dedup above exists to avoid.
-            snap.save(previousSeries: previous?.hrSeries ?? [])
+            save(snap, previous?.hrSeries ?? [])
             WidgetTelemetry.noteDeclined()
         } else if liveUpdateRequiresFullBuild(previous: previous, now: snap.updated) {
             // The rollover's visible values can legitimately match yesterday's. Persist the fresh day
             // stamp once without spending a redundant WidgetKit reload, so later live ticks stay fast.
-            snap.save(previousSeries: previous?.hrSeries ?? [])
+            save(snap, previous?.hrSeries ?? [])
             WidgetTelemetry.noteDeclined()
         } else {
             // Nothing at all to do. Counted rather than left as a silent fall-through: an outcome that
@@ -195,15 +196,18 @@ extension WidgetSnapshot {
     /// installed — over-reporting reloads is the safe direction for a figure meant to show a cost.
     @MainActor
     private static func refreshWidgetPresence() async {
-        let installed: Bool? = await withCheckedContinuation { continuation in
+        let installed: Set<String>? = await withCheckedContinuation { continuation in
             WidgetCenter.shared.getCurrentConfigurations { result in
                 switch result {
-                case .success(let widgets): continuation.resume(returning: !widgets.isEmpty)
+                case .success(let widgets): continuation.resume(returning: Set(widgets.map(\.kind)).intersection(glanceWidgetKinds))
                 case .failure: continuation.resume(returning: nil)
                 }
             }
         }
-        if let installed { WidgetTelemetry.noteWidgetsInstalled(installed) }
+        if let installed {
+            installedGlanceWidgetKinds = installed
+            WidgetTelemetry.noteWidgetsInstalled(!installed.isEmpty)
+        }
     }
 
     /// #114/#169: HR is the ONE high-frequency widget-publish trigger — `model.bpm` moves every few

@@ -67,7 +67,7 @@ final class JetLagController: ObservableObject {
         enqueue { [self] in
             do {
                 if !loaded {
-                    do { document = try await store.load(); loaded = true }
+                    do { document = try await store.load(); loaded = true; loadFailed = false }
                     catch {
                         loadFailed = true
                         _ = try? await JetLagNotifications.reconcile(plan: nil, enabled: false, now: now, client: client)
@@ -96,7 +96,7 @@ final class JetLagController: ObservableObject {
         enqueue { [self] in
             do {
                 if !loaded && !loadFailed {
-                    do { document = try await store.load(); loaded = true }
+                    do { document = try await store.load(); loaded = true; loadFailed = false }
                     catch { loadFailed = true; throw error }
                 }
                 guard !loadFailed else { throw JetLagUIFailure.unreadableSavedPlan }

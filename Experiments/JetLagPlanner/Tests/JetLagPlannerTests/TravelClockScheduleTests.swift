@@ -122,4 +122,53 @@ final class TravelClockScheduleTests: XCTestCase {
         let widget = TravelWidgetSnapshot(plan: p, destination: "Paris", destinationZone: "Europe/Paris")
         XCTAssertTrue(widget.boundaries(after: p.validUntil).isEmpty)
     }
+    func testNewSleepAndOfflineReopenCannotRewriteStartedWakeTargets() async throws {
+        let now = date("2026-12-23T07:00:00Z")
+        let t = try timeline(from: "Europe/London", to: "Australia/Sydney", departure: now.addingTimeInterval(86400))
+        var d = try TravelDocument(timeline: t, settings: TravelSettings(ageGroup: .adult, cautiousMode: false))
+        try d.recalculate(now: now)
+        let original = try XCTUnwrap(d.plan)
+        let current = try XCTUnwrap(original.days.first { $0.wake > now })
+        let opening = current.wake.addingTimeInterval(-3600)
+        // A corrected earlier night becomes available while the next opportunity is already underway.
+        let end = now.addingTimeInterval(-3600)
+        d.sleeps = [TravelSleep(start: end.addingTimeInterval(-6 * 3600), end: end, zoneIdentifier: "Europe/London", manual: true)]
+        try d.recalculate(now: opening)
+        XCTAssertTrue(try XCTUnwrap(d.plan).days.contains(current), "Ongoing wake target moved retrospectively")
+        for old in original.days where old.wake >= opening.addingTimeInterval(-86400 - 3600) && old.wake.addingTimeInterval(-old.sleepHours * 3600) <= opening {
+            XCTAssertTrue(try XCTUnwrap(d.plan).days.contains(old))
+        }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try await TravelDocumentStore(fileURL: file).save(d)
+        let loaded = try await TravelDocumentStore(fileURL: file).load()
+        var reopened = try XCTUnwrap(loaded)
+        try reopened.recalculate(now: opening.addingTimeInterval(60))
+        XCTAssertTrue(try XCTUnwrap(reopened.plan).days.contains(current))
+        // A deliberate preference edit is a new schedule, not silent recomputation of the old one.
+        reopened.settings.wakeMinutes += 120
+        try reopened.recalculate(now: opening)
+        XCTAssertNotEqual(reopened.plan?.configurationKey, original.configurationKey)
+    }
+
+    func testFractionalAdviceUsesExactlyTheSystemTriggerInstantWhenRetained() throws {
+        let now = date("2026-12-23T07:00:00Z")
+        let t = try timeline(from: "Europe/London", to: "Europe/Paris", departure: now.addingTimeInterval(86400))
+        let original = try AdaptiveSchedule.make(timeline: t, settings: TravelSettings(ageGroup: .adult), sleeps: [], now: now)
+        let advice = TravelAdvice(kind: .avoidLight, start: now.addingTimeInterval(90.75),
+                                  end: now.addingTimeInterval(1800.75), zoneIdentifier: "Europe/London")
+        let p = TravelPlan(version: original.version, inputKey: original.inputKey, configurationKey: original.configurationKey,
+            generatedAt: now, validUntil: original.validUntil, lastSleepEnd: nil, recordedNights: 0,
+            timedLightAvailable: false, notes: [], days: original.days, advice: [advice], acknowledgedAdviceIDs: [])
+        let r = try XCTUnwrap(TravelDelivery.reminders(plan: p, now: now, otherPendingCount: 0).first)
+        XCTAssertEqual(r.fire, now.addingTimeInterval(90))
+        XCTAssertEqual(TravelDelivery.utcComponents(for: r.fire).date, r.fire)
+        let opening = now.addingTimeInterval(60)
+        XCTAssertTrue(TravelDelivery.reminders(plan: p, now: opening, otherPendingCount: 0).isEmpty)
+        XCTAssertEqual(TravelDelivery.reminders(plan: p, now: opening, otherPendingCount: 0,
+                                               retaining: [r.id: r.fire]), [r])
+        XCTAssertTrue(TravelDelivery.reminders(plan: p, now: r.fire, otherPendingCount: 0,
+                                              retaining: [r.id: r.fire]).isEmpty)
+    }
+
 }
