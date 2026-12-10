@@ -18,14 +18,14 @@ public enum AdaptiveSchedule {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         let recent = mainSleeps(sleeps, now: now, homeZone: settings.homeZone)
         let itineraryData = try ItineraryStore.encode(timeline)
-        var keyData = Data("schedule459".utf8)
-        keyData.append(itineraryData)
+        var keyData = itineraryData
         var trajectorySettings = settings
         trajectorySettings.notifications = false
         trajectorySettings.usesCaffeine = false
         keyData.append(try encoder.encode(trajectorySettings))
         let configurationKey = TravelFingerprint.of(keyData)
         let previous = previous?.configurationKey == configurationKey ? previous : nil
+        keyData.append(Data("schedule459".utf8))
         keyData.append(try encoder.encode(settings.usesCaffeine))
         keyData.append(try encoder.encode(recent))
         keyData.append(try encoder.encode(feedback))

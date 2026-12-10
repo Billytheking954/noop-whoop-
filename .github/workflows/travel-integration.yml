@@ -350,7 +350,7 @@ jobs:
               assert widget['CFBundleIdentifier']==app['CFBundleIdentifier']+'.widgets'
               assert app['UIDeviceFamily']==widget['UIDeviceFamily']==[1]
               assert app['CFBundleShortVersionString']==widget['CFBundleShortVersionString']=='12.0.0'
-              assert app['CFBundleVersion']==widget['CFBundleVersion']=='448'
+              assert app['CFBundleVersion']==widget['CFBundleVersion']=='459'
               assert root+app['CFBundleExecutable'] in names
               assert widgetRoot+widget['CFBundleExecutable'] in names
               assert app['AppGroupIdentifier']==widget['AppGroupIdentifier']=='group.'+os.environ['NOOP_BUNDLE_PREFIX']+'.noop.staging'
