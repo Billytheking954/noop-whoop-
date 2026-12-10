@@ -10,34 +10,119 @@ public enum NoopChartStyle {
 }
 
 #if os(iOS)
+import UIKit
+
 public extension View {
-    /// A stationary hold arms the scrub. A swipe that starts immediately remains available to
-    /// the enclosing scroll view or navigation stack, and a tap stays available to a parent link.
+    /// Tap selects immediately. A direction-filtered native pan claims horizontal chart movement;
+    /// vertical movement is rejected before recognition so the enclosing ScrollView can scroll.
     func noopChartScrub(enabled: Bool = true, onPosition: @escaping (CGPoint?) -> Void) -> some View {
-        modifier(NoopChartScrub(enabled: enabled, onPosition: onPosition))
+        overlay {
+            if enabled {
+                NoopChartTouchBridge(onPosition: onPosition)
+            }
+        }
     }
 }
 
-private struct NoopChartScrub: ViewModifier {
-    let enabled: Bool
-    let onPosition: (CGPoint?) -> Void
-    @GestureState private var tracking = false
+/// A real hit-testing surface lets the root navigation recognizer reject chart-originated touches
+/// before it competes with the chart. The visible SwiftUI chart remains responsible for accessibility.
+public final class NoopChartTouchSurface: UIView {}
 
-    func body(content: Content) -> some View {
-        let scrub = LongPressGesture(minimumDuration: 0.25, maximumDistance: 8)
-            .sequenced(before: DragGesture(minimumDistance: 0))
-            .updating($tracking) { phase, state, _ in
-                if case .second(true, _) = phase { state = true }
+private struct NoopChartTouchBridge: UIViewRepresentable {
+    let onPosition: (CGPoint?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPosition: onPosition) }
+
+    func makeUIView(context: Context) -> NoopChartTouchSurface {
+        let view = NoopChartTouchSurface()
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        view.isUserInteractionEnabled = true
+        view.isAccessibilityElement = false
+        view.accessibilityElementsHidden = true
+        context.coordinator.install(on: view)
+        return view
+    }
+
+    func updateUIView(_ view: NoopChartTouchSurface, context: Context) {
+        context.coordinator.onPosition = onPosition
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var onPosition: (CGPoint?) -> Void
+        private weak var surface: NoopChartTouchSurface?
+        private var lastX: CGFloat?
+        private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
+        private lazy var tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
+
+        init(onPosition: @escaping (CGPoint?) -> Void) { self.onPosition = onPosition }
+
+        func install(on view: NoopChartTouchSurface) {
+            surface = view
+            pan.delegate = self
+            pan.maximumNumberOfTouches = 1
+            pan.cancelsTouchesInView = true
+            tap.delegate = self
+            tap.cancelsTouchesInView = true
+            tap.require(toFail: pan)
+            view.addGestureRecognizer(pan)
+            view.addGestureRecognizer(tap)
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard gestureRecognizer === pan else { return true }
+            guard let surface else { return false }
+            let translation = pan.translation(in: surface)
+            let velocity = pan.velocity(in: surface)
+            let movement = translation == .zero ? velocity : translation
+            return abs(movement.x) > abs(movement.y) * 1.25
+        }
+
+        // The native scroll pan must wait for the chart to accept or reject direction. Limit this
+        // relationship to ancestor pans; never delay recognizers in unrelated sibling charts.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard gestureRecognizer === pan, let surface,
+                  let otherView = otherGestureRecognizer.view,
+                  otherView !== surface, surface.isDescendant(of: otherView),
+                  otherGestureRecognizer is UIPanGestureRecognizer else { return false }
+            return true
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            false
+        }
+
+        private func publish(_ point: CGPoint?, force: Bool = false) {
+            if let point, !force, let lastX, abs(point.x - lastX) < 0.5 { return }
+            lastX = point?.x
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { onPosition(point) }
+        }
+
+        @objc private func tapped(_ recognizer: UITapGestureRecognizer) {
+            guard recognizer.state == .ended, let surface else { return }
+            publish(recognizer.location(in: surface), force: true)
+        }
+
+        @objc private func panned(_ recognizer: UIPanGestureRecognizer) {
+            guard let surface else { return }
+            switch recognizer.state {
+            case .began:
+                publish(recognizer.location(in: surface), force: true)
+            case .changed:
+                publish(recognizer.location(in: surface))
+            case .ended:
+                // Keep the last reading visible after the finger is lifted, including missing data.
+                publish(recognizer.location(in: surface), force: true)
+            case .cancelled:
+                publish(nil, force: true)
+            default:
+                break
             }
-            .onChanged { phase in
-                if case .second(true, let drag?) = phase { onPosition(drag.location) }
-            }
-            .onEnded { _ in onPosition(nil) }
-        content
-            .gesture(scrub, including: enabled ? .all : .none)
-            .onChangeCompat(of: tracking) { active in
-                if !active { onPosition(nil) }
-            }
+        }
     }
 }
 #endif

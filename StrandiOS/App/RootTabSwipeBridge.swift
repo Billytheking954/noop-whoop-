@@ -1,6 +1,7 @@
 #if os(iOS)
 import SwiftUI
 import UIKit
+import StrandDesign
 
 /// Observes the tab host without putting a hit-testing overlay above its content. Admission happens
 /// before the pan begins; rejected interior and vertical gestures remain with the original screen.
@@ -72,7 +73,7 @@ struct RootTabSwipeBridge: UIViewRepresentable {
                   touched.isDescendant(of: host), marker.bounds.contains(touch.location(in: marker)) else { return false }
             var view: UIView? = touched
             while let current = view, current !== host {
-                if current is UIControl || current is UITabBar { return false }
+                if current is UIControl || current is UITabBar || current is NoopChartTouchSurface { return false }
                 view = current.superview
             }
             return RootTabView.admitsRootTabSwipeStart(tab: configuration.tab, atRoot: configuration.atRoot,
@@ -97,7 +98,7 @@ struct RootTabSwipeBridge: UIViewRepresentable {
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-            gestureRecognizer === pan && pan.isEnabled
+            gestureRecognizer === pan && pan.isEnabled && !(otherGestureRecognizer.view is NoopChartTouchSurface)
         }
 
         @objc private func handle(_ recognizer: UIPanGestureRecognizer) {

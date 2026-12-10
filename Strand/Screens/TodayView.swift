@@ -2507,8 +2507,28 @@ struct TodayView: View {
             VStack(alignment: .leading, spacing: NoopMetrics.sectionGap) {
                 ForEach(cards) { card in
                     if let route = card.route {
-                        NavigationLink(value: route) { hostedCard(for: card) }
-                            .buttonStyle(.plain)
+                        // An interactive chart cannot also be the label of a full-card button.
+                        switch card {
+                        case .trendHRV, .trendRestingHR, .trendEffort, .stressToday, .asleepDuration, .stages, .sleepDebt:
+                            VStack(alignment: .leading, spacing: 4) {
+                                hostedCard(for: card)
+                                NavigationLink(value: route) {
+                                    HStack {
+                                        Text(verbatim: card.title)
+                                        Spacer()
+                                        Image(systemName: "chevron.right")
+                                    }
+                                    .font(StrandFont.footnote)
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        default:
+                            NavigationLink(value: route) { hostedCard(for: card) }
+                                .buttonStyle(.plain)
+                        }
                     } else {
                         hostedCard(for: card)
                     }
@@ -2528,9 +2548,7 @@ struct TodayView: View {
             // the stress curve there is no read behind these and nothing to gate.
             HostedTrendCard(card: card, days: repo.days, effortScale: effortScale)
         case .stressToday:
-            // READ-ONLY, like `stages`: the Stress tab keeps the interactive timeline and this mirrors
-            // only the display. `DaytimeLoadLine` is the tab's OWN line, so the host cannot drift into
-            // a second drawing of the same day.
+            // Reuse the Stress tab's timeline and interaction; the detail link is separate.
             NoopCard(tint: StressRamp.calm) {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Stress through the day").strandOverline()
