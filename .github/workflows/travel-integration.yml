@@ -117,12 +117,15 @@ jobs:
           exit "$FAILED"
       - name: Test offline Jet Lag itinerary persistence
         run: |
-          swift test --package-path Experiments/JetLagPlanner
+          set -euo pipefail
+          swift test --package-path Experiments/JetLagPlanner 2>&1 | tee jetlag-tests.log
           swift run --package-path Experiments/JetLagPlanner jetlag-simulate > jetlag-simulation.json
       - uses: actions/upload-artifact@v4
         with:
           name: jetlag-simulation
-          path: jetlag-simulation.json
+          path: |
+            jetlag-simulation.json
+            jetlag-tests.log
       - name: Build shared Swift tools and run their supported tests
         run: |
           set -euo pipefail
@@ -170,6 +173,7 @@ jobs:
         run: |
           if [ -d build/ios-safety.xcresult ]; then
             xcrun xcresulttool export attachments --path build/ios-safety.xcresult --output-path build/layout-attachments
+            xcrun xcresulttool get test-results summary --path build/ios-safety.xcresult > build/ios-test-summary.json
           fi
       - name: Save iPhone test results
         if: always()
@@ -179,6 +183,7 @@ jobs:
           path: |
             build/ios-safety.xcresult
             build/layout-attachments
+            build/ios-test-summary.json
           if-no-files-found: warn
           retention-days: 14
       - name: Install, launch and capture native iPhone screen
