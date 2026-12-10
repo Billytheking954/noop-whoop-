@@ -7,10 +7,10 @@ import StrandAnalytics
 
 @MainActor
 final class NewFeatureRegressionTests: XCTestCase {
-    func testRootTabSwipeRejectsPushedScreensAndRetiredTabsBeforeRecognition() {
+    func testRootTabSwipeRejectsPushedScreensAndInvalidTabsBeforeRecognition() {
         for tab in 0...4 {
             XCTAssertFalse(RootTabView.allowsRootTabSwipe(tab: tab, atRoot: false))
-            XCTAssertEqual(RootTabView.allowsRootTabSwipe(tab: tab, atRoot: true), tab != 3)
+            XCTAssertEqual(RootTabView.allowsRootTabSwipe(tab: tab, atRoot: true), true)
             XCTAssertFalse(RootTabView.admitsRootTabSwipeStart(tab: tab, atRoot: false,
                                                             startX: 0, width: 390))
         }
@@ -18,8 +18,8 @@ final class NewFeatureRegressionTests: XCTestCase {
         XCTAssertFalse(RootTabView.allowsRootTabSwipe(tab: 5, atRoot: true))
     }
 
-    func testTodayAndTrendsReserveInteriorDayAndChartDragsButAdmitEdgeTabSwipes() {
-        for tab in [0, 1] {
+    func testTodaySleepAndTrendsReserveInteriorDayAndChartDragsButAdmitEdgeTabSwipes() {
+        for tab in [0, 3, 1] {
             for x: CGFloat in [0, 12, 24, 366, 378, 390] {
                 XCTAssertTrue(RootTabView.admitsRootTabSwipeStart(tab: tab, atRoot: true,
                                                                startX: x, width: 390))
@@ -75,7 +75,7 @@ final class NewFeatureRegressionTests: XCTestCase {
         XCTAssertEqual(host.view.gestureRecognizers?.count ?? 0, originalCount)
     }
 
-    func testPlanAndMoreSwipesNeverSelectTheRetiredCoachTab() {
+    func testPlanAndMoreSwipesRemainAdjacent() {
         XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 2, forward: true), 4)
         XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 4, forward: false), 2)
     }
@@ -91,12 +91,13 @@ final class NewFeatureRegressionTests: XCTestCase {
         XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 0, forward: false), 0)
         XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 4, forward: true), 4)
         XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 2, forward: false), 1)
-        for tab in [0, 1, 2, 4] {
-            for forward in [false, true] {
-                let destination = RootTabView.rootTabSwipeDestination(from: tab, forward: forward)
-                XCTAssertTrue([0, 1, 2, 4].contains(destination))
-            }
+        let visible = [0, 3, 1, 2, 4]
+        for (index, tab) in visible.enumerated() {
+            XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: tab, forward: true), visible[min(index + 1, visible.count - 1)])
+            XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: tab, forward: false), visible[max(index - 1, 0)])
         }
+        XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: -1, forward: true), -1)
+        XCTAssertEqual(RootTabView.rootTabSwipeDestination(from: 5, forward: false), 5)
     }
 
     func testDevicesProjectionIgnoresBiometricsButTracksCommandSafety() {

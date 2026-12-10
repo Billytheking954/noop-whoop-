@@ -103,10 +103,10 @@ struct RootTabView: View {
 
     /// Root-only tab swipes leave pushed screens to native interactive-pop navigation.
     nonisolated static func allowsRootTabSwipe(tab: Int, atRoot: Bool) -> Bool {
-        atRoot && [0, 1, 2, 4].contains(tab)
+        atRoot && (0...4).contains(tab)
     }
 
-    /// Today and Trends own interior horizontal gestures. Their tab swipe begins in an edge strip;
+    /// Today, Sleep and Trends own interior horizontal gestures. Their tab swipe begins in an edge strip;
     /// Plan and More have no competing day/chart gesture and accept a horizontal start anywhere.
     nonisolated static func admitsRootTabSwipeStart(tab: Int, atRoot: Bool,
                                                   startX: CGFloat, width: CGFloat) -> Bool {
@@ -119,9 +119,9 @@ struct RootTabView: View {
         abs(dx) > 60 && abs(dx) > abs(dy) * 1.6
     }
 
-    /// Stable tags retain each tab's stack; Coach is a Plan destination rather than a fifth tab.
+    /// Stable tags retain each tab's stack; Sleep uses the spare tag 3 without renumbering deep links.
     nonisolated static func rootTabSwipeDestination(from tab: Int, forward: Bool) -> Int {
-        let tabs = [0, 1, 2, 4]
+        let tabs = [0, 3, 1, 2, 4]
         guard let index = tabs.firstIndex(of: tab) else { return tab }
         return tabs[min(tabs.count - 1, max(0, index + (forward ? 1 : -1)))]
     }
@@ -137,6 +137,7 @@ struct RootTabView: View {
         // the corresponding system material and safe-area behaviour from the same TabView.
         TabView(selection: nativeTabSelection) {
             tab(todayTabRoot, "Today", "square.grid.2x2", path: $tabPaths[0], scrollSignal: scrollTop[0]).tag(0)
+            tab(SleepView(), "Sleep", "bed.double", path: $tabPaths[3], scrollSignal: scrollTop[3]).tag(3)
             tab(TrendsView(), "Trends", "chart.line.uptrend.xyaxis", path: $tabPaths[1], scrollSignal: scrollTop[1]).tag(1)
             tab(planTabRoot, "Plan", "calendar", path: $tabPaths[2], scrollSignal: scrollTop[2]).tag(2)
             moreTab(path: $tabPaths[4], scrollSignal: scrollTop[4]).tag(4)
@@ -476,7 +477,6 @@ struct RootTabView: View {
                 Text("Sleep").strandOverline()
                 NoopCard(padding: 0) {
                     VStack(spacing: 0) {
-                        MoreRow("Sleep", "bed.double", .sleep)
                         MoreRow("Alarms", "alarm.fill", .alarms)
                         MoreRow(LocalizedStringKey(travelText("Jet Lag", table: "JetLag")), "airplane", .jetLag)
                     }
