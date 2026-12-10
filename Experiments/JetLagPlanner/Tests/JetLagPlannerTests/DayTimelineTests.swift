@@ -13,6 +13,21 @@ final class DayTimelineTests: XCTestCase {
             arrival: .init(instant: date(arrival), place: destination))]))
     }
 
+    func testExtremeImportedHistoryCannotExpandTheDaySelectorWithoutBound() throws {
+        let now = date("2026-12-10T12:00:00Z")
+        let ancient = TravelAdvice(kind: .rest, start: Date(timeIntervalSince1970: -1e15),
+                                   end: Date(timeIntervalSince1970: -1e15 + 3600), zoneIdentifier: "Europe/London")
+        var document = try TravelDocument(timeline: journey(), settings: TravelSettings())
+        document.history = [ancient]
+        // This is a valid existing-format import: rendering must remain bounded after decoding it.
+        let imported = try TravelDocumentStore.decodeImport(TravelDocumentStore.encode(document))
+        let model = TravelDayTimeline(timeline: try imported.timeline(), plan: imported.plan,
+                                     history: imported.history, now: now)
+        XCTAssertLessThanOrEqual(model.dates.count, 733)
+        XCTAssertEqual(model.selectedDate(nil, now: now), date("2026-12-10T00:00:00Z"))
+        XCTAssertEqual(model.advice, [ancient], "Presentation bounds must preserve recorded history")
+    }
+
     func testDefaultsToTodayAndIncludesWholeItineraryEvenWithoutAdvice() throws {
         let now = date("2026-12-10T12:00:00Z")
         let model = TravelDayTimeline(timeline: try journey(), plan: nil, now: now)

@@ -13,8 +13,13 @@ public struct TravelDayTimeline: Sendable {
         var byID = Dictionary(history.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         for item in plan?.advice ?? [] { byID[item.id] = item }
         advice = byID.values.sorted { $0.start == $1.start ? $0.id < $1.id : $0.start < $1.start }
-        let first = ([now, timeline.itinerary.flights.first!.departure.instant] + advice.map(\.start)).min()!
-        let last = ([now, timeline.itinerary.flights.last!.arrival.instant] + advice.map { $0.end.addingTimeInterval(-0.001) }).max()!
+        // Imported history is retained verbatim but must not expand the day selector to thousands
+        // of years. Keep browsing within a year either side of today; this also bounds view work
+        // when reopening an archived itinerary. No advice instants or stored history are changed.
+        let lower = calendar.date(byAdding: .year, value: -1, to: now)!
+        let upper = calendar.date(byAdding: .year, value: 1, to: now)!
+        let first = max(lower, ([now, timeline.itinerary.flights.first!.departure.instant] + advice.map(\.start)).min()!)
+        let last = min(upper, ([now, timeline.itinerary.flights.last!.arrival.instant] + advice.map { $0.end.addingTimeInterval(-0.001) }).max()!)
         var days: [Date] = []
         var date = calendar.startOfDay(for: first)
         let end = calendar.startOfDay(for: last)
