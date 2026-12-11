@@ -15,7 +15,7 @@ struct JetLagView: View {
     @State private var importing = false
     @State private var exportFile = JetLagExport(data: Data())
     @State private var localError: String?
-    @State private var selectedGuidanceDay: Date?
+    @State private var selectedGuidanceDay: DateComponents?
     @State private var calendarPresented = false
 
     var body: some View {
@@ -206,8 +206,8 @@ struct JetLagView: View {
     private func advice(_ plan: TravelPlan, timeline: JourneyTimeline, document: TravelDocument) -> some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let now = context.date
-            let days = TravelDayTimeline(timeline: timeline, plan: plan, history: document.history, now: now)
-            let selected = days.selectedDate(selectedGuidanceDay, now: now)
+            let days = TravelDayTimeline(timeline: timeline, plan: plan, history: document.history, now: now, usesCaffeine: document.settings.usesCaffeine)
+            let selected = days.selectedDate(selectedGuidanceDay.flatMap { days.calendar.date(from: $0) }, now: now)
             VStack(alignment: .leading, spacing: NoopMetrics.space3) {
                 ViewThatFits(in: .horizontal) {
                     HStack {
@@ -220,13 +220,13 @@ struct JetLagView: View {
                         dateButtons
                     }
                 }
-                Text(verbatim: travelText("Dates in", table: "JetLag") + " " + TravelTimelineClock.zoneLabel(days.calendar.timeZone, at: selected))
+                Text(travelText("Recommendations use local dates at each journey stage. Flights use destination time.", table: "JetLag"))
                     .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(spacing: NoopMetrics.space2) {
                             ForEach(days.dates, id: \.self) { date in
-                                Button { selectedGuidanceDay = date } label: {
+                                Button { selectedGuidanceDay = days.calendar.dateComponents([.year, .month, .day], from: date) } label: {
                                     VStack(spacing: NoopMetrics.space1) {
                                         Text(date, format: Date.FormatStyle(timeZone: days.calendar.timeZone).weekday(.abbreviated))
                                         Text(date, format: Date.FormatStyle(timeZone: days.calendar.timeZone).day().month(.abbreviated))
@@ -255,13 +255,13 @@ struct JetLagView: View {
                 }
                 ForEach(items) { item in
                     adviceRow(item, now: now, plan: plan, timeline: timeline, document: document,
-                              selected: selected, calendar: days.calendar)
+                              selected: selected, calendar: days.calendar, continuing: days.continuesFromPreviousDay(item, on: selected))
                 }
             }
             .sheet(isPresented: $calendarPresented) {
                 NavigationStack {
                     DatePicker(travelText("Guidance day", table: "JetLag"), selection: Binding(
-                        get: { selected }, set: { selectedGuidanceDay = days.calendar.startOfDay(for: $0) }),
+                        get: { selected }, set: { selectedGuidanceDay = days.calendar.dateComponents([.year, .month, .day], from: $0) }),
                         in: days.dates.first!...days.dates.last!, displayedComponents: .date)
                         .datePickerStyle(.graphical)
                         .environment(\.timeZone, days.calendar.timeZone)
@@ -285,7 +285,7 @@ struct JetLagView: View {
     }
 
     private func adviceRow(_ item: TravelAdvice, now: Date, plan: TravelPlan, timeline: JourneyTimeline,
-                           document: TravelDocument, selected: Date, calendar: Calendar) -> some View {
+                           document: TravelDocument, selected: Date, calendar: Calendar, continuing: Bool) -> some View {
         let state = TravelRecommendationState.resolve(item, at: now, validUntil: plan.validUntil, feedback: document.feedback,
                                                        historical: !plan.advice.contains { $0.id == item.id })
         return NoopCard(padding: NoopMetrics.space3) {
@@ -294,16 +294,13 @@ struct JetLagView: View {
                     .foregroundStyle(state == .current ? StrandPalette.accent : StrandPalette.textSecondary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: NoopMetrics.space2) {
-                    Text(verbatim: travelText(state.rawValue)).strandOverline()
+                    Text(verbatim: travelText(state.rawValue) + (continuing ? " · " + travelText("Continues from previous day") : "")).strandOverline()
                     Text(verbatim: travelText(item.title)).font(StrandFont.headline)
                     Text(verbatim: TravelTimelineClock.range(item, timeline: timeline, browsingDay: selected, calendar: calendar))
                         .font(StrandFont.caption).monospacedDigit()
                     Text(verbatim: [travelDuration(item), TravelWidgetSnapshot.context(for: item, in: timeline)]
                         .compactMap { $0 }.joined(separator: " · "))
                         .font(StrandFont.caption).monospacedDigit()
-                    if TravelTimelineClock.zone(at: item.start, in: timeline).inFlight {
-                        Text(travelText("In flight · destination time", table: "JetLag")).font(StrandFont.caption)
-                    }
                     let safetyVisible = item.kind == .caffeine
                     if safetyVisible {
                         Text(verbatim: travelText(item.detail))

@@ -25,7 +25,7 @@ public enum AdaptiveSchedule {
         keyData.append(try encoder.encode(trajectorySettings))
         let configurationKey = TravelFingerprint.of(keyData)
         let previous = previous?.configurationKey == configurationKey ? previous : nil
-        keyData.append(Data("schedule459".utf8))
+        keyData.append(Data("schedule460".utf8))
         keyData.append(try encoder.encode(settings.usesCaffeine))
         keyData.append(try encoder.encode(recent))
         keyData.append(try encoder.encode(feedback))
@@ -149,7 +149,7 @@ public enum AdaptiveSchedule {
             for part in subtract(span, blocked: blocked) where part.end.timeIntervalSince(part.start) >= 1800 {
                 sleepSpans.append(part)
                 let inFlight = flights.contains { $0.departure.instant <= part.start && part.end <= $0.arrival.instant }
-                advice.append(TravelAdvice(kind: part.end.timeIntervalSince(part.start) >= 3 * 3600 ? .sleep : .rest,
+                advice.append(TravelAdvice(kind: .sleep,
                                            start: part.start, end: part.end, zoneIdentifier: d.zoneIdentifier,
                                            flightOpportunity: inFlight))
             }

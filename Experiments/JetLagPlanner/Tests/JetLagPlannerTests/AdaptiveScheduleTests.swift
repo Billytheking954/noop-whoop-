@@ -40,7 +40,7 @@ final class AdaptiveScheduleTests: XCTestCase {
         let display = TravelDayTimeline(timeline: journey, plan: plan, history: [oldZone], now: now)
         XCTAssertFalse(display.advice.contains(oldZone), "Superseded clocks must not duplicate the current schedule")
         for reminder in TravelDelivery.reminders(plan: plan, now: now, otherPendingCount: 0) {
-            XCTAssertEqual(reminder.fire.timeIntervalSince1970, floor(reminder.advice.start.timeIntervalSince1970))
+            XCTAssertEqual(reminder.fire, reminder.advice.start)
         }
         let inFlight = journey.itinerary.flights[0].departure.instant.addingTimeInterval(3600)
         let model = TravelDayTimeline(timeline: journey, plan: plan, now: inFlight)

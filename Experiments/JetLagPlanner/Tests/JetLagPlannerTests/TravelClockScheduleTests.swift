@@ -190,6 +190,18 @@ final class TravelClockScheduleTests: XCTestCase {
             timedLightAvailable: false, notes: [], days: original.days, advice: [advice], acknowledgedAdviceIDs: [])
         let r = try XCTUnwrap(TravelDelivery.reminders(plan: p, now: now, otherPendingCount: 0).first)
         XCTAssertEqual(r.fire, now.addingTimeInterval(90))
+        XCTAssertEqual(r.fire, advice.start)
+        let snapshot = TravelWidgetSnapshot(plan: p, destination: "Paris", destinationZone: "Europe/Paris")
+        XCTAssertEqual(snapshot.boundaries(after: now).first, r.fire)
+        XCTAssertEqual(snapshot.primaryAdvice(at: r.fire)?.start, r.fire)
+        let decoded = try JSONDecoder().decode(TravelPlan.self, from: JSONEncoder().encode(p))
+        XCTAssertEqual(decoded.advice, p.advice)
+        // A legacy fractional timestamp normalizes on read while preserving its feedback ID.
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(advice)) as? [String: Any])
+        legacy["start"] = advice.start.timeIntervalSinceReferenceDate + 0.75
+        legacy["end"] = advice.end.timeIntervalSinceReferenceDate + 0.75
+        let restored = try JSONDecoder().decode(TravelAdvice.self, from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertEqual(restored, advice)
         XCTAssertEqual(TravelDelivery.utcComponents(for: r.fire).date, r.fire)
         let opening = now.addingTimeInterval(60)
         XCTAssertTrue(TravelDelivery.reminders(plan: p, now: opening, otherPendingCount: 0).isEmpty)
