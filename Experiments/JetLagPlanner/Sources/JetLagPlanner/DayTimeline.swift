@@ -1,12 +1,12 @@
 import Foundation
 
-/// Presentation only. Browsing uses one explicitly named zone; event instants and saved IDs never move.
+/// Presentation only. Day labels are calendar dates; each recommendation uses its own itinerary clock.
 public struct TravelDayTimeline: Sendable {
     public let calendar: Calendar
     public let dates: [Date]
     public let advice: [TravelAdvice]
 
-    public init(timeline: JourneyTimeline, plan: TravelPlan?, history: [TravelAdvice] = [], now: Date) {
+    public init(timeline: JourneyTimeline, plan: TravelPlan?, history: [TravelAdvice] = [], now: Date, usesCaffeine: Bool = true) {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TravelTimelineClock.zone(at: now, in: timeline).zone
         self.calendar = calendar
@@ -14,18 +14,31 @@ public struct TravelDayTimeline: Sendable {
         // A changed zone or flight-boundary split changes IDs. Retain the original history on disk,
         // but display only the authoritative replacement for an overlapping recommendation.
         let archived = history.filter { old in
-            !current.contains { $0.kind == old.kind && $0.start < old.end && old.start < $0.end }
+            !current.contains {
+                let samePurpose = $0.kind == old.kind ||
+                    ([TravelAdvice.Kind.sleep, .rest].contains($0.kind) && [.sleep, .rest].contains(old.kind))
+                return samePurpose && $0.start < old.end && old.start < $0.end
+            }
         }
         var byID = Dictionary(archived.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         for item in plan?.advice ?? [] { byID[item.id] = item }
-        advice = byID.values.sorted { $0.start == $1.start ? $0.id < $1.id : $0.start < $1.start }
+        advice = byID.values.filter { usesCaffeine || ($0.kind != .caffeine && $0.kind != .avoidCaffeine) }.sorted { $0.start == $1.start ? $0.id < $1.id : $0.start < $1.start }
         // Imported history is retained verbatim but must not expand the day selector to thousands
         // of years. Keep browsing within a year either side of today; this also bounds view work
         // when reopening an archived itinerary. No advice instants or stored history are changed.
         let lower = calendar.date(byAdding: .year, value: -1, to: now)!
         let upper = calendar.date(byAdding: .year, value: 1, to: now)!
-        let first = max(lower, ([now, timeline.itinerary.flights.first!.departure.instant] + advice.map(\.start)).min()!)
-        let last = min(upper, ([now, timeline.itinerary.flights.last!.arrival.instant] + advice.map { $0.end.addingTimeInterval(-0.001) }).max()!)
+        // Project local date labels into the browsing calendar without converting their clock time.
+        func dayLabel(_ instant: Date, zone: TimeZone) -> Date {
+            var local = calendar; local.timeZone = zone
+            return calendar.date(from: local.dateComponents([.year, .month, .day], from: instant))!
+        }
+        let first = max(lower, ([now, dayLabel(timeline.itinerary.flights.first!.departure.instant,
+            zone: timeline.itinerary.flights.first!.departure.place.zone)] + advice.map {
+                dayLabel($0.start, zone: TimeZone(identifier: $0.zoneIdentifier)!) }).min()!)
+        let last = min(upper, ([now, dayLabel(timeline.itinerary.flights.last!.arrival.instant,
+            zone: timeline.itinerary.flights.last!.arrival.place.zone)] + advice.map {
+                dayLabel($0.end.addingTimeInterval(-0.001), zone: TimeZone(identifier: $0.zoneIdentifier)!) }).max()!)
         var days: [Date] = []
         var date = calendar.startOfDay(for: first)
         let end = calendar.startOfDay(for: last)
@@ -42,9 +55,21 @@ public struct TravelDayTimeline: Sendable {
     }
 
     public func recommendations(on date: Date) -> [TravelAdvice] {
-        let start = calendar.startOfDay(for: date)
-        let end = calendar.date(byAdding: .day, value: 1, to: start)!
-        return advice.filter { $0.start < end && start < $0.end }
+        advice.filter { item in
+            let interval = localDay(on: date, for: item)
+            return item.start < interval.end && interval.start < item.end
+        }
+    }
+
+    public func continuesFromPreviousDay(_ item: TravelAdvice, on date: Date) -> Bool {
+        item.start < localDay(on: date, for: item).start
+    }
+
+    private func localDay(on date: Date, for item: TravelAdvice) -> DateInterval {
+        var local = calendar
+        local.timeZone = TimeZone(identifier: item.zoneIdentifier)!
+        let start = local.date(from: calendar.dateComponents([.year, .month, .day], from: date))!
+        return local.dateInterval(of: .day, for: start)!
     }
 }
 
@@ -76,9 +101,7 @@ public enum TravelTimelineClock {
 
     public static func zoneLabel(_ zone: TimeZone, at date: Date) -> String {
         let city = String(zone.identifier.split(separator: "/").last ?? Substring(zone.identifier)).replacingOccurrences(of: "_", with: " ")
-        let seconds = zone.secondsFromGMT(for: date)
-        let offset = String(format: "UTC%@%02d:%02d", seconds < 0 ? "−" : "+", abs(seconds) / 3600, abs(seconds) / 60 % 60)
-        return city + " · " + offset
+        return city
     }
 
     public static func range(_ advice: TravelAdvice, timeline: JourneyTimeline, browsingDay: Date,
@@ -91,10 +114,14 @@ public enum TravelTimelineClock {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = zone
-        formatter.dateFormat = "d MMM HH:mm"
-        return formatter.string(from: advice.start) + "–" + formatter.string(from: advice.end) +
-            " · " + zoneLabel(zone, at: advice.start) +
-            (zone.secondsFromGMT(for: advice.start) == zone.secondsFromGMT(for: advice.end) ? "" :
-                " → " + zoneLabel(zone, at: advice.end))
+        var calendar = Calendar(identifier: .gregorian); calendar.timeZone = zone
+        let crossesMidnight = !calendar.isDate(advice.start, inSameDayAs: advice.end)
+        let changesOffset = zone.secondsFromGMT(for: advice.start) != zone.secondsFromGMT(for: advice.end)
+        // Show abbreviations only across a clock change, where repeated hours need disambiguation.
+        formatter.dateFormat = "d MMM HH:mm" + (changesOffset ? " z" : "")
+        let start = formatter.string(from: advice.start)
+        formatter.dateFormat = (crossesMidnight ? "d MMM HH:mm" : "HH:mm") + (changesOffset ? " z" : "")
+        return start + "–" + formatter.string(from: advice.end) +
+            " · " + zoneLabel(zone, at: advice.start)
     }
 }

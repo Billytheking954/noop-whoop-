@@ -77,15 +77,34 @@ public struct TravelAdvice: Codable, Equatable, Identifiable, Sendable {
     public let flightOpportunity: Bool
 
     public init(kind: Kind, start: Date, end: Date, zoneIdentifier: String, flightOpportunity: Bool = false) {
+        // Delivery calendars have whole-second precision. Quantize once, before persistence,
+        // so cards, widget transitions and reminders share the same absolute instants.
+        let start = Date(timeIntervalSince1970: floor(start.timeIntervalSince1970))
+        let end = Date(timeIntervalSince1970: floor(end.timeIntervalSince1970))
         self.kind = kind; self.start = start; self.end = end
         self.zoneIdentifier = zoneIdentifier; self.flightOpportunity = flightOpportunity
         id = "\(kind.rawValue)-\(Int(start.timeIntervalSince1970))-\(Int(end.timeIntervalSince1970))-\(zoneIdentifier)"
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case id, kind, start, end, zoneIdentifier, flightOpportunity
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try values.decode(Kind.self, forKey: .kind)
+        start = Date(timeIntervalSince1970: floor(try values.decode(Date.self, forKey: .start).timeIntervalSince1970))
+        end = Date(timeIntervalSince1970: floor(try values.decode(Date.self, forKey: .end).timeIntervalSince1970))
+        zoneIdentifier = try values.decode(String.self, forKey: .zoneIdentifier)
+        flightOpportunity = try values.decode(Bool.self, forKey: .flightOpportunity)
+        // Retain legacy IDs so saved feedback still refers to the same recommendation.
+        id = try values.decode(String.self, forKey: .id)
+    }
+
     public var title: String {
         switch kind {
         case .sleep: return flightOpportunity ? "Sleep in flight" : "Sleep"
-        case .rest: return "Optional rest"
+        case .rest: return "Planned rest"
         case .seekLight: return "Seek light"
         case .avoidLight: return "Avoid bright light"
         case .caffeine: return "Optional usual caffeine"

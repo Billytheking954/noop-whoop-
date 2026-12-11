@@ -42,11 +42,11 @@ final class DayTimelineTests: XCTestCase {
         let a = TravelAdvice(kind: .sleep, start: date("2026-12-10T23:00:00Z"), end: date("2026-12-11T07:00:00Z"), zoneIdentifier: "Australia/Brisbane")
         let midnight = TravelAdvice(kind: .rest, start: date("2026-12-10T22:00:00Z"), end: date("2026-12-11T00:00:00Z"), zoneIdentifier: "Europe/London")
         let model = TravelDayTimeline(timeline: try journey(), plan: nil, history: [a, a, midnight], now: date("2026-12-10T12:00:00Z"))
-        XCTAssertEqual(model.recommendations(on: date("2026-12-10T00:00:00Z")).map(\.id), [midnight.id, a.id])
+        XCTAssertEqual(model.recommendations(on: date("2026-12-10T00:00:00Z")).map(\.id), [midnight.id])
         XCTAssertEqual(model.recommendations(on: date("2026-12-11T00:00:00Z")), [a])
         XCTAssertTrue(model.recommendations(on: date("2026-12-12T00:00:00Z")).isEmpty)
         let label = TravelTimelineClock.range(a, timeline: try journey(), browsingDay: date("2026-12-11T00:00:00Z"), calendar: model.calendar)
-        XCTAssertEqual(label, "11 Dec 09:00–11 Dec 17:00 · Brisbane · UTC+10:00")
+        XCTAssertEqual(label, "11 Dec 09:00–17:00 · Brisbane")
     }
 
     func testFlightUsesDestinationClockAndPreArrivalGroundUsesOrigin() throws {
@@ -60,7 +60,7 @@ final class DayTimelineTests: XCTestCase {
         let model = TravelDayTimeline(timeline: t, plan: nil, now: before)
         let label = TravelTimelineClock.range(cross, timeline: t, browsingDay: model.dates[0], calendar: model.calendar)
         XCTAssertEqual(label, TravelTimelineClock.range(cross))
-        XCTAssertTrue(label.contains("12 Dec 22:00 · Brisbane · UTC+10:00"))
+        XCTAssertTrue(label.contains("12 Dec 22:00 · Brisbane"))
     }
 
     func testDSTAndDateLineSelectionUseCalendarDaysNot86400Seconds() throws {
@@ -86,13 +86,59 @@ final class DayTimelineTests: XCTestCase {
         XCTAssertEqual(model.selectedDate(chosen, now: tomorrow), chosen)
     }
 
-    func testRepeatedClockHourAndFractionalOffsetAreExplicit() throws {
+    func testRepeatedClockHourIsDisambiguatedWithoutRoutineOffsetClutter() throws {
         let t = try journey(departure: "2027-11-02T10:00:00Z", arrival: "2027-11-03T04:00:00Z")
         let a = TravelAdvice(kind: .rest, start: date("2027-10-31T00:15:00Z"), end: date("2027-10-31T01:45:00Z"), zoneIdentifier: "Europe/London")
         let model = TravelDayTimeline(timeline: t, plan: nil, history: [a], now: a.start)
         let label = TravelTimelineClock.range(a, timeline: t, browsingDay: model.selectedDate(nil, now: a.start), calendar: model.calendar)
-        XCTAssertEqual(label, "31 Oct 01:15–31 Oct 01:45 · London · UTC+01:00 → London · UTC+00:00")
-        XCTAssertEqual(TravelTimelineClock.zoneLabel(TimeZone(identifier: "Australia/Adelaide")!, at: date("2026-12-10T12:00:00Z")), "Adelaide · UTC+10:30")
+        XCTAssertTrue(label.contains("01:15 "))
+        XCTAssertTrue(label.contains("01:45 "))
+        XCTAssertTrue(label.hasSuffix(" · London"))
+        XCTAssertNotEqual(label, "31 Oct 01:15–01:45 · London")
+        XCTAssertEqual(TravelTimelineClock.zoneLabel(TimeZone(identifier: "Australia/Adelaide")!, at: date("2026-12-10T12:00:00Z")), "Adelaide")
+    }
+
+    func testLocalDateFilteringDoesNotChangeWhenTravellerMovesZones() throws {
+        let t = try journey()
+        let sleep = TravelAdvice(kind: .sleep, start: date("2026-12-12T13:00:00Z"),
+            end: date("2026-12-12T21:00:00Z"), zoneIdentifier: "Australia/Brisbane")
+        for now in [date("2026-12-11T12:00:00Z"), date("2026-12-12T14:00:00Z"), date("2026-12-13T05:00:00Z")] {
+            let model = TravelDayTimeline(timeline: t, plan: nil, history: [sleep], now: now)
+            let dec12 = model.calendar.date(from: DateComponents(year: 2026, month: 12, day: 12))!
+            let dec13 = model.calendar.date(byAdding: .day, value: 1, to: dec12)!
+            XCTAssertEqual(model.recommendations(on: dec12), [sleep])
+            XCTAssertEqual(model.recommendations(on: dec13), [sleep])
+            XCTAssertFalse(model.continuesFromPreviousDay(sleep, on: dec12))
+            XCTAssertTrue(model.continuesFromPreviousDay(sleep, on: dec13))
+        }
+        XCTAssertEqual(TravelTimelineClock.range(sleep), "12 Dec 23:00–13 Dec 07:00 · Brisbane")
+    }
+
+    func testDestinationMidnightIsExclusiveEvenWhileBrowsingFromOrigin() throws {
+        let t = try journey()
+        let item = TravelAdvice(kind: .stayAwake, start: date("2026-12-12T12:00:00Z"),
+            end: date("2026-12-12T14:00:00Z"), zoneIdentifier: "Australia/Brisbane")
+        let model = TravelDayTimeline(timeline: t, plan: nil, history: [item], now: date("2026-12-11T12:00:00Z"))
+        XCTAssertEqual(model.recommendations(on: date("2026-12-12T00:00:00Z")), [item])
+        XCTAssertTrue(model.recommendations(on: date("2026-12-13T00:00:00Z")).isEmpty)
+    }
+
+    func testTodayAtDepartureConnectionArrivalAndDateLine() throws {
+        let t = try journey("Pacific/Auckland", "Pacific/Honolulu")
+        for now in [date("2026-12-12T09:59:59Z"), date("2026-12-12T10:00:00Z"),
+                    date("2026-12-13T03:59:59Z"), date("2026-12-13T04:00:00Z")] {
+            let model = TravelDayTimeline(timeline: t, plan: nil, now: now)
+            var expected = Calendar(identifier: .gregorian)
+            expected.timeZone = now < t.itinerary.flights[0].departure.instant ? TimeZone(identifier: "Pacific/Auckland")! : TimeZone(identifier: "Pacific/Honolulu")!
+            XCTAssertEqual(model.selectedDate(nil, now: now), expected.startOfDay(for: now))
+        }
+    }
+
+    func testCaffeineDisabledAlsoHidesArchivedRecommendations() throws {
+        let item = TravelAdvice(kind: .avoidCaffeine, start: date("2026-12-10T12:00:00Z"),
+            end: date("2026-12-10T14:00:00Z"), zoneIdentifier: "Europe/London")
+        let model = TravelDayTimeline(timeline: try journey(), plan: nil, history: [item], now: item.start, usesCaffeine: false)
+        XCTAssertTrue(model.advice.isEmpty)
     }
 
     func testStateBoundariesDoNotTreatElapsedOrSkippedAsCompleted() {

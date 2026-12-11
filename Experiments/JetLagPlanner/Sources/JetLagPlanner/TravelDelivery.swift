@@ -69,10 +69,7 @@ public enum TravelDelivery {
         return plan.advice.compactMap { advice -> TravelReminder? in
             guard [.sleep, .seekLight, .avoidLight, .avoidCaffeine, .sleepPreparation].contains(advice.kind),
                   !plan.acknowledgedAdviceIDs.contains(advice.id) else { return nil }
-            // Calendar triggers store whole seconds. Compare that exact instant on reopen, including
-            // plans whose bounded sleep correction produced a fractional-second target.
-            let rawFire = advice.start
-            let fire = Date(timeIntervalSince1970: floor(rawFire.timeIntervalSince1970))
+            let fire = advice.start
             let id = prefix + TravelFingerprint.of(Data(advice.id.utf8))
             guard fire > now, (fire > now.addingTimeInterval(60) || pending[id] == fire),
                   fire < now.addingTimeInterval(48 * 3600),
