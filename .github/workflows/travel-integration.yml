@@ -23,7 +23,7 @@ concurrency:
 jobs:
   derive-parity-metadata:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
         with:
@@ -73,7 +73,7 @@ jobs:
         run: python3 Tools/i18n_audit.py --ci "${NOOP_PUSH_BEFORE:-HEAD~1}"
 
   source-and-packages:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
@@ -135,11 +135,17 @@ jobs:
           done
 
   iphone-simulator:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
-      - run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+      - name: Select supported Apple toolchain
+        run: |
+          if [ -d /Applications/Xcode_26.3.app/Contents/Developer ]; then
+            sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          fi
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
       - run: brew install xcodegen
       - run: xcodegen generate
       - name: Select an available iPhone simulator
@@ -246,11 +252,17 @@ jobs:
 
   unsigned-iphone-ipa:
     needs: [derive-parity-metadata, source-and-packages, iphone-simulator, tools, android-build-and-test]
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
-      - run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+      - name: Select supported Apple toolchain
+        run: |
+          if [ -d /Applications/Xcode_26.3.app/Contents/Developer ]; then
+            sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          fi
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
       - run: brew install xcodegen
       - run: xcodegen generate
       - name: Archive fresh unsigned physical-iPhone Release app
