@@ -25,14 +25,15 @@ public enum AdaptiveSchedule {
         keyData.append(try encoder.encode(trajectorySettings))
         let configurationKey = TravelFingerprint.of(keyData)
         let previous = previous?.configurationKey == configurationKey ? previous : nil
-        keyData.append(Data("schedule460".utf8))
+        keyData.append(Data("schedule461-no-caffeine".utf8))
         keyData.append(try encoder.encode(settings.usesCaffeine))
         keyData.append(try encoder.encode(recent))
         keyData.append(try encoder.encode(feedback))
         // Reopening on the same UTC day does not apply another daily step. All event times are absolute.
         keyData.append(Data(String(Int(now.timeIntervalSince1970 / day)).utf8))
         let key = TravelFingerprint.of(keyData)
-        if let previous, previous.inputKey == key, now < previous.validUntil {
+        if let previous, previous.inputKey == key, now < previous.validUntil,
+           !previous.advice.contains(where: { $0.kind.isCaffeine }) {
             try previous.validate()
             return previous
         }
@@ -141,9 +142,6 @@ public enum AdaptiveSchedule {
         }
         var advice: [TravelAdvice] = []
         var sleepSpans: [Span] = []
-        let caffeineBlocks = days.map { d in
-            Span(start: d.wake.addingTimeInterval(-d.sleepHours * 3600 - 8 * 3600), end: d.wake)
-        }
         for d in days where settings.ageGroup != .child && settings.ageGroup != .unknown {
             let span = Span(start: d.wake.addingTimeInterval(-d.sleepHours * 3600), end: d.wake)
             for part in subtract(span, blocked: blocked) where part.end.timeIntervalSince(part.start) >= 1800 {
@@ -196,18 +194,6 @@ public enum AdaptiveSchedule {
         }
         var withheldLargeShift = false
         for d in days where settings.ageGroup != .child && settings.ageGroup != .unknown {
-            let beforeSleep = d.wake.addingTimeInterval(-d.sleepHours * 3600)
-            if settings.usesCaffeine {
-                advice.append(TravelAdvice(kind: .avoidCaffeine, start: beforeSleep.addingTimeInterval(-8 * 3600),
-                                           end: d.wake, zoneIdentifier: d.zoneIdentifier))
-            }
-            let nextSleep = d.wake.addingTimeInterval(day - d.sleepHours * 3600)
-            let caffeineEnd = min(d.wake.addingTimeInterval(4 * 3600), nextSleep.addingTimeInterval(-8 * 3600))
-            if settings.ageGroup == .adult && settings.usesCaffeine && !settings.cautiousMode && caffeineEnd > d.wake {
-                for part in subtract(Span(start: d.wake, end: caffeineEnd), blocked: sleepSpans + caffeineBlocks) {
-                    advice.append(TravelAdvice(kind: .caffeine, start: part.start, end: part.end, zoneIdentifier: d.zoneIdentifier))
-                }
-            }
             guard lightEligible, let latest,
                   d.wake <= min(now.addingTimeInterval(48 * 3600), latest.end.addingTimeInterval(48 * 3600)) else { continue }
             // Sleep is a weak proxy after a large clock jump. Fail closed instead of manufacturing

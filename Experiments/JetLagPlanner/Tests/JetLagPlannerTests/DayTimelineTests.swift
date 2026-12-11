@@ -134,11 +134,13 @@ final class DayTimelineTests: XCTestCase {
         }
     }
 
-    func testCaffeineDisabledAlsoHidesArchivedRecommendations() throws {
+    func testCaffeineHistoryIsHiddenRegardlessOfLegacyPreference() throws {
         let item = TravelAdvice(kind: .avoidCaffeine, start: date("2026-12-10T12:00:00Z"),
             end: date("2026-12-10T14:00:00Z"), zoneIdentifier: "Europe/London")
-        let model = TravelDayTimeline(timeline: try journey(), plan: nil, history: [item], now: item.start, usesCaffeine: false)
-        XCTAssertTrue(model.advice.isEmpty)
+        for legacySetting in [false, true] {
+            let model = TravelDayTimeline(timeline: try journey(), plan: nil, history: [item], now: item.start, usesCaffeine: legacySetting)
+            XCTAssertTrue(model.advice.isEmpty)
+        }
     }
 
     func testStateBoundariesDoNotTreatElapsedOrSkippedAsCompleted() {

@@ -3,20 +3,46 @@ import XCTest
 @testable import JetLagPlanner
 
 final class AdaptiveScheduleTests: XCTestCase {
-    func test459CaffeineNeverRemovesBothKindsAndArchivedAdvice() throws {
+    func testLegacyCaffeineOptInCannotGenerateOrDisplayRecommendations() throws {
         let now = date("2026-12-23T07:00:00Z")
         var enabled = settings(); enabled.usesCaffeine = true
         var document = try TravelDocument(timeline: timeline(), settings: enabled, sleeps: records(now: now))
         try document.recalculate(now: now)
-        XCTAssertTrue(document.plan!.advice.contains { $0.kind == .avoidCaffeine })
-        document.history = document.plan!.advice.filter { $0.kind == .avoidCaffeine }
-        document.history = Array(document.history.prefix(200))
-        document.settings.usesCaffeine = false
+        XCTAssertFalse(document.plan!.advice.contains { $0.kind.isCaffeine })
+        let archived = [TravelAdvice.Kind.caffeine, .avoidCaffeine].map {
+            TravelAdvice(kind: $0, start: now.addingTimeInterval(-3600), end: now.addingTimeInterval(3600), zoneIdentifier: "Europe/London")
+        }
+        document.history = archived
         try document.recalculate(now: now)
-        XCTAssertFalse((document.plan!.advice + document.history).contains { $0.kind == .caffeine || $0.kind == .avoidCaffeine })
-        XCTAssertFalse(TravelDelivery.reminders(plan: document.plan!, now: now, otherPendingCount: 0).contains {
-            $0.advice.kind == .caffeine || $0.advice.kind == .avoidCaffeine
-        })
+        let restored = try TravelDocumentStore.decode(TravelDocumentStore.encode(document))
+        XCTAssertTrue(restored.settings.usesCaffeine, "Legacy preference remains decodable")
+        XCTAssertEqual(restored.history, archived, "Stored history must survive the display policy")
+        let display = TravelDayTimeline(timeline: try timeline(), plan: restored.plan, history: restored.history,
+                                        now: now, usesCaffeine: true)
+        XCTAssertFalse(display.advice.contains { $0.kind.isCaffeine })
+    }
+
+    func testLegacyWidgetSnapshotsSuppressCaffeineAndRemindersIncludeMealsAndWake() throws {
+        let now = date("2026-12-23T07:00:00Z")
+        let original = try AdaptiveSchedule.make(timeline: timeline(), settings: settings(), sleeps: [], now: now)
+        let kinds: [TravelAdvice.Kind] = [.caffeine, .avoidCaffeine, .stayAwake, .breakfast, .lunch, .dinner]
+        let advice = kinds.enumerated().map { index, kind in
+            TravelAdvice(kind: kind, start: now.addingTimeInterval(Double(index + 1) * 3600),
+                         end: now.addingTimeInterval(Double(index + 2) * 3600), zoneIdentifier: "Europe/London")
+        }
+        let plan = TravelPlan(version: original.version, inputKey: original.inputKey, configurationKey: original.configurationKey,
+            generatedAt: now, validUntil: original.validUntil, lastSleepEnd: nil, recordedNights: 0,
+            timedLightAvailable: false, notes: [], days: original.days, advice: advice, acknowledgedAdviceIDs: [])
+        let recalculated = try AdaptiveSchedule.make(timeline: timeline(), settings: settings(), sleeps: [], now: now, previous: plan)
+        XCTAssertFalse(recalculated.advice.contains { $0.kind.isCaffeine }, "Even a matching imported cache key cannot retain caffeine")
+        let snapshot = TravelWidgetSnapshot(plan: plan, destination: "Manila", destinationZone: "Asia/Manila")
+        let restored = try JSONDecoder().decode(TravelWidgetSnapshot.self, from: JSONEncoder().encode(snapshot))
+        XCTAssertEqual(restored.primaryAdvice(at: now)?.kind, .stayAwake)
+        XCTAssertFalse(plan.active(at: advice[0].start).contains { $0.kind.isCaffeine })
+        XCTAssertEqual(restored.boundaries(after: now).first, advice[2].start)
+        let reminders = TravelDelivery.reminders(plan: plan, now: now, otherPendingCount: 0)
+        XCTAssertEqual(reminders.map { $0.advice.kind }, [.stayAwake, .breakfast, .lunch, .dinner])
+        XCTAssertTrue(reminders.allSatisfy { $0.fire == $0.advice.start })
     }
 
     func test459PracticalScheduleUsesSingleClockAndNeverPlansMealsOrWakeDuringSleep() throws {
@@ -123,15 +149,12 @@ final class AdaptiveScheduleTests: XCTestCase {
         XCTAssertEqual(t.itinerary.flights.first!.departure.instant, date("2026-12-25T20:00:00Z"))
     }
 
-    func testCaffeineNeverOverlapsSleepOrTheNextActualCutoffWhenShifting() throws {
+    func testLongSleepAndShiftingSchedulesStillExcludeLegacyCaffeineOptIn() throws {
         let now = date("2026-12-23T07:00:00Z")
         var s = settings(); s.sleepHours = 12
         let plan = try AdaptiveSchedule.make(timeline: timeline(destination: "America/New_York"), settings: s,
                                              sleeps: records(now: now), now: now)
-        let blocked = plan.advice.filter { [.sleep, .rest, .avoidCaffeine].contains($0.kind) }
-        for allowed in plan.advice where allowed.kind == .caffeine {
-            XCTAssertFalse(blocked.contains { overlaps(allowed, $0) })
-        }
+        XCTAssertFalse(plan.advice.contains { $0.kind.isCaffeine })
     }
 
     func testBoardingLandingAndShortConnectionsAreNeverScheduledAsSleep() throws {

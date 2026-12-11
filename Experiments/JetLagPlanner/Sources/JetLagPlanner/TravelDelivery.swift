@@ -36,7 +36,7 @@ public struct TravelWidgetSnapshot: Codable, Equatable, Sendable {
     public func primaryAdvice(at now: Date) -> TravelAdvice? {
         let active = plan.active(at: now)
         let priority: [TravelAdvice.Kind] = [.sleep, .rest, .sleepPreparation, .seekLight, .avoidLight,
-                                             .breakfast, .lunch, .dinner, .caffeine, .avoidCaffeine,
+                                             .breakfast, .lunch, .dinner,
                                              .stayAwake, .hydration]
         return priority.compactMap { kind in active.first { $0.kind == kind } }.first ?? plan.next(at: now)
     }
@@ -47,7 +47,7 @@ public struct TravelWidgetSnapshot: Codable, Equatable, Sendable {
     }
     public func boundaries(after now: Date, limit: Int = 64) -> [Date] {
         guard now < plan.validUntil else { return [] }
-        let dates = plan.advice.flatMap { [$0.start, $0.end] } + [plan.validUntil]
+        let dates = plan.advice.filter { !$0.kind.isCaffeine }.flatMap { [$0.start, $0.end] } + [plan.validUntil]
         return Array(Set(dates.filter { $0 > now })).sorted().prefix(max(0, limit)).map { $0 }
     }
 }
@@ -67,7 +67,7 @@ public enum TravelDelivery {
         let count = max(0, min(12, 60 - max(0, otherPendingCount)))
         guard now < plan.validUntil else { return [] }
         return plan.advice.compactMap { advice -> TravelReminder? in
-            guard [.sleep, .seekLight, .avoidLight, .avoidCaffeine, .sleepPreparation].contains(advice.kind),
+            guard [.sleep, .seekLight, .avoidLight, .sleepPreparation, .stayAwake, .breakfast, .lunch, .dinner].contains(advice.kind),
                   !plan.acknowledgedAdviceIDs.contains(advice.id) else { return nil }
             let fire = advice.start
             let id = prefix + TravelFingerprint.of(Data(advice.id.utf8))

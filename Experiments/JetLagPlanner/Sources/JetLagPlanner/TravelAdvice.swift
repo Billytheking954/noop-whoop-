@@ -18,6 +18,7 @@ public struct TravelSettings: Codable, Equatable, Sendable {
     public var wakeMinutes: Int
     public var sleepHours: Double
     public var ageGroup: TravelAgeGroup
+    /// Legacy document field; retained for decoding, never enables recommendations.
     public var usesCaffeine: Bool
     public var cautiousMode: Bool
     public var notifications: Bool
@@ -68,6 +69,8 @@ public struct TravelAdvice: Codable, Equatable, Identifiable, Sendable {
     public enum Kind: String, Codable, CaseIterable, Sendable {
         case sleep, rest, seekLight, avoidLight, caffeine, avoidCaffeine
         case stayAwake, breakfast, lunch, dinner, hydration, sleepPreparation
+
+        public var isCaffeine: Bool { self == .caffeine || self == .avoidCaffeine }
     }
     public let id: String
     public let kind: Kind
@@ -159,11 +162,11 @@ public struct TravelPlan: Codable, Equatable, Sendable {
 
     public func active(at now: Date) -> [TravelAdvice] {
         guard now < validUntil else { return [] }
-        return advice.filter { $0.start <= now && now < $0.end && !acknowledgedAdviceIDs.contains($0.id) }
+        return advice.filter { !$0.kind.isCaffeine && $0.start <= now && now < $0.end && !acknowledgedAdviceIDs.contains($0.id) }
     }
     public func next(at now: Date) -> TravelAdvice? {
         guard now < validUntil else { return nil }
-        return advice.first { $0.start > now && !acknowledgedAdviceIDs.contains($0.id) }
+        return advice.first { !$0.kind.isCaffeine && $0.start > now && !acknowledgedAdviceIDs.contains($0.id) }
     }
 
     public func validate() throws {

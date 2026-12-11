@@ -6,7 +6,7 @@ public struct TravelDayTimeline: Sendable {
     public let dates: [Date]
     public let advice: [TravelAdvice]
 
-    public init(timeline: JourneyTimeline, plan: TravelPlan?, history: [TravelAdvice] = [], now: Date, usesCaffeine: Bool = true) {
+    public init(timeline: JourneyTimeline, plan: TravelPlan?, history: [TravelAdvice] = [], now: Date, usesCaffeine _: Bool = true) {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TravelTimelineClock.zone(at: now, in: timeline).zone
         self.calendar = calendar
@@ -22,7 +22,7 @@ public struct TravelDayTimeline: Sendable {
         }
         var byID = Dictionary(archived.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         for item in plan?.advice ?? [] { byID[item.id] = item }
-        advice = byID.values.filter { usesCaffeine || ($0.kind != .caffeine && $0.kind != .avoidCaffeine) }.sorted { $0.start == $1.start ? $0.id < $1.id : $0.start < $1.start }
+        advice = byID.values.filter { !$0.kind.isCaffeine }.sorted { $0.start == $1.start ? $0.id < $1.id : $0.start < $1.start }
         // Imported history is retained verbatim but must not expand the day selector to thousands
         // of years. Keep browsing within a year either side of today; this also bounds view work
         // when reopening an archived itinerary. No advice instants or stored history are changed.

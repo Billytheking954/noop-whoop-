@@ -53,9 +53,6 @@ public struct TravelDocument: Codable, Sendable {
             history = Array(past.reversed().filter { ids.insert($0.id).inserted }.prefix(200).reversed())
             plan = replacement
         }
-        if !settings.usesCaffeine {
-            history.removeAll { $0.kind == .caffeine || $0.kind == .avoidCaffeine }
-        }
         try validate()
     }
 }

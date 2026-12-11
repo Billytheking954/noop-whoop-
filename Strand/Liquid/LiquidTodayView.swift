@@ -1600,13 +1600,13 @@ struct LiquidTodayView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(minHeight: keyMetricsDetailed ? 154 : 116, alignment: .topLeading)
         .background(NoopPanelSurface(tint: tint, cornerRadius: 18, surfaceOpacity: cardOpacity))
-        // #430 parity: tap -> the metric's trend detail (the same Explore dossier its MetricRow pushes,
-        // closure-based NavigationLink per #38). A metric with no catalog entry stays inert.
+        // Preserve source identity and use the tab stack's destination so Back and tab reselect
+        // work even when this is the first push from the navigation-bar-hidden Today root.
         return Group {
             if let metric = detailMetric ?? key.flatMap({ key in
                 MetricCatalog.all.first(where: { $0.key == key })
             }) {
-                NavigationLink { MetricDetailView(metric: metric) } label: { tile }
+                NavigationLink(value: TabRoute.metricSourced(key: metric.key, source: metric.source)) { tile }
                     .buttonStyle(.plain)
             } else {
                 tile

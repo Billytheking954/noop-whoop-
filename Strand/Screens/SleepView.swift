@@ -3114,6 +3114,7 @@ private struct SleepTimeEditor: View {
     var body: some View {
         let canSave = validatedWindow != nil
 
+        ScrollView {
         VStack(alignment: .leading, spacing: NoopMetrics.gap) {
             Text(title).font(StrandFont.title2).foregroundStyle(StrandPalette.textPrimary)
             Text(blurb)
@@ -3179,7 +3180,10 @@ private struct SleepTimeEditor: View {
             }
         }
         .padding(NoopMetrics.screenPadding)
+        }
+        #if os(macOS)
         .frame(minWidth: 360)
+        #endif
         .background(NoopChromeSurface())
         // #940 guard 1: a time-only roll that lands the bed in the future, or at/after the night's
         // wake, almost always means the PREVIOUS evening (23:00 "yesterday", not tonight). Snap the
