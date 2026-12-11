@@ -20,7 +20,7 @@ as well as the existing plan/history recalculation path.
 Recommendation construction and legacy decoding normalize to whole seconds, preserving legacy
 IDs for feedback. Notification generation uses that stored start directly. This removes independent
 notification rounding without changing the sleep trajectory, wake targets, debt adjustment,
-phase-shift bounds, light policy, boarding/landing buffers or duration thresholds. Automatic sleep
+phase-shift bounds, light policy, boarding/landing buffers or the minimum available sleep duration. Automatic sleep
 opportunities shorter than three hours now say Sleep rather than Optional rest: they already came
 from the protected sleep span and already excluded stay-awake guidance. Explicit user rests remain
 Planned rest. No physiological validation is claimed by these software tests.

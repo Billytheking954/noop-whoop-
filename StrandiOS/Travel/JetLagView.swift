@@ -294,7 +294,7 @@ struct JetLagView: View {
                     .foregroundStyle(state == .current ? StrandPalette.accent : StrandPalette.textSecondary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: NoopMetrics.space2) {
-                    Text(verbatim: travelText(state.rawValue) + (continuing ? " · " + travelText("Continues from previous day") : "")).strandOverline()
+                    Text(verbatim: travelText(state.rawValue) + (continuing ? " · " + travelText("Continues from previous day", table: "JetLag") : "")).strandOverline()
                     Text(verbatim: travelText(item.title)).font(StrandFont.headline)
                     Text(verbatim: TravelTimelineClock.range(item, timeline: timeline, browsingDay: selected, calendar: calendar))
                         .font(StrandFont.caption).monospacedDigit()
