@@ -2449,36 +2449,36 @@
         }
       }
     },
-    "The plan protects age-related minimum sleep opportunity and never recommends caffeine to minors or an unconfirmed age. It does not certify fitness to drive or treat a sleep disorder.": {
+    "The plan protects age-related minimum sleep opportunity. It does not certify fitness to drive or treat a sleep disorder.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The plan protects age-related minimum sleep opportunity and never recommends caffeine to minors or an unconfirmed age. It does not certify fitness to drive or treat a sleep disorder."
+            "value": "The plan protects age-related minimum sleep opportunity. It does not certify fitness to drive or treat a sleep disorder."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Plan schützt die altersbezogene Mindest-Schlafgelegenheit und empfiehlt Minderjährigen oder Personen mit unbestätigtem Alter niemals Koffein. Er bescheinigt keine Fahrtüchtigkeit und behandelt keine Schlafstörung."
+            "value": "Der Plan schützt die altersbezogene Mindest-Schlafgelegenheit. Er bescheinigt keine Fahrtüchtigkeit und behandelt keine Schlafstörung."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El plan protege una oportunidad mínima de sueño según la edad y nunca recomienda cafeína a menores ni con edad sin confirmar. No certifica aptitud para conducir ni trata trastornos del sueño."
+            "value": "El plan protege una oportunidad mínima de sueño según la edad. No certifica aptitud para conducir ni trata trastornos del sueño."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le plan préserve une possibilité minimale de sommeil selon l’âge et ne recommande jamais de caféine aux mineurs ou si l’âge n’est pas confirmé. Il ne certifie pas l’aptitude à conduire et ne traite aucun trouble du sommeil."
+            "value": "Le plan préserve une possibilité minimale de sommeil selon l’âge. Il ne certifie pas l’aptitude à conduire et ne traite aucun trouble du sommeil."
           }
         },
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "O plano protege uma oportunidade mínima de sono adequada à idade e nunca recomenda cafeína a menores ou com idade por confirmar. Não certifica aptidão para conduzir nem trata perturbações do sono."
+            "value": "O plano protege uma oportunidade mínima de sono adequada à idade. Não certifica aptidão para conduzir nem trata perturbações do sono."
           }
         }
       }
@@ -3707,36 +3707,36 @@
         }
       }
     },
-    "Targeted light timing is withheld. It requires adult safety settings and at least three stable, recent nights in one known zone. Sleep and caffeine guidance is shown only when age-appropriate.": {
+    "Targeted light timing is withheld. It requires adult safety settings and at least three stable, recent nights in one known zone. Sleep guidance is shown only when age-appropriate.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Targeted light timing is withheld. It requires adult safety settings and at least three stable, recent nights in one known zone. Sleep and caffeine guidance is shown only when age-appropriate."
+            "value": "Targeted light timing is withheld. It requires adult safety settings and at least three stable, recent nights in one known zone. Sleep guidance is shown only when age-appropriate."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gezielte Lichtzeiten werden zurückgehalten. Erforderlich sind Sicherheitsangaben für Erwachsene und mindestens drei stabile, aktuelle Nächte in einer bekannten Zeitzone. Schlaf- und Koffeinhinweise erscheinen nur altersgerecht."
+            "value": "Gezielte Lichtzeiten werden zurückgehalten. Erforderlich sind Sicherheitsangaben für Erwachsene und mindestens drei stabile, aktuelle Nächte in einer bekannten Zeitzone. Schlafhinweise erscheinen nur altersgerecht."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se omiten los horarios específicos de luz. Requieren ajustes de seguridad de adulto y al menos tres noches recientes y estables en una zona conocida. Solo se muestra orientación de sueño y cafeína apropiada para la edad."
+            "value": "Se omiten los horarios específicos de luz. Requieren ajustes de seguridad de adulto y al menos tres noches recientes y estables en una zona conocida. Solo se muestra orientación de sueño apropiada para la edad."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les horaires ciblés de lumière sont suspendus. Ils exigent des réglages de sécurité adultes et au moins trois nuits récentes et stables dans un fuseau connu. Les conseils de sommeil et de caféine ne sont affichés que s’ils conviennent à l’âge."
+            "value": "Les horaires ciblés de lumière sont suspendus. Ils exigent des réglages de sécurité adultes et au moins trois nuits récentes et stables dans un fuseau connu. Les conseils de sommeil ne sont affichés que s’ils conviennent à l’âge."
           }
         },
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Os horários específicos de luz são omitidos. Exigem definições de segurança de adulto e pelo menos três noites recentes e estáveis num fuso conhecido. A orientação de sono e cafeína só é apresentada quando adequada à idade."
+            "value": "Os horários específicos de luz são omitidos. Exigem definições de segurança de adulto e pelo menos três noites recentes e estáveis num fuso conhecido. A orientação de sono só é apresentada quando adequada à idade."
           }
         }
       }
@@ -3809,104 +3809,104 @@
         }
       }
     },
-    "No targeted phase shifting or caffeine encouragement for children, teenagers or an unconfirmed age. Younger children need an individual sleep plan with a parent and clinician.": {
+    "No targeted phase shifting for children, teenagers or an unconfirmed age. Younger children need an individual sleep plan with a parent and clinician.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No targeted phase shifting or caffeine encouragement for children, teenagers or an unconfirmed age. Younger children need an individual sleep plan with a parent and clinician."
+            "value": "No targeted phase shifting for children, teenagers or an unconfirmed age. Younger children need an individual sleep plan with a parent and clinician."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keine gezielte Phasenverschiebung oder Koffeinempfehlung für Kinder, Jugendliche oder bei unbestätigtem Alter. Jüngere Kinder benötigen einen individuellen Schlafplan mit Eltern und ärztlicher Begleitung."
+            "value": "Keine gezielte Phasenverschiebung für Kinder, Jugendliche oder bei unbestätigtem Alter. Jüngere Kinder benötigen einen individuellen Schlafplan mit Eltern und ärztlicher Begleitung."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se fomenta el cambio dirigido de fase ni la cafeína en niños, adolescentes o con edad sin confirmar. Los niños pequeños necesitan un plan individual con sus padres y un profesional sanitario."
+            "value": "No se fomenta el cambio dirigido de fase en niños, adolescentes o con edad sin confirmar. Los niños pequeños necesitan un plan individual con sus padres y un profesional sanitario."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucun décalage ciblé de phase ni encouragement à la caféine pour les enfants, adolescents ou si l’âge est inconnu. Les jeunes enfants ont besoin d’un programme individuel avec un parent et un professionnel de santé."
+            "value": "Aucun décalage ciblé de phase pour les enfants, adolescents ou si l’âge est inconnu. Les jeunes enfants ont besoin d’un programme individuel avec un parent et un professionnel de santé."
           }
         },
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Não há mudança dirigida de fase nem incentivo à cafeína para crianças, adolescentes ou com idade por confirmar. As crianças mais novas precisam de um plano individual com um progenitor e um profissional de saúde."
+            "value": "Não há mudança dirigida de fase para crianças, adolescentes ou com idade por confirmar. As crianças mais novas precisam de um plano individual com um progenitor e um profissional de saúde."
           }
         }
       }
     },
-    "Use smaller schedule changes and protect sleep. Consider medication, eye conditions, falls and caffeine sensitivity with a clinician; age does not establish a personal adaptation rate.": {
+    "Use smaller schedule changes and protect sleep. Consider medication, eye conditions, and falls with a clinician; age does not establish a personal adaptation rate.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use smaller schedule changes and protect sleep. Consider medication, eye conditions, falls and caffeine sensitivity with a clinician; age does not establish a personal adaptation rate."
+            "value": "Use smaller schedule changes and protect sleep. Consider medication, eye conditions, and falls with a clinician; age does not establish a personal adaptation rate."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kleinere Zeitänderungen wählen und Schlaf schützen. Medikamente, Augenprobleme, Sturzgefahr und Koffeinempfindlichkeit ärztlich besprechen; das Alter bestimmt keine persönliche Anpassungsrate."
+            "value": "Kleinere Zeitänderungen wählen und Schlaf schützen. Medikamente, Augenprobleme und Sturzgefahr ärztlich besprechen; das Alter bestimmt keine persönliche Anpassungsrate."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Usa cambios menores y protege el sueño. Consulta medicación, afecciones oculares, caídas y sensibilidad a la cafeína; la edad no determina una velocidad personal de adaptación."
+            "value": "Usa cambios menores y protege el sueño. Consulta medicación, afecciones oculares y caídas; la edad no determina una velocidad personal de adaptación."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Privilégiez de petits changements et préservez le sommeil. Discutez médicaments, yeux, chutes et sensibilité à la caféine avec un professionnel ; l’âge ne détermine pas une vitesse personnelle d’adaptation."
+            "value": "Privilégiez de petits changements et préservez le sommeil. Discutez médicaments, yeux et chutes avec un professionnel ; l’âge ne détermine pas une vitesse personnelle d’adaptation."
           }
         },
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use alterações menores e proteja o sono. Discuta medicação, problemas oculares, quedas e sensibilidade à cafeína com um profissional; a idade não determina uma velocidade pessoal de adaptação."
+            "value": "Use alterações menores e proteja o sono. Discuta medicação, problemas oculares e quedas com um profissional; a idade não determina uma velocidade pessoal de adaptação."
           }
         }
       }
     },
-    "For children under 13, only ticket times and user-selected rests are supported. Sleep needs vary widely; no automatic sleep, light or caffeine schedule is prescribed.": {
+    "For children under 13, only ticket times and user-selected rests are supported. Sleep needs vary widely; no automatic sleep or light schedule is prescribed.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "For children under 13, only ticket times and user-selected rests are supported. Sleep needs vary widely; no automatic sleep, light or caffeine schedule is prescribed."
+            "value": "For children under 13, only ticket times and user-selected rests are supported. Sleep needs vary widely; no automatic sleep or light schedule is prescribed."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Für Kinder unter 13 werden nur Ticketzeiten und selbst gewählte Ruhezeiten unterstützt. Der Schlafbedarf variiert stark; es gibt keinen automatischen Schlaf-, Licht- oder Koffeinplan."
+            "value": "Für Kinder unter 13 werden nur Ticketzeiten und selbst gewählte Ruhezeiten unterstützt. Der Schlafbedarf variiert stark; es gibt keinen automatischen Schlaf- oder Lichtplan."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para menores de 13 años solo se admiten horarios de billetes y descansos elegidos. Las necesidades de sueño varían mucho; no se prescribe un plan automático de sueño, luz ni cafeína."
+            "value": "Para menores de 13 años solo se admiten horarios de billetes y descansos elegidos. Las necesidades de sueño varían mucho; no se prescribe un plan automático de sueño ni luz."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pour les moins de 13 ans, seuls les horaires des billets et les repos choisis sont pris en charge. Les besoins de sommeil varient beaucoup ; aucun programme automatique de sommeil, lumière ou caféine n’est prescrit."
+            "value": "Pour les moins de 13 ans, seuls les horaires des billets et les repos choisis sont pris en charge. Les besoins de sommeil varient beaucoup ; aucun programme automatique de sommeil ou lumière n’est prescrit."
           }
         },
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para menores de 13 anos só são suportados os horários dos bilhetes e descansos escolhidos. As necessidades de sono variam muito; não é prescrito um plano automático de sono, luz ou cafeína."
+            "value": "Para menores de 13 anos só são suportados os horários dos bilhetes e descansos escolhidos. As necessidades de sono variam muito; não é prescrito um plano automático de sono ou luz."
           }
         }
       }
@@ -3979,36 +3979,36 @@
         }
       }
     },
-    "With this off, sleep changes stay within 30 minutes per day and targeted light and caffeine encouragement are withheld.": {
+    "With this off, sleep changes stay within 30 minutes per day and targeted light is withheld.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "With this off, sleep changes stay within 30 minutes per day and targeted light and caffeine encouragement are withheld."
+            "value": "With this off, sleep changes stay within 30 minutes per day and targeted light is withheld."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bei ausgeschalteter Option bleiben Schlafänderungen innerhalb von 30 Minuten täglich; gezielte Lichtzeiten und Koffeinempfehlungen entfallen."
+            "value": "Bei ausgeschalteter Option bleiben Schlafänderungen innerhalb von 30 Minuten täglich; gezielte Lichtzeiten entfallen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Con esta opción desactivada, el sueño cambia como máximo 30 minutos al día y se omiten la luz dirigida y el fomento de cafeína."
+            "value": "Con esta opción desactivada, el sueño cambia como máximo 30 minutos al día y se omite la luz dirigida."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lorsque cette option est désactivée, les changements de sommeil restent limités à 30 minutes par jour, sans lumière ciblée ni encouragement à la caféine."
+            "value": "Lorsque cette option est désactivée, les changements de sommeil restent limités à 30 minutes par jour, sans lumière ciblée."
           }
         },
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Com esta opção desligada, as mudanças de sono ficam limitadas a 30 minutos por dia, sem luz dirigida nem incentivo à cafeína."
+            "value": "Com esta opção desligada, as mudanças de sono ficam limitadas a 30 minutos por dia, sem luz dirigida."
           }
         }
       }

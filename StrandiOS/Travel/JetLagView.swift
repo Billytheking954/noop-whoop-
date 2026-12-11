@@ -365,10 +365,10 @@ private struct JetLagPreferences: View {
                     }
                     if settings.ageGroup.supportsTimedLight {
                         Toggle(travelText("Enable approximate light timing", table: "JetLag"), isOn: Binding(get: { !settings.cautiousMode }, set: { settings.cautiousMode = !$0 }))
-                        Text(travelText("With this off, sleep changes stay within 30 minutes per day and targeted light and caffeine encouragement are withheld.", table: "JetLag"))
+                        Text(travelText("With this off, sleep changes stay within 30 minutes per day and targeted light is withheld.", table: "JetLag"))
                     }
                     Text(travelText("Leave light timing off with an uncertain sleep pattern, eye disease, bipolar disorder, photosensitive medication or clinician concerns. Only ordinary, comfortable daylight is suggested; no treatment lamp is prescribed.", table: "JetLag"))
-                    Text(travelText("The plan protects age-related minimum sleep opportunity and never recommends caffeine to minors or an unconfirmed age. It does not certify fitness to drive or treat a sleep disorder.", table: "JetLag"))
+                    Text(travelText("The plan protects age-related minimum sleep opportunity. It does not certify fitness to drive or treat a sleep disorder.", table: "JetLag"))
                 }
                 if let error { Text(verbatim: error) }
             }

@@ -80,19 +80,19 @@ public enum AdaptiveSchedule {
         let lightEligible = settings.ageGroup.supportsTimedLight && !settings.cautiousMode &&
             recent.count >= 3 && variability <= 90 && fresh && !missedLight && stableZone
         var notes = ["Experimental schedule; sleep timing is not a measured circadian phase. Follow tiredness and safety needs before the plan."]
-        if !lightEligible { notes.append("Targeted light timing is withheld. It requires adult safety settings and at least three stable, recent nights in one known zone. Sleep and caffeine guidance is shown only when age-appropriate.") }
+        if !lightEligible { notes.append("Targeted light timing is withheld. It requires adult safety settings and at least three stable, recent nights in one known zone. Sleep guidance is shown only when age-appropriate.") }
         if recent.contains(where: { $0.zoneIdentifier == nil }) {
             notes.append("Some recording time zones are unknown. Home time is used only for the habitual-time summary; no acquisition zone is reconstructed.")
         }
         if missedLight { notes.append("A recent light recommendation was skipped. Targeted light is paused for a day; new sleep records can inform the next schedule. Completing a recommendation is not treated as proof of adaptation.") }
         if settings.ageGroup == .child || settings.ageGroup == .teen || settings.ageGroup == .unknown {
-            notes.append("No targeted phase shifting or caffeine encouragement for children, teenagers or an unconfirmed age. Younger children need an individual sleep plan with a parent and clinician.")
+            notes.append("No targeted phase shifting for children, teenagers or an unconfirmed age. Younger children need an individual sleep plan with a parent and clinician.")
         }
         if settings.ageGroup == .olderAdult {
-            notes.append("Use smaller schedule changes and protect sleep. Consider medication, eye conditions, falls and caffeine sensitivity with a clinician; age does not establish a personal adaptation rate.")
+            notes.append("Use smaller schedule changes and protect sleep. Consider medication, eye conditions, and falls with a clinician; age does not establish a personal adaptation rate.")
         }
         if settings.ageGroup == .child {
-            notes.append("For children under 13, only ticket times and user-selected rests are supported. Sleep needs vary widely; no automatic sleep, light or caffeine schedule is prescribed.")
+            notes.append("For children under 13, only ticket times and user-selected rests are supported. Sleep needs vary widely; no automatic sleep or light schedule is prescribed.")
         }
         if settings.ageGroup == .unknown {
             notes.append("Confirm an age group in Travel preferences before automatic sleep guidance is enabled. Ticket times and user-selected rests remain available.")

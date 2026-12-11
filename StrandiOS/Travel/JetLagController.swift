@@ -105,7 +105,7 @@ final class JetLagController: ObservableObject {
                     candidate.sleeps = current.sleeps; candidate.history = current.history
                     candidate.feedback = current.feedback
                     // The engine separately checks its trajectory configuration. Reminder permission
-                    // or optional caffeine changes must not advance the proposed sleep schedule.
+                    // changes must not advance the proposed sleep schedule.
                     if current.itineraryData == candidate.itineraryData { candidate.plan = current.plan }
                     candidate.history += current.plan?.advice.filter { $0.start <= now } ?? []
                     var seen = Set<String>()

@@ -393,6 +393,7 @@ jobs:
               'stability_checkpoint':'a1969937639a79115bae3eee25ed4506c797e569'
           },sort_keys=True,indent=2)+'\n')
           print('Verified IPA:',name,'SHA256:',digest)
+          print('::notice title=Verified unsigned IPA::' + name + ' SHA256=' + digest + ' source=' + provenance['source_sha'])
           PY
       - name: Compare packaged identity against original Ryanbr v12 IPA
         run: |
