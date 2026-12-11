@@ -14,7 +14,11 @@ public struct TravelDayTimeline: Sendable {
         // A changed zone or flight-boundary split changes IDs. Retain the original history on disk,
         // but display only the authoritative replacement for an overlapping recommendation.
         let archived = history.filter { old in
-            !current.contains { $0.kind == old.kind && $0.start < old.end && old.start < $0.end }
+            !current.contains {
+                let samePurpose = $0.kind == old.kind ||
+                    ([TravelAdvice.Kind.sleep, .rest].contains($0.kind) && [.sleep, .rest].contains(old.kind))
+                return samePurpose && $0.start < old.end && old.start < $0.end
+            }
         }
         var byID = Dictionary(archived.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         for item in plan?.advice ?? [] { byID[item.id] = item }

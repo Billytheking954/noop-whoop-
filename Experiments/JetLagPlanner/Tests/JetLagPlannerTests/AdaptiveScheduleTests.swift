@@ -37,7 +37,9 @@ final class AdaptiveScheduleTests: XCTestCase {
             }
         }
         let oldZone = TravelAdvice(kind: .sleep, start: sleep[0].start, end: sleep[0].end, zoneIdentifier: "Pacific/Honolulu")
-        let display = TravelDayTimeline(timeline: journey, plan: plan, history: [oldZone], now: now)
+        let oldRest = TravelAdvice(kind: .rest, start: sleep[0].start, end: sleep[0].end, zoneIdentifier: sleep[0].zoneIdentifier)
+        let display = TravelDayTimeline(timeline: journey, plan: plan, history: [oldZone, oldRest], now: now)
+        XCTAssertFalse(display.advice.contains(oldRest), "Reclassified sleep must replace legacy rest without duplicate cards")
         XCTAssertFalse(display.advice.contains(oldZone), "Superseded clocks must not duplicate the current schedule")
         for reminder in TravelDelivery.reminders(plan: plan, now: now, otherPendingCount: 0) {
             XCTAssertEqual(reminder.fire, reminder.advice.start)

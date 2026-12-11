@@ -31,3 +31,10 @@ DST folds/gaps, date-line Today boundaries, archived caffeine hiding, legacy tim
 identical persisted/widget/reminder instants. Source hygiene and diff-scoped localization checks pass.
 Native iPhone compilation and hosted tests require the GitHub macOS runner; Linux package tests
 alone do not establish that the SwiftUI app builds or that notifications physically deliver.
+
+CI note: the generic app workflow's target-graph assertion rejects this experimental branch before
+compilation. The dedicated Jet Lag workflow also has a package preflight pinned to Build 444,
+while the integration base already changes protected files beyond that revision. These inherited
+gates are not relaxed here. The native simulator job is independent of those preflights. An initial
+localization failure for the new carryover label was fixed by explicitly naming the JetLag table;
+the diff-scoped localization check then passed against the PR parent.
