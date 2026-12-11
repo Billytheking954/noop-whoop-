@@ -73,7 +73,7 @@ jobs:
         run: python3 Tools/i18n_audit.py --ci "${NOOP_PUSH_BEFORE:-HEAD~1}"
 
   source-and-packages:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
@@ -135,7 +135,7 @@ jobs:
           done
 
   iphone-simulator:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
@@ -252,7 +252,7 @@ jobs:
 
   unsigned-iphone-ipa:
     needs: [derive-parity-metadata, source-and-packages, iphone-simulator, tools, android-build-and-test]
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
