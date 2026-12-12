@@ -135,19 +135,15 @@ struct Scored {
     let pred: [String]
     /// Full-grid arrays (including unscored epochs) — latency is a property of the hypnogram, not of the
     /// scored subset, so it is measured before masking.
-    let fullPred: [String]
+    let fullPred: [String?]
     let fullTruth: [String?]
 }
 
 func score(_ s: PSGSubject, using stage: (PSGSubject) -> [StageSegment]) -> Scored {
     let segs = stage(s)
     let pred = epochLabels(segs, start: s.start, end: s.end)
-    var t: [String] = [], p: [String] = []
-    for i in 0..<min(s.truth.count, pred.count) {
-        guard let tv = s.truth[i] else { continue }
-        t.append(tv); p.append(pred[i])
-    }
-    return Scored(subject: s, truth: t, pred: p, fullPred: pred, fullTruth: s.truth)
+    let paired = pairedStages(truth: s.truth, prediction: pred)
+    return Scored(subject: s, truth: paired.truth, pred: paired.pred, fullPred: pred, fullTruth: s.truth)
 }
 
 /// The SHIPPED stager — `StrandAnalytics.SleepStagerV2`, not the port.
@@ -159,7 +155,22 @@ func stageVariant(_ cfg: RecipeConfig) -> (PSGSubject) -> [StageSegment] {
                                  rr: [], resp: [], cfg: cfg) }
 }
 
-let shipped = subjects.map { score($0, using: stageShipped) }
+let shipped = subjects.map { score($0, using: stageShipped) }.filter { !$0.truth.isEmpty }
+guard !shipped.isEmpty else {
+    FileHandle.standardError.write(Data("No PSG-scored epoch has a prediction. Check heart_rate and motion inputs.\n".utf8))
+    exit(1)
+}
+
+// The variants change labels within the same epochs. Compare the same nights and timestamps.
+func scoreVariant(_ cfg: RecipeConfig) -> [Scored] {
+    let stage = stageVariant(cfg)
+    return shipped.map { baseline in
+        let row = score(baseline.subject, using: stage)
+        precondition(zip(row.fullPred, baseline.fullPred).allSatisfy { ($0 == nil) == ($1 == nil) },
+                     "Variant changed prediction coverage")
+        return row
+    }
+}
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────
 // Reporting helpers
@@ -225,12 +236,12 @@ if want("baseline") {
     ================================================================================
     3. SHIPPED SleepStagerV2 vs PSG TRUTH
     ================================================================================
-    Four-class agreement over every PSG-scored epoch. `SleepStagerV2` fits no parameters to data — every
-    coefficient is fixed a priori — so there is no train/test split to make here: the recipe sees each
-    subject exactly once and has never seen any of them. The leave-one-subject-out machinery in section 6
-    exists for the fitted comparison models, which do need it.
+    Agreement uses epochs with both a PSG label and a prediction. Missing predictions are excluded.
+    These data have been used for recipe evaluation before. This is a descriptive replay.
 
-    epochs scored     \(sh.conf.total)
+    nights compared   \(shipped.count) / \(subjects.count)
+    epochs compared   \(sh.conf.total) / \(totalScored)
+    unpredicted       \(totalScored - sh.conf.total) PSG-scored epochs
     accuracy          \(f(sh.accuracy * 100, 6, 2)) %
     Cohen's kappa     \(f(sh.kappa, 6, 3))   (per-subject mean \(f(mean(sh.subjectKappa), 6, 3)) ± \(f(sd(sh.subjectKappa), 5, 3)))
 
@@ -246,7 +257,7 @@ if want("baseline") {
     Kappa does not constrain them: PR #348 raised kappa on all three of its benchmarks and was reverted
     48 h later for re-scoring a healthy night from 6 % to 23 % awake.
 
-    stage        predicted %   truth %      bias pp   (pooled over all scored epochs)
+    stage        predicted %   truth %      bias pp   (pooled over paired epochs)
     """)
     for st in stageOrder {
         print("      \(st.padding(toLength: 10, withPad: " ", startingAt: 0))\(f(pooledPred[st]!, 10, 2))\(f(pooledTruth[st]!, 10, 2))\(f(pooledPred[st]! - pooledTruth[st]!, 12, 2))")
@@ -266,13 +277,43 @@ if want("baseline") {
       MAE (paired)    \(f(mae(zip(sh.latencyPairsPred, sh.latencyPairsTruth).map { $0 - $1 }), 10, 1))            min  (n = \(sh.latencyPairsPred.count))
     """)
 
+    // Predictions come from the product. Use the checked recipe port only to stratify motion.
+    var motion = [String: Confusion]()
+    var wakeErrors: [Double] = []
+    for row in shipped {
+        let s = row.subject
+        let features = V2Recipe.features(start: s.start, end: s.end, grav: s.grav, hr: s.hr, rr: [])
+        for feature in features {
+            let index = (feature.start - s.start) / 30
+            guard let ref = row.fullTruth[index], let pred = row.fullPred[index] else { continue }
+            let band = !feature.hasMotionEvidence ? "unavailable" :
+                (V2Recipe.motionQuiescent(feature, .shipped) ? "quiet" : "movement")
+            motion[band, default: Confusion()].add(ref: ref, pred: pred)
+        }
+        let actual = row.truth.filter { $0 == "wake" }.count
+        let predicted = row.pred.filter { $0 == "wake" }.count
+        wakeErrors.append(Double(predicted - actual) * epochSeconds / 60)
+    }
+    precondition(motion.values.reduce(0) { $0 + $1.total } == sh.conf.total,
+                 "Motion and prediction coverage differ")
+    print("    WAKE on paired epochs by motion evidence")
+    print("    motion             epochs   PSG wake   precision   recall")
+    for key in ["quiet", "movement", "unavailable"] {
+        guard let bucket = motion[key] else { continue }
+        let result = bucket.prf("wake")
+        print("    \(key.padding(toLength: 16, withPad: " ", startingAt: 0))"
+            + "\(f(Double(bucket.total), 9, 0)) \(f(Double(result.support), 9, 0))"
+            + "\(f(result.precision, 12, 3)) \(f(result.recall, 8, 3))")
+    }
+    print("    Wake minutes per night, predicted minus PSG, mean \(f(mean(wakeErrors)))   MAE \(f(mae(wakeErrors)))")
+
     // A harness that replaces a deleted one has to say whether it is the same instrument. These are the
     // figures the previous harness reported on this dataset. They are printed as a self-check, NOT as a
     // target: nothing in this tool is tuned to hit them, and where they disagree the disagreement is the
     // finding. See `Variants.preNine30Guard` for what explains the prediction-side gap.
     let ref: [(String, Double, Double, Int)] = [
         ("subjects", Double(subjects.count), 31, 0),
-        ("PSG-scored epochs", Double(sh.conf.total), 26773, 0),
+        ("PSG-scored epochs", Double(totalScored), 26773, 0),
         ("kappa (4-class)", sh.kappa, 0.349, 3),
         ("REM F1", sh.conf.prf("rem").f1, 0.515, 3),
         ("REM % of night", sh.predPct["rem"]!, 20.8, 2),
@@ -312,8 +353,8 @@ if want("strata") {
     Subjects split into terciles by SCORED night length.
     """)
     let sortedRows = shipped.sorted { $0.subject.scoredMinutes < $1.subject.scoredMinutes }
-    let third = max(1, sortedRows.count / 3)
-    let strata: [(String, [Scored])] = [
+    let third = sortedRows.count / 3
+    let strata: [(String, [Scored])] = third == 0 ? [("all", sortedRows)] : [
         ("short", Array(sortedRows.prefix(third))),
         ("mid", Array(sortedRows.dropFirst(third).dropLast(sortedRows.count - 2 * third))),
         ("long", Array(sortedRows.suffix(sortedRows.count - 2 * third))),
@@ -450,7 +491,7 @@ if want("variants") {
     for v in Variants.all {
         let rows = v.name.hasPrefix("incumbent")
             ? shipped
-            : subjects.map { score($0, using: stageVariant(v.config)) }
+            : scoreVariant(v.config)
         let s = summarise(rows)
         let p = pooledPct(rows) { $0.pred }, t = pooledPct(rows) { $0.truth }
         let latMae = mae(zip(s.latencyPairsPred, s.latencyPairsTruth).map { $0 - $1 })
@@ -499,7 +540,7 @@ if want("priors") {
     let base = perSubject(shipped)
     print("    variant                     mean κ  better κ   mean|bias| wake  deep   REM  light   better |bias| wake deep  REM light")
     for v in [Variants.incumbent, Variants.deepPriorBefore, Variants.p348Priors] {
-        let rows = v.name.hasPrefix("incumbent") ? shipped : subjects.map { score($0, using: stageVariant(v.config)) }
+        let rows = v.name.hasPrefix("incumbent") ? shipped : scoreVariant(v.config)
         let ps = perSubject(rows)
         let n = ps.count
         let kBetter = zip(ps, base).filter { $0.0.kappa > $0.1.kappa }.count

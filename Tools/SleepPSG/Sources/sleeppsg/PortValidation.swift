@@ -277,10 +277,12 @@ enum PortValidation {
                 var epochs = 0, matching = 0
                 var divs: [Divergence] = []
                 for i in 0..<min(a.count, b.count) {
+                    // Joint gaps carry no label to compare. A one-sided gap is a divergence.
+                    if a[i] == nil && b[i] == nil { continue }
                     epochs += 1
                     if a[i] == b[i] { matching += 1 }
                     else if divs.count < 20 {
-                        divs.append(Divergence(night: n.name, epochIndex: i, shipped: a[i], port: b[i]))
+                        divs.append(Divergence(night: n.name, epochIndex: i, shipped: a[i] ?? "unobserved", port: b[i] ?? "unobserved"))
                     }
                 }
                 if a.count != b.count {

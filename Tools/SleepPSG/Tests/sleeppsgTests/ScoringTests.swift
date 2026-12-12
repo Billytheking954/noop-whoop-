@@ -125,6 +125,27 @@ final class ScoringTests: XCTestCase {
                        ["wake", "wake", "light", "light", "light", "rem"])
     }
 
+    func testGapsDoNotBecomeWakeOrCarryForwardTheLastStage() {
+        let segments = [StageSegment(start: 30, end: 60, stage: "light"),
+                        StageSegment(start: 90, end: 120, stage: "rem")]
+        let grid: [String?] = epochLabels(segments, start: 0, end: 150)
+        XCTAssertEqual(grid, [nil, "light", nil, "rem", nil])
+        XCTAssertEqual(firstRemLatencyMinutes(grid), 1)
+        let empty: [String?] = epochLabels([], start: 0, end: 90)
+        XCTAssertEqual(empty, [nil, nil, nil])
+    }
+
+    func testScoringMasksBothSidesAtTheSameClockPosition() {
+        let reference: [String?] = ["wake", "light", nil, "wake", "deep", "rem"]
+        let prediction: [String?] = [nil, "rem", "wake", "wake", nil, nil]
+        let paired = pairedStages(truth: reference, prediction: prediction)
+        XCTAssertEqual(paired.truth, ["light", "wake"])
+        XCTAssertEqual(paired.pred, ["rem", "wake"])
+        XCTAssertEqual(confusion(ref: paired.truth, pred: paired.pred).total, 2)
+        let absent = pairedStages(truth: reference, prediction: Array(repeating: nil, count: reference.count))
+        XCTAssertTrue(absent.truth.isEmpty && absent.pred.isEmpty)
+    }
+
     // MARK: - Descriptive statistics
 
     func testPearsonAndSpearmanOnAMonotoneButCurvedRelation() {

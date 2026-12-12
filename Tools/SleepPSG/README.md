@@ -1,5 +1,7 @@
 # SleepPSG — scoring `SleepStagerV2` against polysomnography
 
+> **December 2026 coverage correction.** Use the [updated replay and limitations](../../docs/audits/RESUME-461.md#additional-validation-after-the-product-push) for current figures. The original results below are historical. The tool now compares only epochs with both a PSG label and a prediction, reports coverage and retains gaps for clock-time latency.
+
 `Tools/SleepBench` replays NOOP's sleep stagers against the references a wearer's own database happens to
 carry: their manual restages, the strap's band `sleep_state`, Apple Health. Every one of those is either the
 recipe's own output handed back to it, or another vendor's black box. None of them is truth, and the sleep

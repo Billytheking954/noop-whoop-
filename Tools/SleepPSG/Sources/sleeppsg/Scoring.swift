@@ -21,23 +21,28 @@ func epochCount(start: Int, end: Int) -> Int {
     max(1, Int(ceil(Double(end - start) / epochSeconds)))
 }
 
-/// Expand a `[StageSegment]` tiling into a per-epoch label array on the 30 s grid, taking each epoch's
-/// label from the segment covering its START instant — the same convention `SleepBench` uses.
-func epochLabels(_ stages: [StageSegment], start: Int, end: Int) -> [String] {
-    let n = epochCount(start: start, end: end)
-    var out = [String](repeating: "wake", count: n)
-    guard !stages.isEmpty else { return out }
+/// Keep a slot for every 30-second epoch. A gap carries no stage, even if it follows REM.
+func epochLabels(_ stages: [StageSegment], start: Int, end: Int) -> [String?] {
     let sorted = stages.sorted { $0.start < $1.start }
     var si = 0
-    for i in 0..<n {
+    return (0..<epochCount(start: start, end: end)).map { i -> String? in
         let t = start + Int(Double(i) * epochSeconds)
-        while si + 1 < sorted.count && sorted[si].end <= t { si += 1 }
-        let seg = sorted[si]
-        if seg.start <= t && t < seg.end { out[i] = seg.stage }
-        else if let hit = sorted.first(where: { $0.start <= t && t < $0.end }) { out[i] = hit.stage }
-        else if t >= sorted[sorted.count - 1].end { out[i] = sorted[sorted.count - 1].stage }
+        while si < sorted.count && sorted[si].end <= t { si += 1 }
+        guard si < sorted.count, sorted[si].start <= t else { return nil }
+        return sorted[si].stage
     }
-    return out
+}
+
+/// Pair by clock position before removing unscored PSG or unobserved sensor intervals.
+func pairedStages(truth: [String?], prediction: [String?]) -> (truth: [String], pred: [String]) {
+    precondition(truth.count == prediction.count)
+    var t: [String] = [], p: [String] = []
+    for (ref, predicted) in zip(truth, prediction) {
+        guard let ref, let predicted else { continue }
+        t.append(ref)
+        p.append(predicted)
+    }
+    return (t, p)
 }
 
 // MARK: - Stage-fraction calibration
