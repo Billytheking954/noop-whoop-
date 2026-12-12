@@ -321,13 +321,11 @@ struct SleepView: View {
                     // re-detect doesn't bring it back, then re-score + refresh exactly like an edit. (#68)
                     // #65: the returned snapshot lets the user UNDO within a few seconds. It restores the
                     // deleted row into its ORIGINAL namespace and lifts the tombstone.
-                    let snapshot = await repo.deleteSleepSession(detectedStartTs: edit.detectedStartTs,
-                                                                 endTs: edit.wakeTs)
+                    guard let snapshot = await repo.deleteSleepSession(session: edit.session) else { return }
                     await intelligence.analyzeRecent()
                     await repo.refresh()
-                    // `edit.bedTs` is the effective (displayed) onset, so the banner shows the same clock
-                    // time the user saw for this night.
-                    if let snapshot { presentSleepUndo(snapshot, displayStart: edit.bedTs, windowEnd: edit.wakeTs) }
+                    presentSleepUndo(snapshot, displayStart: snapshot.session.effectiveStartTs,
+                                     windowEnd: snapshot.session.endTs)
                 })
             }
             // Manually add a missed nap (#508): same picker, but the chosen window is staged from raw and
@@ -411,7 +409,7 @@ struct SleepView: View {
     /// tombstone, re-score, then dismiss the banner.
     private func undoSleepDelete(_ banner: SleepUndoBanner) async {
         sleepUndoTask?.cancel()
-        await repo.undoDeleteSleepSession(banner.snapshot)
+        guard await repo.undoDeleteSleepSession(banner.snapshot) else { return }
         await intelligence.analyzeRecent()
         await repo.refresh()
         await MainActor.run { withAnimation(.easeOut(duration: 0.2)) { sleepUndo = nil } }

@@ -104,24 +104,12 @@ struct RepositoryFreshness: Equatable, Sendable {
     static let empty = RepositoryFreshness()
 }
 
-/// What `deleteSleepSession` hands back so a transient UNDO can restore the night (#65). Carries the
-/// deleted row VERBATIM (stagesJSON, motion via the row's own fields, `userEdited`, the effective onset)
-/// plus the deviceId of the namespace that OWNED it (computed vs imported), so undo re-inserts it exactly
-/// where it came from. A `userEdited` night restored into computed keeps its flag and is not re-scored
-/// as a detected twin.
+/// Exact store snapshot and whether this operation owns a newly written dismissal marker.
 struct SleepDeletionSnapshot: Equatable {
-    let session: CachedSleepSession
-    let ownerDeviceId: String
-    /// The night's wake span used in the tombstone token (== `session.endTs`).
-    let endTs: Int
-    /// The per-epoch Deep Timeline motion series (`motionJSON`), captured at delete time. Not carried on
-    /// `CachedSleepSession`, so undo must re-persist it after the upsert or a `userEdited` night's motion
-    /// track vanishes (a detected night self-heals via `analyzeRecent`; a hand-edited one is never
-    /// re-detected). nil when the column was NULL. (#65 Android parity.)
-    var motion: [Double]?
-    /// The per-epoch banked band sleep-state series (`sleepStateJSON`), captured at delete time. Same
-    /// reason as `motion`: undo re-persists it so a `userEdited` night keeps its Band Sleep State track.
-    var sleepState: [Int]?
+    let record: SleepDeletionRecord
+    let addedTombstone: Bool
+    var session: CachedSleepSession { record.session }
+    var ownerDeviceId: String { record.ownerDeviceId }
 }
 
 /// Read model over the on-device WhoopStore. Opens its own handle (WAL + busy-timeout makes the
@@ -163,9 +151,11 @@ final class Repository: ObservableObject {
         computedDeviceId == canonicalComputedId ? [computedDeviceId] : [computedDeviceId, canonicalComputedId]
     }
 
-    /// Writable sleep sources include both the active and canonical namespaces after a re-add.
-    /// Legacy rows without a source id keep the computed-first lookup order.
-    private var sleepOwnerIds: [String] { computedReadIds + importedReadIds }
+    // Use the same registered/retained sources as allSleepSessions.
+    private func sleepOwnerIds(store: WhoopStore) -> [String] {
+        rawComputedReadIds(store: store) + rawPhysiologyReadIds(store: store)
+    }
+    private var sleepDeleteInFlight = false
 
     /// True when the ACTIVE strap is an Oura ring, resolved from its registry id prefix against the canonical
     /// brand table (`DeviceBrandCatalog.idPrefix`) rather than an ad-hoc "oura" literal. The device registry
@@ -1643,12 +1633,13 @@ final class Repository: ObservableObject {
         // `analyzeRecent` (see `selfHealEditedStages`), which re-derives the real stages once raw lands.
         // Stored minute totals already reflect previous corrections. Only the database key
         // stays at the detected onset. Reapplying that first delta would trim the night twice.
-        let stagesJSON = await restageFromRaw(start: safeStartTs, end: safeEndTs)
+        let rawOwner = session.deviceId.map { $0.hasSuffix("-noop") ? String($0.dropLast(5)) : $0 }
+        let stagesJSON = await restageFromRaw(start: safeStartTs, end: safeEndTs, rawDeviceId: rawOwner)
             ?? SleepWindowReclip.reclip(stagesJSON: session.stagesJSON, sessionStart: session.effectiveStartTs,
                                         oldEnd: session.endTs, newStart: safeStartTs, newEnd: safeEndTs)
         // Resolve after staging, since the active strap can change during a read. Never redirect
         // an edit to a different source when the selected row or its device has disappeared.
-        for ownerDeviceId in sleepOwnerIds where session.deviceId == nil || session.deviceId == ownerDeviceId {
+        for ownerDeviceId in sleepOwnerIds(store: store) where session.deviceId == nil || session.deviceId == ownerDeviceId {
             let changed = (try? await store.applySleepEdit(
                 deviceId: ownerDeviceId, detectedStartTs: session.startTs,
                 newStartTs: safeStartTs, newEndTs: safeEndTs, stagesJSON: stagesJSON)) ?? 0
@@ -1657,104 +1648,70 @@ final class Repository: ObservableObject {
         await refresh()
     }
 
-    /// Delete ONE sleep session: the `editSleepTimes` path minus the re-stage/re-insert, so the user can
-    /// clear a misread or spurious night and the day recomputes as if it were never recorded (#68; Android
-    /// parity `WhoopRepository.deleteSleepSession`). `detectedStartTs` is the immutable detected key
-    /// (`startTs`); `endTs` is the night's span, recorded in the tombstone so the engine's overlap test
-    /// suppresses a re-detected onset that drifts second-to-second.
-    ///
-    /// Two durable effects, mirroring the workout-dismiss path:
-    ///  1. delete the row from whichever namespace OWNS it: try the computed source first, fall back to
-    ///     the imported `deviceId` only when no computed row matched, exactly as `editSleepTimes` applies
-    ///     its edit (the merged session list carries no source deviceId, so we resolve the owner here and
-    ///     never delete a coincidental same-startTs row in the other namespace);
-    ///  2. persist a `dismissedSleep` span in UserDefaults so the next `analyzeRecent` re-detection doesn't
-    ///     simply regenerate the night: the engine's sleep guard now skips any re-detected session
-    ///     overlapping a dismissed span (just as the dismissed-WORKOUT spans hide a re-derived bout).
-    /// Refreshes so the hero re-reads without the deleted night immediately.
-    /// Returns the snapshot needed to UNDO the delete (the deleted row + which namespace owned it), or nil
-    /// when no row matched. #65: a DETECTED night is tombstoned so `analyzeRecent` does not silently
-    /// re-detect + re-insert it; a user-created/edited (`userEdited`) night is deleted WITHOUT a tombstone
-    /// (it is never re-detected, so it needs no suppression). The undo re-inserts the snapshot into its
-    /// ORIGINAL namespace and lifts the tombstone.
+    /// Delete exactly the selected persisted owner/key. Unknown or stale selections fail closed.
+    /// Write a detected-night tombstone before the conditional delete (#1008); a failed delete
+    /// rolls back only a marker created by this operation. No snapshot means no successful delete.
     @discardableResult
-    func deleteSleepSession(detectedStartTs: Int, endTs: Int) async -> SleepDeletionSnapshot? {
-        guard let store = await ensureStore() else { return nil }
-        // Snapshot the owning row BEFORE deleting, resolving the owner exactly as the delete does below:
-        // computed source first, imported deviceId as the fallback. A one-second-wide window around the
-        // immutable detected key uniquely identifies the row (the key never moves).
-        let snapshot = await ownedSleepRowSnapshot(store: store, detectedStartTs: detectedStartTs)
-        // Record the durable tombstone ONLY for a DETECTED night. A `userEdited` row (a hand-corrected
-        // night or a manually-added nap) is never re-detected, so suppressing its window would needlessly
-        // block a real future night that happens to overlap it.
-        if DismissedSleepSpans.writesTombstoneOnDelete(userEdited: snapshot?.session.userEdited ?? false) {
-            dismissedSleepSpans = DismissedSleepSpans.adding(startTs: detectedStartTs, endTs: endTs,
-                                                             to: dismissedSleepSpans)
-        }
-        // Delete from the same union of possible owners the Sleep tab reads from, first match wins —
-        // so a night under the canonical source (post strap re-add) is actually removed, not no-op'd.
-        for ownerDeviceId in sleepOwnerIds {
-            let deleted = (try? await store.deleteSleepSession(
-                deviceId: ownerDeviceId, startTs: detectedStartTs)) ?? 0
-            if deleted > 0 { break }
-        }
-        await refresh()
-        return snapshot
-    }
-
-    /// Undo a `deleteSleepSession` (#65): lift the tombstone and restore the deleted row into its ORIGINAL
-    /// owning namespace (computed vs imported), preserving `userEdited` so the next `analyzeRecent` does
-    /// NOT treat a hand-corrected night as a fresh detected twin. Single-level and transient: the Sleep
-    /// screen's undo banner calls this within a few seconds. Idempotent: a snapshot with no tombstone
-    /// (a `userEdited` delete) still restores the row.
-    func undoDeleteSleepSession(_ snapshot: SleepDeletionSnapshot) async {
-        guard let store = await ensureStore() else { return }
-        // Lift the tombstone so the restored night is not immediately re-suppressed on the next pass.
-        dismissedSleepSpans = DismissedSleepSpans.removing(startTs: snapshot.session.startTs,
-                                                           endTs: snapshot.endTs, from: dismissedSleepSpans)
-        // Restore into the SAME namespace that owned it. upsertSleepSessions preserves userEdited.
-        _ = try? await store.upsertSleepSessions([snapshot.session], deviceId: snapshot.ownerDeviceId)
-        // Re-persist the per-epoch motion + band-state series the delete dropped (they're not carried on
-        // CachedSleepSession). Must run AFTER the upsert (both are UPDATEs keyed on (deviceId, startTs)),
-        // so a userEdited night keeps its Deep Timeline motion + Band Sleep State tracks (Android parity).
-        // A nil series persists the empty array, which the store maps to NULL (absent stays absent).
-        _ = try? await store.persistSessionMotion(deviceId: snapshot.ownerDeviceId,
-                                                  sessionStart: snapshot.session.startTs,
-                                                  motionEpochs: snapshot.motion ?? [])
-        _ = try? await store.persistSessionSleepState(deviceId: snapshot.ownerDeviceId,
-                                                     sessionStart: snapshot.session.startTs,
-                                                     states: snapshot.sleepState ?? [])
-        await refresh()
-    }
-
-    /// Read the single owned sleep row for `detectedStartTs`, resolving the namespace exactly as
-    /// `deleteSleepSession` does (computed first, imported fallback). Returns the row plus the owning
-    /// deviceId so undo can restore it into that same namespace.
-    private func ownedSleepRowSnapshot(store: WhoopStore, detectedStartTs: Int) async -> SleepDeletionSnapshot? {
-        func row(_ deviceId: String) async -> CachedSleepSession? {
-            let rows = (try? await store.sleepSessions(deviceId: deviceId,
-                                                       from: detectedStartTs, to: detectedStartTs,
-                                                       limit: 4)) ?? []
-            return rows.first { $0.startTs == detectedStartTs }
-        }
-        // Capture the per-epoch motion + band-state series alongside the row (they live in the same
-        // sleepSession row but NOT on CachedSleepSession), so undo can re-persist them after the upsert.
-        // Deleting the row drops those columns, so without this a userEdited night's Deep Timeline motion
-        // + Band Sleep State tracks vanish on undo (Android preserves them). (#65 parity.)
-        func snapshot(_ session: CachedSleepSession, owner: String) async -> SleepDeletionSnapshot {
-            let motion = try? await store.sessionMotion(deviceId: owner, sessionStart: detectedStartTs)
-            let sleepState = try? await store.sessionSleepState(deviceId: owner, sessionStart: detectedStartTs)
-            return SleepDeletionSnapshot(session: session, ownerDeviceId: owner, endTs: session.endTs,
-                                         motion: motion ?? nil, sleepState: sleepState ?? nil)
-        }
-        // Same owner union as the edit/delete paths, so the undo snapshot records the row's REAL owner
-        // (including the canonical source) instead of guessing computed-or-active.
-        for ownerDeviceId in sleepOwnerIds {
-            if let session = await row(ownerDeviceId) {
-                return await snapshot(session, owner: ownerDeviceId)
+    func deleteSleepSession(session: CachedSleepSession) async -> SleepDeletionSnapshot? {
+        guard !sleepDeleteInFlight else { return nil }
+        sleepDeleteInFlight = true
+        defer { sleepDeleteInFlight = false }
+        guard let store = await ensureStore(), let owner = session.deviceId,
+              sleepOwnerIds(store: store).contains(owner) else { return nil }
+        do {
+            guard let record = try await store.sleepDeletionRecord(deviceId: owner, startTs: session.startTs),
+                  record.session == session else { return nil }
+            let token = DismissedSleepSpans.token(startTs: session.startTs, endTs: session.endTs)
+            let previous = dismissedSleepSpans
+            let addsMarker = DismissedSleepSpans.writesTombstoneOnDelete(userEdited: session.userEdited)
+                && !previous.contains(token)
+            if addsMarker {
+                // Do not evict older markers until the deletion has actually succeeded.
+                let capped = DismissedSleepSpans.adding(startTs: session.startTs, endTs: session.endTs, to: previous)
+                guard capped.contains(token) else { return nil }
+                dismissedSleepSpans = previous + [token]
             }
+            let deleted: Bool
+            do { deleted = try await store.deleteSleepSessionIfUnchanged(record) }
+            catch { deleted = false }
+            guard deleted else {
+                if addsMarker {
+                    dismissedSleepSpans = dismissedSleepSpans.filter { $0 != token }
+                }
+                return nil
+            }
+            if addsMarker, dismissedSleepSpans.contains(token) {
+                dismissedSleepSpans = DismissedSleepSpans.adding(
+                    startTs: session.startTs, endTs: session.endTs,
+                    to: dismissedSleepSpans.filter { $0 != token })
+            }
+            await refresh()
+            return SleepDeletionSnapshot(record: record, addedTombstone: addsMarker)
+        } catch {
+            return nil
         }
-        return nil
+    }
+
+    /// Restore the complete row atomically before lifting only this delete's marker.
+    /// If another writer has replaced the key, leave both the replacement and marker untouched.
+    @discardableResult
+    func undoDeleteSleepSession(_ snapshot: SleepDeletionSnapshot) async -> Bool {
+        guard !sleepDeleteInFlight else { return false }
+        sleepDeleteInFlight = true
+        defer { sleepDeleteInFlight = false }
+        guard let store = await ensureStore() else { return false }
+        do {
+            guard try await store.restoreDeletedSleepSession(snapshot.record) else { return false }
+            if snapshot.addedTombstone {
+                dismissedSleepSpans = DismissedSleepSpans.removing(startTs: snapshot.session.startTs,
+                                                                  endTs: snapshot.session.endTs,
+                                                                  from: dismissedSleepSpans)
+            }
+            await refresh()
+            return true
+        } catch {
+            return false
+        }
     }
 
     /// Durable "user deleted this night" tombstones as "startTs:endTs" strings, persisted in UserDefaults
@@ -1845,26 +1802,27 @@ final class Repository: ObservableObject {
     /// Extracted from `editSleepTimes` so the post-sync self-heal reuses the exact density gate +
     /// staging. Stages OFF the main actor , Repository is `@MainActor` and a multi-hour window is tens of
     /// thousands of samples, which would otherwise freeze the UI.
-    private func restageFromRaw(start: Int, end: Int) async -> String? {
+    private func restageFromRaw(start: Int, end: Int, rawDeviceId: String? = nil) async -> String? {
         guard let store = await ensureStore() else { return nil }
+        let source = rawDeviceId ?? deviceId
         let lo = start - 3_600, hi = end + 3_600
-        let grav = (try? await store.gravitySamples(deviceId: deviceId, from: lo, to: hi, limit: 200_000)) ?? []
+        let grav = (try? await store.gravitySamples(deviceId: source, from: lo, to: hi, limit: 200_000)) ?? []
         let inWindowGravity = grav.lazy.filter { $0.ts >= start && $0.ts <= end }.count
         let windowSeconds = max(1, end - start)
         guard inWindowGravity >= max(20, windowSeconds / 120) else { return nil }
-        let hr = (try? await store.hrSamples(deviceId: deviceId, from: lo, to: hi, limit: 200_000)) ?? []
-        let rr = (try? await store.rrIntervals(deviceId: deviceId, from: lo, to: hi, limit: 200_000)) ?? []
+        let hr = (try? await store.hrSamples(deviceId: source, from: lo, to: hi, limit: 200_000)) ?? []
+        let rr = (try? await store.rrIntervals(deviceId: source, from: lo, to: hi, limit: 200_000)) ?? []
         // Same provenance refusal as the nightly scan (`IntelligenceEngine`): an Oura ring's respiration
         // rows are its own per-window RATE stored as instrumentation, not the ~1 Hz raw ADC waveform this
         // stager reads, so they never reach a re-stage either. See `OuraRespScale.forScoring`.
         let resp = OuraRespScale.forScoring(
-            (try? await store.respSamples(deviceId: deviceId, from: lo, to: hi, limit: 200_000)) ?? [],
-            deviceId: deviceId)
+            (try? await store.respSamples(deviceId: source, from: lo, to: hi, limit: 200_000)) ?? [],
+            deviceId: source)
         // Read only when the refinement below might actually use it (see `useMotionAwareWake`) — a plain
         // read cost, but no point paying it on the (default) off path.
         let useMotionAwareWake = PuffinExperiment.motionAwareWakeEnabled
         let steps = useMotionAwareWake
-            ? ((try? await store.stepSamples(deviceId: deviceId, from: lo, to: hi, limit: 200_000)) ?? [])
+            ? ((try? await store.stepSamples(deviceId: source, from: lo, to: hi, limit: 200_000)) ?? [])
             : []
         // Which staging engine re-stages this window (Settings → Experimental · Sleep staging). The flag is
         // **default ON** (#277 promoted V2 over V1; #351 extended it to every strap family), so unless the

@@ -71,6 +71,98 @@ final class SleepImportedTimelineTests: XCTestCase {
         XCTAssertEqual(afterRemoval, original)
     }
 
+    @MainActor
+    func testSameOnsetDeleteAndUndoAreBoundToSelectedOwner() async throws {
+        let key = Repository.dismissedSleepDefaultsKey
+        let defaults = UserDefaults.standard
+        let previous = defaults.object(forKey: key)
+        defer { if let previous { defaults.set(previous, forKey: key) } else { defaults.removeObject(forKey: key) } }
+        let store = try await WhoopStore.inMemory()
+        let imported = "my-whoop", computed = imported + "-noop"
+        let start = 1_700_000_000, end = start + 28_800
+        let marker = DismissedSleepSpans.token(startTs: start, endTs: end)
+        let otherMarker = DismissedSleepSpans.token(startTs: start - 86_400, endTs: end - 86_400)
+        defaults.set([otherMarker], forKey: key)
+        for id in [imported, computed] {
+            try await store.upsertDevice(id: id, mac: nil, name: "WHOOP")
+            let row = CachedSleepSession(startTs: start, endTs: end, efficiency: 0.8,
+                                         restingHr: 52, avgHrv: 60,
+                                         stagesJSON: id == imported ? #"{"light":420,"awake":60}"# : nil,
+                                         userEdited: id == computed,
+                                         startTsAdjusted: id == computed ? start + 60 : nil)
+            _ = try await store.upsertSleepSessions([row], deviceId: id)
+            _ = try await store.persistSessionMotion(deviceId: id, sessionStart: start, motionEpochs: [0.1, 0.3])
+            _ = try await store.persistSessionSleepState(deviceId: id, sessionStart: start, states: [1, 3])
+        }
+        let repo = Repository(deviceId: imported, store: store)
+        func record(_ id: String) async throws -> SleepDeletionRecord? {
+            try await store.sleepDeletionRecord(deviceId: id, startTs: start)
+        }
+        let importedRecord = try await record(imported)
+        let computedRecord = try await record(computed)
+        let first = try XCTUnwrap(importedRecord)
+        let second = try XCTUnwrap(computedRecord)
+        for target in [first, second] {
+            let neighbor = target.ownerDeviceId == imported ? second : first
+            let result = await repo.deleteSleepSession(session: target.session)
+            let snapshot = try XCTUnwrap(result)
+            XCTAssertEqual(snapshot.ownerDeviceId, target.ownerDeviceId)
+            let missing = try await record(target.ownerDeviceId)
+            let surviving = try await record(neighbor.ownerDeviceId)
+            XCTAssertNil(missing)
+            XCTAssertEqual(surviving, neighbor)
+            let markerList = defaults.stringArray(forKey: key) ?? []
+            XCTAssertEqual(markerList.contains(marker), !target.session.userEdited)
+
+            // A second request from the stale editor must neither remove the neighbor nor add a marker.
+            let stale = await repo.deleteSleepSession(session: target.session)
+            XCTAssertNil(stale)
+            XCTAssertEqual(defaults.stringArray(forKey: key), markerList)
+            let restored = await repo.undoDeleteSleepSession(snapshot)
+            XCTAssertTrue(restored)
+            let actual = try await record(target.ownerDeviceId)
+            XCTAssertEqual(actual, target)
+            XCTAssertEqual(defaults.stringArray(forKey: key), [otherMarker])
+        }
+        // A marker that existed before this delete is not owned by its Undo.
+        defaults.set([otherMarker, marker], forKey: key)
+        let result = await repo.deleteSleepSession(session: first.session)
+        let snapshot = try XCTUnwrap(result)
+        XCTAssertFalse(snapshot.addedTombstone)
+        let restored = await repo.undoDeleteSleepSession(snapshot)
+        XCTAssertTrue(restored)
+        XCTAssertEqual(defaults.stringArray(forKey: key), [otherMarker, marker])
+    }
+
+    @MainActor
+    func testUndoCannotOverwriteReplacementOrLiftItsMarker() async throws {
+        let key = Repository.dismissedSleepDefaultsKey
+        let defaults = UserDefaults.standard
+        let previous = defaults.object(forKey: key)
+        defer { if let previous { defaults.set(previous, forKey: key) } else { defaults.removeObject(forKey: key) } }
+        defaults.set([String](), forKey: key)
+        let store = try await WhoopStore.inMemory()
+        let id = "my-whoop", start = 1_700_000_000, end = start + 28_800
+        try await store.upsertDevice(id: id, mac: nil, name: "WHOOP")
+        let original = CachedSleepSession(startTs: start, endTs: end, efficiency: nil,
+                                          restingHr: nil, avgHrv: nil, stagesJSON: nil)
+        _ = try await store.upsertSleepSessions([original], deviceId: id)
+        let repo = Repository(deviceId: id, store: store)
+        let record = try await store.sleepDeletionRecord(deviceId: id, startTs: start)
+        let selected = try XCTUnwrap(record)
+        let result = await repo.deleteSleepSession(session: selected.session)
+        let snapshot = try XCTUnwrap(result)
+        let replacement = CachedSleepSession(startTs: start, endTs: end + 300, efficiency: nil,
+                                             restingHr: nil, avgHrv: nil, stagesJSON: nil, userEdited: true)
+        _ = try await store.upsertSleepSessions([replacement], deviceId: id)
+        let before = try await store.sleepDeletionRecord(deviceId: id, startTs: start)
+        let restored = await repo.undoDeleteSleepSession(snapshot)
+        XCTAssertFalse(restored)
+        let after = try await store.sleepDeletionRecord(deviceId: id, startTs: start)
+        XCTAssertEqual(before, after)
+        XCTAssertEqual(defaults.stringArray(forKey: key), [DismissedSleepSpans.token(startTs: start, endTs: end)])
+    }
+
     func testNightHRStatsIgnoreInvalidValuesWithoutFillingGaps() throws {
         let stats = try XCTUnwrap(NightHRStats([48, 60, 72, 0, -1, .nan, .infinity, 400]))
         XCTAssertEqual(stats.mean, 60)

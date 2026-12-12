@@ -8,6 +8,14 @@ import GRDB
 // server-computed derived metrics). ServerSync.pull() populates this cache; MetricsRepository
 // reads it for the view layer.
 
+// Store-only undo snapshot. Its raw tracks are intentionally not re-encoded.
+public struct SleepDeletionRecord: Equatable {
+    public let session: CachedSleepSession
+    public let ownerDeviceId: String
+    let motionJSON: String?
+    let sleepStateJSON: String?
+}
+
 /// One cached sleep session pulled from the server's /v1/sleep. Natural key (deviceId, startTs).
 /// `stagesJSON` is the verbatim JSON array of stage segments ([{start,end,stage}]) — stored as a
 /// string so the cache stays schema-agnostic about the staging shape.
@@ -318,6 +326,59 @@ extension WhoopStore {
             try db.execute(sql: "DELETE FROM sleepSession WHERE deviceId = ? AND startTs = ?",
                            arguments: [deviceId, startTs])
             return db.changesCount
+        }
+    }
+
+    // The exact persisted row, including raw JSON tracks that CachedSleepSession omits.
+    // Keep the snapshot and conditional delete in one transaction so a sync cannot silently
+    // replace the selected row or its tracks between capture and removal.
+    public func sleepDeletionRecord(deviceId: String, startTs: Int) async throws -> SleepDeletionRecord? {
+        try syncRead { db in try Self.readSleepDeletionRecord(db, deviceId: deviceId, startTs: startTs) }
+    }
+
+    private static func readSleepDeletionRecord(_ db: Database, deviceId: String,
+                                                startTs: Int) throws -> SleepDeletionRecord? {
+        guard let row = try Row.fetchOne(db, sql: """
+            SELECT endTs, efficiency, restingHr, avgHrv, stagesJSON, userEdited,
+                   startTsAdjusted, stagingSparse, motionJSON, sleepStateJSON
+            FROM sleepSession WHERE deviceId = ? AND startTs = ?
+            """, arguments: [deviceId, startTs]) else { return nil }
+        let session = CachedSleepSession(startTs: startTs, endTs: row["endTs"],
+                                         efficiency: row["efficiency"], restingHr: row["restingHr"],
+                                         avgHrv: row["avgHrv"], stagesJSON: row["stagesJSON"],
+                                         userEdited: row["userEdited"], startTsAdjusted: row["startTsAdjusted"],
+                                         stagingSparse: row["stagingSparse"], deviceId: deviceId)
+        return SleepDeletionRecord(session: session, ownerDeviceId: deviceId,
+                                   motionJSON: row["motionJSON"], sleepStateJSON: row["sleepStateJSON"])
+    }
+
+    public func deleteSleepSessionIfUnchanged(_ record: SleepDeletionRecord) async throws -> Bool {
+        try syncWrite { db in
+            guard try Self.readSleepDeletionRecord(db, deviceId: record.ownerDeviceId,
+                                                   startTs: record.session.startTs) == record else { return false }
+            try db.execute(sql: "DELETE FROM sleepSession WHERE deviceId = ? AND startTs = ?",
+                           arguments: [record.ownerDeviceId, record.session.startTs])
+            return db.changesCount == 1
+        }
+    }
+
+    // Undo must not overwrite a replacement row. Restore all columns in a single write,
+    // preserving NULL, empty strings and the original JSON byte-for-byte.
+    public func restoreDeletedSleepSession(_ record: SleepDeletionRecord) async throws -> Bool {
+        try syncWrite { db in
+            let s = record.session
+            if let existing = try Self.readSleepDeletionRecord(db, deviceId: record.ownerDeviceId,
+                                                               startTs: s.startTs) {
+                return existing == record
+            }
+            try db.execute(sql: """
+                INSERT INTO sleepSession (deviceId, startTs, endTs, efficiency, restingHr, avgHrv,
+                    stagesJSON, userEdited, startTsAdjusted, stagingSparse, motionJSON, sleepStateJSON)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, arguments: [record.ownerDeviceId, s.startTs, s.endTs, s.efficiency,
+                                 s.restingHr, s.avgHrv, s.stagesJSON, s.userEdited, s.startTsAdjusted,
+                                 s.stagingSparse, record.motionJSON, record.sleepStateJSON])
+            return db.changesCount == 1
         }
     }
 
