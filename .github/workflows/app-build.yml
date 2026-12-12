@@ -3,6 +3,8 @@
 name: App build (iPhone)
 
 on:
+  push:
+    branches: ['chat/travel-jetlag-compact-20261212']
   pull_request:
     branches: [main, work/sleep-consolidation]
     paths:
@@ -36,6 +38,10 @@ jobs:
 
       - name: Record source
         run: git log --oneline -1
+
+      - name: Run isolated Jet Lag package tests
+        if: github.ref == 'refs/heads/chat/travel-jetlag-compact-20261212'
+        run: swift test --package-path Experiments/JetLagPlanner
 
       - name: Install XcodeGen
         run: brew install xcodegen
