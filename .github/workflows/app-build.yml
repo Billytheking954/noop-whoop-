@@ -3,12 +3,15 @@
 name: App build (iPhone)
 
 on:
+  push:
+    branches: ['chat/travel-jetlag-compact-20261212']
   pull_request:
     branches: [main, work/sleep-consolidation]
     paths:
       - 'Strand/**'
       - 'StrandTests/**'
       - 'NOOPiOSTests/**'
+      - 'NOOPiOSChartUITests/**'
       - 'StrandiOS/**'
       - 'StrandiOSShared/**'
       - 'StrandiOSWidgets/**'
@@ -37,6 +40,10 @@ jobs:
       - name: Record source
         run: git log --oneline -1
 
+      - name: Run isolated Jet Lag package tests
+        if: github.ref == 'refs/heads/chat/travel-jetlag-compact-20261212'
+        run: swift test --package-path Experiments/JetLagPlanner
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
@@ -50,7 +57,10 @@ jobs:
           python3 - <<'PYTHON'
           import json
           project = json.load(open('/tmp/noop-product-graph.json'))['project']
-          assert set(project['targets']) == {'NOOPiOS', 'NOOPiOSWidgets', 'NOOPiOSTests'}
+          # The chart UI test bundle is part of the reviewed iPhone-only project.yml graph.
+          expected = {'NOOPiOS', 'NOOPiOSWidgets', 'NOOPiOSTests', 'NOOPiOSChartUITests'}
+          actual = set(project['targets'])
+          assert actual == expected, f'Unexpected iPhone targets: missing={sorted(expected - actual)}, extra={sorted(actual - expected)}'
           assert 'NOOPiOS' in project['schemes']
           assert not {'Strand', 'NOOPWatch'} & set(project['schemes'])
           PYTHON

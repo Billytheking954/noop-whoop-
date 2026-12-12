@@ -253,9 +253,26 @@ struct JetLagView: View {
                 if items.isEmpty {
                     Text(travelText("No recommendations for this day.", table: "JetLag")).font(StrandFont.body)
                 }
-                ForEach(items) { item in
-                    adviceRow(item, now: now, plan: plan, timeline: timeline, document: document,
-                              selected: selected, calendar: days.calendar, continuing: days.continuesFromPreviousDay(item, on: selected))
+                // One daily list; keep secondary hydration guidance accessible without
+                // interrupting the chronological sequence of primary actions.
+                let primary = items.filter { $0.kind != .hydration }
+                let hydration = items.filter { $0.kind == .hydration }
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(primary) { item in
+                        adviceRow(item, now: now, plan: plan, timeline: timeline, document: document,
+                                  selected: selected, calendar: days.calendar, continuing: days.continuesFromPreviousDay(item, on: selected))
+                        Divider()
+                    }
+                    if !hydration.isEmpty {
+                        DisclosureGroup(travelText("Drink water regularly")) {
+                            ForEach(hydration) { item in
+                                adviceRow(item, now: now, plan: plan, timeline: timeline, document: document,
+                                          selected: selected, calendar: days.calendar, continuing: days.continuesFromPreviousDay(item, on: selected))
+                            }
+                        }
+                        .font(StrandFont.caption)
+                        .padding(.vertical, NoopMetrics.space2)
+                    }
                 }
             }
             .sheet(isPresented: $calendarPresented) {
@@ -288,40 +305,34 @@ struct JetLagView: View {
                            document: TravelDocument, selected: Date, calendar: Calendar, continuing: Bool) -> some View {
         let state = TravelRecommendationState.resolve(item, at: now, validUntil: plan.validUntil, feedback: document.feedback,
                                                        historical: !plan.advice.contains { $0.id == item.id })
-        return NoopCard(padding: NoopMetrics.space3) {
-            HStack(alignment: .top, spacing: NoopMetrics.space3) {
-                Image(systemName: state == .completed ? "checkmark.circle.fill" : state == .current ? "circle.inset.filled" : "circle")
-                    .foregroundStyle(state == .current ? StrandPalette.accent : StrandPalette.textSecondary)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: NoopMetrics.space2) {
-                    Text(verbatim: travelText(state.rawValue) + (continuing ? " · " + travelText("Continues from previous day", table: "JetLag") : "")).strandOverline()
-                    Text(verbatim: travelText(item.title)).font(StrandFont.headline)
-                    Text(verbatim: TravelTimelineClock.range(item, timeline: timeline, browsingDay: selected, calendar: calendar))
-                        .font(StrandFont.caption).monospacedDigit()
-                    Text(verbatim: [travelDuration(item), TravelWidgetSnapshot.context(for: item, in: timeline)]
-                        .compactMap { $0 }.joined(separator: " · "))
-                        .font(StrandFont.caption).monospacedDigit()
-                    let safetyVisible = item.kind == .caffeine
-                    if safetyVisible {
-                        Text(verbatim: travelText(item.detail))
-                            .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
-                    }
-                    if !safetyVisible || state == .current || state == .elapsed {
-                        DisclosureGroup(travelText("Details", table: "JetLag")) {
-                            if !safetyVisible {
-                                Text(verbatim: travelText(item.detail)).font(StrandFont.caption)
-                            }
-                            if state == .current || state == .elapsed {
-                                HStack(spacing: NoopMetrics.space3) {
-                                    Button(travelText("Done", table: "JetLag")) { travel.feedback(item, outcome: .completed) }
-                                    Button(travelText("Skipped", table: "JetLag")) { travel.feedback(item, outcome: .skipped) }
-                                }.font(StrandFont.caption)
-                            }
+        return HStack(alignment: .top, spacing: NoopMetrics.space2) {
+            Image(systemName: state == .completed ? "checkmark.circle.fill" : state == .current ? "circle.inset.filled" : "circle")
+                .foregroundStyle(state == .current ? StrandPalette.accent : StrandPalette.textSecondary)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: NoopMetrics.space1) {
+                Text(verbatim: travelText(item.title)).font(StrandFont.headline)
+                Text(verbatim: TravelTimelineClock.range(item, timeline: timeline, browsingDay: selected, calendar: calendar))
+                    .font(StrandFont.caption).monospacedDigit()
+                if state != .upcoming || continuing {
+                    Text(verbatim: travelText(state.rawValue) + (continuing ? " · " + travelText("Continues from previous day", table: "JetLag") : ""))
+                        .strandOverline()
+                }
+                if let context = TravelWidgetSnapshot.context(for: item, in: timeline) {
+                    Text(verbatim: context)
+                        .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+                }
+                DisclosureGroup(travelText("Details", table: "JetLag")) {
+                    Text(verbatim: travelText(item.detail)).font(StrandFont.caption)
+                    if state == .current || state == .elapsed {
+                        HStack(spacing: NoopMetrics.space3) {
+                            Button(travelText("Done", table: "JetLag")) { travel.feedback(item, outcome: .completed) }
+                            Button(travelText("Skipped", table: "JetLag")) { travel.feedback(item, outcome: .skipped) }
                         }.font(StrandFont.caption)
                     }
-                }.frame(maxWidth: .infinity, alignment: .leading)
-            }
+                }.font(StrandFont.caption)
+            }.frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(.vertical, NoopMetrics.space2)
     }
 }
 
