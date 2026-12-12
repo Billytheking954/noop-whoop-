@@ -8,6 +8,14 @@ public enum HistoricalMeta: Equatable {
     case other
 }
 
+/// Identify chunk boundaries without decoding each sensor record on the main actor.
+/// The type peek can only rule frames out. Every candidate still needs a full integrity
+/// verdict before it can open, acknowledge or complete an offload.
+public func classifyHistoricalMeta(_ frame: [UInt8], family: DeviceFamily) -> HistoricalMeta {
+    guard frameTypeName(frame, family: family) == "METADATA" else { return .other }
+    return classifyHistoricalMeta(parseFrame(frame, family: family))
+}
+
 /// Classify a parsed METADATA frame into the four cases the Backfiller needs.
 ///
 /// Field mapping (verified against whoop_protocol.json + Schema.swift + PostHooks.swift):

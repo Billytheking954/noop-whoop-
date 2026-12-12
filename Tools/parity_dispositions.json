@@ -524,6 +524,54 @@
       "identity_sha256": "8c3f08de70ebdd67bfddd2dc7170587778c1864b8879e06325b4ba7f1a75c4a9",
       "platform": "swift",
       "rationale": "The iPhone Recovery diagnostic trace accepts the same explicit anchor day as the Charge fold and reports missing-calendar-night aging. Android is not a release target of this selective fork; no Kotlin behavioral parity is asserted."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-function",
+      "identity": "swift\u0000Packages/WhoopProtocol/Sources/WhoopProtocol/HistoricalMeta.swift::classifyHistoricalMeta/2#1",
+      "identity_sha256": "32d89390accfe42d413e8caa98d0fa276c6ee261b1c2122277649148189f9015",
+      "platform": "swift",
+      "rationale": "The Apple main actor can skip decoding non-metadata frames. Android classifies a parsed frame in its own Backfiller. Both keep the full integrity check before accepting metadata."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-function",
+      "identity": "swift\u0000Packages/WhoopProtocol/Sources/WhoopProtocol/HistoricalStreams.swift::parseHistoricalChunk/2#1",
+      "identity_sha256": "2b2847c61cb2f1b4da59deb3eee3ef3b064dfdc3ce83e1abafc8900870abb1f0",
+      "platform": "swift",
+      "rationale": "The Swift detached task shares one [ParsedFrame] batch between extraction and archival. The Android extractor consumes raw ByteArrays and has no Swift batch to share."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-function",
+      "identity": "swift\u0000Packages/WhoopProtocol/Sources/WhoopProtocol/HistoricalStreams.swift::rejectedHistoricalRecords/3#1",
+      "identity_sha256": "9fa66fca2a1608076d925d5292c0a92548f4158f903e25077da99cc0e89dd0a3",
+      "platform": "swift",
+      "rationale": "This private Swift overload reads a cached verdict by array index. The existing raw-frame entry point and Android archive rules are unchanged."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-function",
+      "identity": "swift\u0000Packages/WhoopProtocol/Sources/WhoopProtocol/HistoricalStreams.swift::needsArchive/1#1",
+      "identity_sha256": "f23bec6d1d3454a1271b5cf5e2f2718bbae5c50825599105c37498840b3ebb6e",
+      "platform": "swift",
+      "rationale": "Local Swift predicate for the cached verdict path. Its type, layout and integrity checks match the existing inline filter in Android HistoricalStreams.kt."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-constant",
+      "identity": "swift\u0000Packages/WhoopProtocol/Sources/WhoopProtocol/HistoricalStreams.swift::parsed",
+      "identity_sha256": "a0a5126741b2f71c03759f0d470c143d2702175f82fbb4f337e43a4b96ed9d5d",
+      "platform": "swift",
+      "rationale": "The scanner counts this Swift local array of parsed frames as a constant. It lives only for the detached Apple offload task and has no protocol value."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-constant",
+      "identity": "swift\u0000Packages/WhoopProtocol/Sources/WhoopProtocol/HistoricalStreams.swift::rejected",
+      "identity_sha256": "5600c93675f94c062b0c72a8793150be5076a45cb02e04a003a8575ecceffa7d",
+      "platform": "swift",
+      "rationale": "The scanner counts this Swift local array of rejected bytes as a constant. Android collects its rejects from raw frames with the existing filter."
     }
   ]
 }

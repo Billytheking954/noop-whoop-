@@ -71,6 +71,16 @@ public func isPlausibleHistoricalUnix(_ ts: Int, wallNow: Int,
     return ts >= oldest - SESSION_RANGE_MARGIN && ts <= newest + SESSION_RANGE_MARGIN
 }
 
+/// Parse one complete offload chunk once, keeping all frames in arrival order for extraction.
+/// Only this function pairs raw bytes with cached verdicts. Callers cannot supply a stale
+/// parse or a shorter array that would silently omit evidence from the reject archive.
+public func parseHistoricalChunk(_ rawFrames: [[UInt8]], family: DeviceFamily)
+    -> (parsed: [ParsedFrame], rejected: [[UInt8]]) {
+    let parsed = rawFrames.map { parseFrame($0, family: family) }
+    let rejected = rejectedHistoricalRecords(rawFrames, family: family) { parsed[$0] }
+    return (parsed, rejected)
+}
+
 /// The HISTORICAL_DATA record frames in `rawFrames` that NOOP cannot turn into rows — a genuine CRC
 /// failure, an unmapped firmware layout (5/MG: any `hist_version` outside
 /// `mappedWhoop5HistoricalVersions`), or a mapped layout whose envelope parsed but yielded no usable
@@ -104,12 +114,18 @@ public func isPlausibleHistoricalUnix(_ ts: Int, wallNow: Int,
 ///
 /// Accepted side effect: on a noisy link the raw archives grow. The existing eviction rule bounds that.
 public func rejectedHistoricalRecords(_ rawFrames: [[UInt8]], family: DeviceFamily) -> [[UInt8]] {
+    rejectedHistoricalRecords(rawFrames, family: family) { parseFrame(rawFrames[$0], family: family) }
+}
+
+private func rejectedHistoricalRecords(_ rawFrames: [[UInt8]], family: DeviceFamily,
+                                       parsedAt: (Int) -> ParsedFrame) -> [[UInt8]] {
     // The type byte sits at the inner-record start: frame[4] on WHOOP 4.0, frame[8] on WHOOP 5/MG
     // (the puffin envelope is 4 bytes longer). hist_version sits one byte past the type+seq+cmd
     // header — frame[5] (4.0) / frame[9] (5/MG) — same shift.
     let typeIndex = family == .whoop5 ? 8 : 4
     let versionIndex = family == .whoop5 ? 9 : 5
-    return rawFrames.filter { f in
+    func needsArchive(_ index: Int) -> Bool {
+        let f = rawFrames[index]
         // Only genuine HISTORICAL_DATA records (47). Console (50) and METADATA frames have a
         // different type byte, so they never pass this gate — they are excluded by construction.
         guard f.count > typeIndex, Int(f[typeIndex]) == 47 else { return false }
@@ -118,7 +134,7 @@ public func rejectedHistoricalRecords(_ rawFrames: [[UInt8]], family: DeviceFami
         // is dropped by the extraction like any other, which leaves it stored nowhere while the section
         // is acked anyway. Bind the skip to the verdict, not to the version byte alone.
         if family == .whoop5, f.count > versionIndex, Int(f[versionIndex]) == 26 {
-            let p = parseFrame(f, family: family)
+            let p = parsedAt(index)
             return !(p.ok && p.crcOK != false)
         }
         // UNMAPPED LAYOUT (5/MG) — archive UNCONDITIONALLY, whatever it decoded.
@@ -135,7 +151,7 @@ public func rejectedHistoricalRecords(_ rawFrames: [[UInt8]], family: DeviceFami
         // (`RawHistoryArchive.evictLines`) evicts entirely-zero-payload frames first, so a firmware that
         // banks empty placeholder records at 1 Hz cannot push out the one informative frame either.
         if family == .whoop5, isUnmappedWhoop5HistoricalRecord(f) { return true }
-        let p = parseFrame(f, family: family)
+        let p = parsedAt(index)
         // NOT INTACT → ARCHIVE. Reading the verdict this way round is the whole point of this reader
         // (D8): the frame cannot be turned into rows, so its bytes are the only thing left to keep.
         // With the verdict widened to cover the header checksum and the structural length, this branch
@@ -149,6 +165,7 @@ public func rejectedHistoricalRecords(_ rawFrames: [[UInt8]], family: DeviceFami
         return p.parsed["unix"]?.intValue == nil
             || (p.parsed["heart_rate"]?.intValue == nil && p.parsed["gravity_x"]?.doubleValue == nil)
     }
+    return rawFrames.indices.compactMap { needsArchive($0) ? rawFrames[$0] : nil }
 }
 
 /// A rejected history frame whose entire record PAYLOAD is zero — a valid header + trailing CRC wrapping

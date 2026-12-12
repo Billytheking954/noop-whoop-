@@ -28,6 +28,101 @@ final class RejectedHistoryTests: XCTestCase {
     private let whoop5V26Hex =
         "aa015000010035412f1a80ad418401f0a3266aae470100c3c5050068faccfa8dfb46fc8bfd4cfebafedafe6dff56ffd5fffbff37ff6afce5f9d7f8dffa5efc98fddbfe5afe84fe15ff5cff405fb33c50080101006cb67c17"
 
+    func testChunkPreservesDecodedStreamsAndRejectedBytesInOrder() {
+        for family in [DeviceFamily.whoop4, .whoop5] {
+            let good = bytes(family == .whoop4 ? v24Hex : whoop5V18Hex)
+            var badPayload = good
+            badPayload[20] ^= 0xff
+            var badHeader = good
+            badHeader[family == .whoop4 ? 3 : 6] ^= 0xff
+            let short = Array(good.prefix(family == .whoop4 ? 5 : 9))
+            var frames = [good, badHeader, [], short, badPayload, good, badHeader]
+            var rejects = [badHeader, short, badPayload, badHeader]
+            if family == .whoop5 {
+                let waveform = bytes(whoop5V26Hex)
+                let broken = Array(waveform.dropLast())
+                let unmapped = puffinCommandFrame(cmd: 0, seq: 99, type: 47)
+                XCTAssertTrue(parseFrame(unmapped, family: family).ok)
+                frames += [waveform, broken, unmapped]
+                rejects += [broken, unmapped]
+            } else {
+                frames.append(frameFromPayload([0], type: 50))
+            }
+
+            let chunk = parseHistoricalChunk(frames, family: family)
+            let baseline = frames.map { parseFrame($0, family: family) }
+            XCTAssertEqual(chunk.parsed, baseline)
+            XCTAssertEqual(chunk.rejected, rejects)
+            XCTAssertEqual(chunk.rejected, rejectedHistoricalRecords(frames, family: family))
+            func extract(_ frames: [ParsedFrame]) -> Streams {
+                extractHistoricalStreams(frames, deviceClockRef: 0, wallClockRef: 0,
+                                         family: family, wallNow: 1_800_000_000)
+            }
+            let decoded = extract(chunk.parsed)
+            XCTAssertEqual(decoded, extract(baseline))
+            XCTAssertFalse(decoded.hr.isEmpty)
+            if family == .whoop5 { XCTAssertEqual(decoded.ppgWaveform.count, 1) }
+        }
+    }
+
+    func testOffloadBoundaryPeekMatchesFullClassification() {
+        // Cover both metadata numbers, including the puffin alias, and every non-metadata type.
+        for family in [DeviceFamily.whoop4, .whoop5] {
+            for type in UInt8.min...UInt8.max {
+                for command: UInt8 in [1, 2, 3] {
+                    let payload = [UInt8](repeating: 0, count: 18)
+                    let good = family == .whoop4
+                        ? frameFromPayload(payload, type: type, cmd: command)
+                        : puffinCommandFrame(cmd: command, seq: 0, payload: payload, type: type)
+                    var bad = good
+                    bad[family == .whoop4 ? 3 : 6] ^= 0xff
+                    for frame in [good, bad, Array(good.dropLast())] {
+                        let baseline = classifyHistoricalMeta(parseFrame(frame, family: family))
+                        XCTAssertEqual(classifyHistoricalMeta(frame, family: family), baseline)
+                        if frame != good { XCTAssertEqual(baseline, .other) }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Reproduce with NOOP_OFFLOAD_BENCHMARK=1 swift test -c release --filter testOffloadDecodeWorkload
+    /// in Packages/WhoopProtocol. This measures process CPU around pure classification, parsing,
+    /// extraction and reject selection. It excludes BLE traffic, storage, UI and energy consumption.
+    func testOffloadDecodeWorkload() {
+        let repeats = ProcessInfo.processInfo.environment["NOOP_OFFLOAD_BENCHMARK"] == "1" ? 600 : 1
+        for family in [DeviceFamily.whoop4, .whoop5] {
+            let good = bytes(family == .whoop4 ? v24Hex : whoop5V18Hex)
+            var frames = Array(repeating: good, count: 50)
+            frames[23][20] ^= 0xff
+            func run(shared: Bool) -> Int {
+                let start = clock()
+                var checksum = 0
+                for _ in 0..<repeats {
+                    for frame in frames {
+                        let meta = shared ? classifyHistoricalMeta(frame, family: family)
+                            : classifyHistoricalMeta(parseFrame(frame, family: family))
+                        if meta == .other { checksum += 1 }
+                    }
+                    let chunk = shared ? parseHistoricalChunk(frames, family: family)
+                        : (parsed: frames.map { parseFrame($0, family: family) },
+                           rejected: rejectedHistoricalRecords(frames, family: family))
+                    let streams = extractHistoricalStreams(chunk.parsed, deviceClockRef: 0, wallClockRef: 0,
+                                                           family: family, wallNow: 1_800_000_000)
+                    checksum += streams.hr.count + streams.rr.count + chunk.rejected.count
+                }
+                let seconds = Double(clock() - start) / Double(CLOCKS_PER_SEC)
+                if repeats > 1 {
+                    print("Offload \(family) frames=\(frames.count * repeats) shared=\(shared) cpuSec=\(seconds) checksum=\(checksum)")
+                }
+                return checksum
+            }
+            let baseline = run(shared: false)
+            XCTAssertGreaterThan(baseline, frames.count * repeats)
+            XCTAssertEqual(run(shared: true), baseline)
+        }
+    }
+
     // MARK: - clean records are NOT rejected
 
     func testDecodableWhoop4RecordNotRejected() {
