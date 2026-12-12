@@ -131,18 +131,16 @@ final class ReadSpineActiveDeviceTests: XCTestCase {
         let store = try await WhoopStore.inMemory()
         try await store.upsertDevice(id: canonicalId, mac: nil, name: "WHOOP")
         try await store.upsertDevice(id: newId, mac: nil, name: "WHOOP")
-        _ = try await store.upsertSleepSessions(
-            [CachedSleepSession(startTs: 1_000, endTs: 5_000, efficiency: 0.9,
-                                restingHr: 52, avgHrv: 60, stagesJSON: nil)],
-            deviceId: canonicalId)
+        let session = CachedSleepSession(startTs: 1_000, endTs: 5_000, efficiency: 0.9,
+                                         restingHr: 52, avgHrv: 60, stagesJSON: nil)
+        _ = try await store.upsertSleepSessions([session], deviceId: canonicalId)
 
         // Seed under the canonical id, then re-add a strap so the ACTIVE id is a different namespace.
         let repo = Repository(deviceId: canonicalId)
         repo.setStoreForTesting(store)
         _ = repo.adoptActiveDeviceId(newId)
 
-        await repo.editSleepTimes(detectedStartTs: 1_000, oldEndTs: 5_000,
-                                  storedStagesJSON: nil, newStartTs: 1_200, newEndTs: 4_800)
+        await repo.editSleepTimes(session: session, newStartTs: 1_200, newEndTs: 4_800)
 
         let rows = try await store.sleepSessions(deviceId: canonicalId, from: 0, to: 10_000, limit: 10)
         XCTAssertEqual(rows.count, 1)

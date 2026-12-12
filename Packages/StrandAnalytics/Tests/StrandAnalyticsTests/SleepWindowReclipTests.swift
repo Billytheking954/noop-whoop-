@@ -45,10 +45,7 @@ final class SleepWindowReclipTests: XCTestCase {
                 #"[{"start":50,"end":200,"stage":"light"}]"#,
                 100,
                 300,
-                [
-                    Segment(start: 100, end: 200, stage: "light"),
-                    Segment(start: 200, end: 300, stage: "wake"),
-                ]
+                [Segment(start: 100, end: 200, stage: "light")]
             ),
         ]
 
@@ -61,6 +58,23 @@ final class SleepWindowReclipTests: XCTestCase {
                 newEnd: testCase.newEnd
             ))
             XCTAssertEqual(segments(output), testCase.expected)
+        }
+    }
+
+    func testEditDoesNotTurnAMissingTailIntoRecordedWake() throws {
+        let json = #"[{"start":0,"end":1800,"stage":"light"},{"start":1800,"end":2100,"stage":"wake"}]"#
+        for end in [2_400, 3_600, 4_200] {
+            let saved = try XCTUnwrap(SleepWindowReclip.reclip(
+                stagesJSON: json, sessionStart: 0, oldEnd: 3_600, newStart: 600, newEnd: end))
+            let night = SleepRecordAccounting(start: 600, end: end,
+                blocks: [.init(start: 600, end: end, stagesJSON: saved)])
+            XCTAssertEqual(night.asleepSeconds, 1_200)
+            XCTAssertEqual(night.seconds("wake"), Double(300 + max(0, end - 3_600)))
+            XCTAssertEqual(night.unknownSeconds, min(3_600, end) - 2_100)
+            XCTAssertNil(night.efficiency)
+            let again = try XCTUnwrap(SleepWindowReclip.reclip(
+                stagesJSON: saved, sessionStart: 600, oldEnd: end, newStart: 600, newEnd: end))
+            XCTAssertEqual(segments(again), segments(saved))
         }
     }
 

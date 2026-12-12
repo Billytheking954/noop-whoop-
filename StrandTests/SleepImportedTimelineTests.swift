@@ -1,6 +1,7 @@
 import XCTest
 import WhoopStore
 import StrandDesign
+import StrandAnalytics
 #if os(iOS)
 @testable import NOOPiOS
 #else
@@ -8,6 +9,68 @@ import StrandDesign
 #endif
 
 final class SleepImportedTimelineTests: XCTestCase {
+    @MainActor
+    func testRepeatedImportedBedEditsUseTheLastSavedWindowAndKeepTheDetectedKey() async throws {
+        let store = try await WhoopStore.inMemory()
+        let device = "my-whoop"
+        try await store.upsertDevice(id: device, mac: nil, name: "WHOOP")
+        let start = 1_700_000_000, end = start + 8 * 3_600
+        var row = CachedSleepSession(startTs: start, endTs: end, efficiency: nil,
+                                     restingHr: nil, avgHrv: nil, stagesJSON: #"{"light":420,"awake":60}"#)
+        _ = try await store.upsertSleepSessions([row], deviceId: device)
+        let repo = Repository(deviceId: device, store: store)
+
+        // Move bedtime, save without changes, adjust wake only, then restore the original bounds.
+        for (bed, wake, awakeMinutes) in [(start + 1_800, end, 30), (start + 1_800, end, 30),
+                                          (start + 1_800, end - 300, 25), (start, end, 60)] {
+            await repo.editSleepTimes(session: row, newStartTs: bed, newEndTs: wake)
+            let rows = try await store.sleepSessions(deviceId: device, from: start - 1, to: end + 1, limit: 10)
+            XCTAssertEqual(rows.count, 1)
+            row = try XCTUnwrap(rows.first)
+            XCTAssertEqual(row.startTs, start)
+            XCTAssertEqual(row.effectiveStartTs, bed)
+            XCTAssertEqual(row.endTs, wake)
+            let minutes = try XCTUnwrap(SleepStageTotals.minutes(fromStagesJSON: row.stagesJSON))
+            XCTAssertEqual(minutes.awake, Double(awakeMinutes))
+            XCTAssertEqual(minutes.asleep, 420)
+        }
+    }
+
+    @MainActor
+    func testEditingSelectedImportCannotChangeComputedNightWithSameOnset() async throws {
+        let store = try await WhoopStore.inMemory()
+        let active = "my-whoop", computed = active + "-noop"
+        let start = 1_700_000_000, end = start + 8 * 3_600
+        for source in [active, computed] {
+            try await store.upsertDevice(id: source, mac: nil, name: "WHOOP")
+            let session = CachedSleepSession(startTs: start, endTs: end, efficiency: nil, restingHr: nil,
+                                             avgHrv: nil, stagesJSON: source == active ? #"{"light":420,"awake":60}"# : nil)
+            _ = try await store.upsertSleepSessions([session], deviceId: source)
+        }
+        func rows(_ id: String) async throws -> [CachedSleepSession] {
+            try await store.sleepSessions(deviceId: id, from: start - 1, to: end + 1, limit: 10)
+        }
+        let imported = try await rows(active)
+        let original = try await rows(computed)
+        let merged = SleepMerge.merge(imported: imported, computed: original, endDay: { _ in "2023-11-15" })
+        let selected = try XCTUnwrap(merged.first)
+        XCTAssertEqual(selected.deviceId, active)
+        XCTAssertEqual(original.count, 1)
+
+        let repo = Repository(deviceId: active, store: store)
+        await repo.editSleepTimes(session: selected, newStartTs: start + 600, newEndTs: end)
+        let saved = try await rows(active)
+        XCTAssertEqual(saved.first?.effectiveStartTs, start + 600)
+        let untouched = try await rows(computed)
+        XCTAssertEqual(untouched, original)
+
+        // The row disappeared while its editor was open. Never retry under the other owner.
+        _ = try await store.deleteSleepSession(deviceId: active, startTs: start)
+        await repo.editSleepTimes(session: selected, newStartTs: start + 900, newEndTs: end)
+        let afterRemoval = try await rows(computed)
+        XCTAssertEqual(afterRemoval, original)
+    }
+
     func testNightHRStatsIgnoreInvalidValuesWithoutFillingGaps() throws {
         let stats = try XCTUnwrap(NightHRStats([48, 60, 72, 0, -1, .nan, .infinity, 400]))
         XCTAssertEqual(stats.mean, 60)

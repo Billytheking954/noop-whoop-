@@ -14,7 +14,7 @@ import Foundation
 ///   • segment array `[{"start":epoch,"end":epoch,"stage":"wake"|"light"|"deep"|"rem"}]` — computed
 ///     nights. Clip to `[newStart, newEnd]`: drop segments wholly outside it, clip a straddling
 ///     segment's start up to `newStart` and end down to `newEnd`, and if the window grew at the tail
-///     append a trailing `wake` segment (extra time in bed reads as awake).
+///     append `wake` only for the extension. Preserve gaps in the original timeline.
 ///   • minute dict `{"awake","light","deep","rem"}` — imported nights. No timeline, so shift by the
 ///     duration delta `(newEnd - newStart) - (oldEnd - sessionStart)`: trim from the tail-most stages
 ///     (awake → light → rem → deep) when shortened, add to awake when lengthened.
@@ -28,7 +28,7 @@ public enum SleepWindowReclip {
         guard let stagesJSON, let data = stagesJSON.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) else { return nil }
         if let arr = obj as? [[String: Any]] {
-            return reclipSegments(arr, newStart: newStart, newEnd: newEnd)
+            return reclipSegments(arr, oldEnd: oldEnd, newStart: newStart, newEnd: newEnd)
         }
         if let dict = obj as? [String: Any] {
             return reclipMinutes(dict, deltaSeconds: (newEnd - newStart) - (oldEnd - sessionStart))
@@ -36,7 +36,8 @@ public enum SleepWindowReclip {
         return nil
     }
 
-    private static func reclipSegments(_ arr: [[String: Any]], newStart: Int, newEnd: Int) -> String? {
+    /// Preserve unobserved tails on both platforms. Kotlin twin: `SleepWindowReclip.reclipSegments`.
+    private static func reclipSegments(_ arr: [[String: Any]], oldEnd: Int, newStart: Int, newEnd: Int) -> String? {
         var out: [[String: Any]] = []
         var maxEnd = newStart
         for seg in arr {
@@ -51,8 +52,11 @@ public enum SleepWindowReclip {
             out.append(["start": clippedStart, "end": clippedEnd, "stage": stage])
             maxEnd = max(maxEnd, clippedEnd)
         }
-        if newEnd > maxEnd, maxEnd >= newStart {            // window grew → trailing time in bed = awake
-            out.append(["start": maxEnd, "end": newEnd, "stage": "wake"])
+        // The last observed stage may end before the saved wake. An onset-only edit or a
+        // shorter window cannot classify that unobserved time. Only add newly extended time.
+        let extensionStart = max(oldEnd, maxEnd)
+        if !out.isEmpty, newEnd > extensionStart {
+            out.append(["start": extensionStart, "end": newEnd, "stage": "wake"])
         }
         // If every segment was trimmed away (the corrected window lands outside every stage), don't
         // return nil — that would let the store's COALESCE keep the OLD stages, which then extend PAST
