@@ -453,17 +453,6 @@ extension WhoopStore {
         }
     }
 
-    /// The persisted per-epoch motion magnitudes for one session, or nil when the column is NULL / the
-    /// session doesn't exist / the JSON is unparseable (absent stays absent). Keyed by detected startTs.
-    public func sessionMotion(deviceId: String, sessionStart: Int) async throws -> [Double]? {
-        try syncRead { db in
-            let json = try String.fetchOne(db, sql: """
-                SELECT motionJSON FROM sleepSession WHERE deviceId = ? AND startTs = ?
-                """, arguments: [deviceId, sessionStart])
-            return json.flatMap(Self.decodeDoubleArray)
-        }
-    }
-
     /// Persist the decoded v18 band sleep_state per epoch for one session — the Interpreter's `(sb>>4)&3`
     /// band value, one entry per epoch — as a compact JSON array of ints. Keyed by (deviceId, startTs).
     /// EMPTY clears to NULL (no banked band state). Returns rows changed. Twin of `dao.updateSessionSleepState`.
@@ -476,17 +465,6 @@ extension WhoopStore {
                 WHERE deviceId = ? AND startTs = ?
                 """, arguments: [json, deviceId, sessionStart])
             return db.changesCount
-        }
-    }
-
-    /// The persisted decoded v18 band sleep_state per epoch for one session, or nil when unset / unparseable
-    /// (absent stays absent). Keyed by detected startTs.
-    public func sessionSleepState(deviceId: String, sessionStart: Int) async throws -> [Int]? {
-        try syncRead { db in
-            let json = try String.fetchOne(db, sql: """
-                SELECT sleepStateJSON FROM sleepSession WHERE deviceId = ? AND startTs = ?
-                """, arguments: [deviceId, sessionStart])
-            return json.flatMap(Self.decodeIntArray)
         }
     }
 
@@ -512,11 +490,9 @@ extension WhoopStore {
         }
     }
 
-    /// Batched twin of `sessionMotion` for a SET of session starts: the persisted per-epoch motion series
-    /// for each of `sessionStarts` that HAS one, in a SINGLE query, keyed by startTs. Same contract as the
-    /// single-key accessor — a start whose column is NULL/absent (or an empty series) is simply omitted from
-    /// the result (absent stays absent, never a fabricated zero array) — but without the per-session
-    /// round-trip the Sleep tab's main-night group used to pay (N single-row reads → one). The `IN (…)` list
+    /// For a set of session starts, read the persisted per-epoch motion series
+    /// keyed by startTs. NULL, absent, and empty series are omitted, never replaced with zeros.
+    /// Batch the reads to avoid a round-trip per session in the Sleep tab. The `IN (…)` list
     /// is de-duplicated and chunked to stay well under SQLite's bound-parameter ceiling.
     public func sessionMotions(deviceId: String, sessionStarts: [Int]) async throws -> [Int: [Double]] {
         guard !sessionStarts.isEmpty else { return [:] }
@@ -545,11 +521,11 @@ extension WhoopStore {
         }
     }
 
-    /// Batched twin of `sessionSleepState` over a RANGE: every session in `[from, to]` (by startTs) that has
+    /// Read every session in `[from, to]` (by startTs) that has
     /// banked per-epoch band sleep_state, in ONE query, keyed by startTs. The H7 re-onset guard reads the
     /// SAME `[from, to]` window as its `sleepSessions` call, so a single range scan replaces the per-session
     /// round-trip (N single-row reads → one); the caller looks each kept (deduped) session up by startTs.
-    /// NULL/absent columns are omitted (absent stays absent), identical to the single-key accessor.
+    /// NULL/absent columns are omitted (absent stays absent).
     public func sessionSleepStates(deviceId: String, from: Int, to: Int) async throws -> [Int: [Int]] {
         try syncRead { db in
             var out: [Int: [Int]] = [:]

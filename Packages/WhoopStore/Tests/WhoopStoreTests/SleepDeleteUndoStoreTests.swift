@@ -94,11 +94,8 @@ final class SleepDeleteUndoStoreTests: XCTestCase {
 
     // MARK: - motion + band-state survive undo (Deep Timeline tracks; Android parity)
 
-    /// A `userEdited` night is never re-detected, so `analyzeRecent` won't re-persist its Deep Timeline
-    /// motion + Band Sleep State tracks after an undo. The Repository snapshot therefore captures
-    /// `motionJSON`/`sleepStateJSON` at delete time and re-persists them after the restore-upsert. This
-    /// pins the store half of that path: the two per-epoch series must round-trip through
-    /// delete → upsert → re-persist intact (the bug was they came back NULL, diverging from Android).
+    /// A user-edited night is not re-detected, so Undo must itself restore both tracks.
+    /// Exercise the production snapshot, conditional delete and atomic restore end to end.
     func testUndoRestoresUserEditedNightMotionAndBandStateTracks() async throws {
         let store = try await WhoopStore.inMemory()
         let edited = session(start: 4000, end: 10_000, edited: true)
@@ -110,31 +107,57 @@ final class SleepDeleteUndoStoreTests: XCTestCase {
         _ = try await store.persistSessionMotion(deviceId: computed, sessionStart: 4000, motionEpochs: motion)
         _ = try await store.persistSessionSleepState(deviceId: computed, sessionStart: 4000, states: bandState)
 
-        // Snapshot the tracks BEFORE deleting (what ownedSleepRowSnapshot now captures).
-        let snapMotion = try await store.sessionMotion(deviceId: computed, sessionStart: 4000)
-        let snapState = try await store.sessionSleepState(deviceId: computed, sessionStart: 4000)
-        XCTAssertEqual(snapMotion, motion)
-        XCTAssertEqual(snapState, bandState)
+        let recordBeforeDelete = try await store.sleepDeletionRecord(deviceId: computed, startTs: 4000)
+        let record = try XCTUnwrap(recordBeforeDelete)
+        let deleted = try await store.deleteSleepSessionIfUnchanged(record)
+        XCTAssertTrue(deleted)
 
-        // Delete drops the row AND its per-epoch columns. (Hoist awaited reads: XCTAssert autoclosures
-        // can't await.)
-        _ = try await store.deleteSleepSession(deviceId: computed, startTs: 4000)
-        let motionAfterDelete = try await store.sessionMotion(deviceId: computed, sessionStart: 4000)
-        let stateAfterDelete = try await store.sessionSleepState(deviceId: computed, sessionStart: 4000)
+        let motionAfterDelete = try await store.testReadSessionMotion(deviceId: computed, sessionStart: 4000)
+        let stateAfterDelete = try await store.testReadSessionSleepState(deviceId: computed, sessionStart: 4000)
         XCTAssertNil(motionAfterDelete, "delete removes the motion track with the row")
         XCTAssertNil(stateAfterDelete)
 
-        // Undo: restore the row, THEN re-persist the captured tracks (the fixed undo order).
-        _ = try await store.upsertSleepSessions([edited], deviceId: computed)
-        _ = try await store.persistSessionMotion(deviceId: computed, sessionStart: 4000,
-                                                 motionEpochs: snapMotion ?? [])
-        _ = try await store.persistSessionSleepState(deviceId: computed, sessionStart: 4000,
-                                                     states: snapState ?? [])
+        let restored = try await store.restoreDeletedSleepSession(record)
+        XCTAssertTrue(restored)
+        let recordAfterUndo = try await store.sleepDeletionRecord(deviceId: computed, startTs: 4000)
+        XCTAssertEqual(recordAfterUndo, record, "Undo preserves all persisted columns and raw JSON")
 
-        // Both Deep Timeline tracks are back, byte-for-byte (no silent loss like the pre-fix path).
-        let motionAfterUndo = try await store.sessionMotion(deviceId: computed, sessionStart: 4000)
-        let stateAfterUndo = try await store.sessionSleepState(deviceId: computed, sessionStart: 4000)
+        let motionAfterUndo = try await store.testReadSessionMotion(deviceId: computed, sessionStart: 4000)
+        let stateAfterUndo = try await store.testReadSessionSleepState(deviceId: computed, sessionStart: 4000)
         XCTAssertEqual(motionAfterUndo, motion, "the Deep Timeline motion track survives undo")
         XCTAssertEqual(stateAfterUndo, bandState, "the Band Sleep State track survives undo")
+    }
+
+    func testConditionalDeleteAndUndoRejectSameOwnerReplacement() async throws {
+        let store = try await WhoopStore.inMemory()
+        let start = 5_000
+        let otherOwner = "other-whoop"
+        let original = session(start: start, end: 10_000, edited: true)
+        try await store.upsertSleepSessions([original], deviceId: computed)
+        try await store.upsertSleepSessions([original], deviceId: otherOwner)
+        let originalSnapshot = try await store.sleepDeletionRecord(deviceId: computed, startTs: start)
+        let record = try XCTUnwrap(originalSnapshot)
+        let otherSnapshot = try await store.sleepDeletionRecord(deviceId: otherOwner, startTs: start)
+        XCTAssertNotNil(otherSnapshot)
+
+        // A sync may replace the selected row after the editor captures it.
+        _ = try await store.persistSessionMotion(deviceId: computed, sessionStart: start, motionEpochs: [0.4])
+        let staleDelete = try await store.deleteSleepSessionIfUnchanged(record)
+        XCTAssertFalse(staleDelete)
+        let replacementSnapshot = try await store.sleepDeletionRecord(deviceId: computed, startTs: start)
+        XCTAssertNotNil(replacementSnapshot?.motionJSON)
+        XCTAssertNotEqual(replacementSnapshot, originalSnapshot)
+
+        // A replacement inserted after a successful deletion must win over stale Undo.
+        let current = try XCTUnwrap(replacementSnapshot)
+        let deleted = try await store.deleteSleepSessionIfUnchanged(current)
+        XCTAssertTrue(deleted)
+        try await store.upsertSleepSessions([original], deviceId: computed)
+        let staleUndo = try await store.restoreDeletedSleepSession(current)
+        XCTAssertFalse(staleUndo)
+        let finalSnapshot = try await store.sleepDeletionRecord(deviceId: computed, startTs: start)
+        let untouchedOtherOwner = try await store.sleepDeletionRecord(deviceId: otherOwner, startTs: start)
+        XCTAssertEqual(finalSnapshot, record)
+        XCTAssertEqual(untouchedOtherOwner, otherSnapshot)
     }
 }

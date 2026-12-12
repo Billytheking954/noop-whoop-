@@ -572,6 +572,38 @@
       "identity_sha256": "5600c93675f94c062b0c72a8793150be5076a45cb02e04a003a8575ecceffa7d",
       "platform": "swift",
       "rationale": "The scanner counts this Swift local array of rejected bytes as a constant. Android collects its rejects from raw frames with the existing filter."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-function",
+      "identity": "swift\u0000Packages/WhoopStore/Sources/WhoopStore/MetricsCache.swift::sleepDeletionRecord/2#1",
+      "identity_sha256": "099a327c3c36c021688b5e2c41b475e1f4eeb2e76939b167f7c67748c84c6316",
+      "platform": "swift",
+      "rationale": "The Apple Repository snapshots the selected owner row and raw JSON before marking the span. This Swift storage operation is not a shared format or scoring change; Android uses its owner-keyed Room delete."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-function",
+      "identity": "swift\u0000Packages/WhoopStore/Sources/WhoopStore/MetricsCache.swift::readSleepDeletionRecord/3#1",
+      "identity_sha256": "11090e1719a3840826fa01153920fe2072162ddad29e2bb96e0a2086fa4d885b",
+      "platform": "swift",
+      "rationale": "Private GRDB row decoder shared by the Apple snapshot and transactional compare/restore; it includes original nullable JSON. Android Room uses its own row decoding."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-function",
+      "identity": "swift\u0000Packages/WhoopStore/Sources/WhoopStore/MetricsCache.swift::deleteSleepSessionIfUnchanged/1#1",
+      "identity_sha256": "69d0048195f0872e3adca66cc2886aa9ab77aea07ca7a7e7a2121abf32b26bca",
+      "platform": "swift",
+      "rationale": "The Apple GRDB operation compares the selected owner snapshot and deletes within one write, rejecting stale UI state. Android uses its existing owner-keyed Room delete; this is not a claim of identical race handling."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-function",
+      "identity": "swift\u0000Packages/WhoopStore/Sources/WhoopStore/MetricsCache.swift::restoreDeletedSleepSession/1#1",
+      "identity_sha256": "a4869c7b03907b7a73e937445ca019a39c2ae6e4f9e5db377ab720cb794a97e4",
+      "platform": "swift",
+      "rationale": "The Apple GRDB Undo operation preserves exact nullable JSON and refuses to overwrite a replacement row. Android has separate Room editing semantics; this is not a claim of identical Undo behaviour."
     }
   ]
 }

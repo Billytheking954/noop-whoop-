@@ -36,14 +36,14 @@ final class SleepMotionStateTests: XCTestCase {
         let motion = [0.0, 1.5, 12.25, 3.0, 0.5]
         let n = try await store.persistSessionMotion(deviceId: dev, sessionStart: start, motionEpochs: motion)
         XCTAssertEqual(n, 1)
-        let read = try await store.sessionMotion(deviceId: dev, sessionStart: start)
+        let read = try await store.testReadSessionMotion(deviceId: dev, sessionStart: start)
         XCTAssertEqual(read, motion)
     }
 
     /// Absent stays absent — a never-written column reads back nil, NOT [] or a fabricated zero series.
     func testMotionAbsentReadsNil() async throws {
         let store = try await storeWithSession()
-        let read = try await store.sessionMotion(deviceId: dev, sessionStart: start)
+        let read = try await store.testReadSessionMotion(deviceId: dev, sessionStart: start)
         XCTAssertNil(read)
     }
 
@@ -51,10 +51,10 @@ final class SleepMotionStateTests: XCTestCase {
     func testMotionEmptyClearsToNil() async throws {
         let store = try await storeWithSession()
         _ = try await store.persistSessionMotion(deviceId: dev, sessionStart: start, motionEpochs: [9.0])
-        let present = try await store.sessionMotion(deviceId: dev, sessionStart: start)
+        let present = try await store.testReadSessionMotion(deviceId: dev, sessionStart: start)
         XCTAssertNotNil(present)
         _ = try await store.persistSessionMotion(deviceId: dev, sessionStart: start, motionEpochs: [])
-        let cleared = try await store.sessionMotion(deviceId: dev, sessionStart: start)
+        let cleared = try await store.testReadSessionMotion(deviceId: dev, sessionStart: start)
         XCTAssertNil(cleared)
     }
 
@@ -63,7 +63,7 @@ final class SleepMotionStateTests: XCTestCase {
         let store = try await storeWithSession()
         let n = try await store.persistSessionMotion(deviceId: dev, sessionStart: start + 999, motionEpochs: [1.0])
         XCTAssertEqual(n, 0)
-        let none = try await store.sessionMotion(deviceId: dev, sessionStart: start + 999)
+        let none = try await store.testReadSessionMotion(deviceId: dev, sessionStart: start + 999)
         XCTAssertNil(none)
     }
 
@@ -74,23 +74,23 @@ final class SleepMotionStateTests: XCTestCase {
         let states = [0, 1, 2, 3, 1, 0]   // decoded v18 band (sb>>4)&3
         let n = try await store.persistSessionSleepState(deviceId: dev, sessionStart: start, states: states)
         XCTAssertEqual(n, 1)
-        let read = try await store.sessionSleepState(deviceId: dev, sessionStart: start)
+        let read = try await store.testReadSessionSleepState(deviceId: dev, sessionStart: start)
         XCTAssertEqual(read, states)
     }
 
     func testSleepStateAbsentReadsNil() async throws {
         let store = try await storeWithSession()
-        let read = try await store.sessionSleepState(deviceId: dev, sessionStart: start)
+        let read = try await store.testReadSessionSleepState(deviceId: dev, sessionStart: start)
         XCTAssertNil(read)
     }
 
     func testSleepStateEmptyClearsToNil() async throws {
         let store = try await storeWithSession()
         _ = try await store.persistSessionSleepState(deviceId: dev, sessionStart: start, states: [2, 2])
-        let present = try await store.sessionSleepState(deviceId: dev, sessionStart: start)
+        let present = try await store.testReadSessionSleepState(deviceId: dev, sessionStart: start)
         XCTAssertNotNil(present)
         _ = try await store.persistSessionSleepState(deviceId: dev, sessionStart: start, states: [])
-        let cleared = try await store.sessionSleepState(deviceId: dev, sessionStart: start)
+        let cleared = try await store.testReadSessionSleepState(deviceId: dev, sessionStart: start)
         XCTAssertNil(cleared)
     }
 
@@ -118,7 +118,7 @@ final class SleepMotionStateTests: XCTestCase {
         let batched = try await store.sessionMotions(deviceId: dev, sessionStarts: query)
         var singles: [Int: [Double]] = [:]
         for s in query {
-            if let m = try await store.sessionMotion(deviceId: dev, sessionStart: s), !m.isEmpty { singles[s] = m }
+            if let m = try await store.testReadSessionMotion(deviceId: dev, sessionStart: s), !m.isEmpty { singles[s] = m }
         }
         XCTAssertEqual(batched, singles)
         XCTAssertEqual(batched, [starts[0]: [1.0, 2.0], starts[2]: [3.5]])
@@ -147,7 +147,7 @@ final class SleepMotionStateTests: XCTestCase {
         let batched = try await store.sessionSleepStates(deviceId: dev, from: from, to: to)
         var singles: [Int: [Int]] = [:]
         for s in inWindow {
-            if let st = try await store.sessionSleepState(deviceId: dev, sessionStart: s), !st.isEmpty { singles[s] = st }
+            if let st = try await store.testReadSessionSleepState(deviceId: dev, sessionStart: s), !st.isEmpty { singles[s] = st }
         }
         XCTAssertEqual(batched, singles)
         XCTAssertEqual(batched, [inWindow[0]: [0, 1, 2], inWindow[2]: [3]])
@@ -165,9 +165,9 @@ final class SleepMotionStateTests: XCTestCase {
             CachedSleepSession(startTs: start, endTs: start + 8 * 3_600, efficiency: 0.95,
                                restingHr: 50, avgHrv: 72, stagesJSON: "[]")
         ], deviceId: dev)
-        let motion = try await store.sessionMotion(deviceId: dev, sessionStart: start)
+        let motion = try await store.testReadSessionMotion(deviceId: dev, sessionStart: start)
         XCTAssertEqual(motion, [1.0, 2.0])
-        let states = try await store.sessionSleepState(deviceId: dev, sessionStart: start)
+        let states = try await store.testReadSessionSleepState(deviceId: dev, sessionStart: start)
         XCTAssertEqual(states, [1, 2])
     }
 
@@ -230,5 +230,30 @@ final class SleepMotionStateTests: XCTestCase {
         let s = CachedSleepSession(startTs: start, endTs: start + 3_600, efficiency: nil,
                                    restingHr: nil, avgHrv: nil, stagesJSON: nil)
         XCTAssertNil(s.deviceId, "absent is the honest value; a default would be a wrong answer")
+    }
+}
+
+// Independent single-row SQL oracle for the production batch readers and deletion/Undo tests.
+extension WhoopStore {
+    /// The persisted per-epoch motion magnitudes for one session, or nil when the column is NULL / the
+    /// session doesn't exist / the JSON is unparseable (absent stays absent). Keyed by detected startTs.
+    func testReadSessionMotion(deviceId: String, sessionStart: Int) async throws -> [Double]? {
+        try syncRead { db in
+            let json = try String.fetchOne(db, sql: """
+                SELECT motionJSON FROM sleepSession WHERE deviceId = ? AND startTs = ?
+                """, arguments: [deviceId, sessionStart])
+            return json.flatMap(Self.decodeDoubleArray)
+        }
+    }
+
+    /// The persisted decoded v18 band sleep_state per epoch for one session, or nil when unset / unparseable
+    /// (absent stays absent). Keyed by detected startTs.
+    func testReadSessionSleepState(deviceId: String, sessionStart: Int) async throws -> [Int]? {
+        try syncRead { db in
+            let json = try String.fetchOne(db, sql: """
+                SELECT sleepStateJSON FROM sleepSession WHERE deviceId = ? AND startTs = ?
+                """, arguments: [deviceId, sessionStart])
+            return json.flatMap(Self.decodeIntArray)
+        }
     }
 }
