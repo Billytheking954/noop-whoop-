@@ -11,6 +11,7 @@ on:
       - 'Strand/**'
       - 'StrandTests/**'
       - 'NOOPiOSTests/**'
+      - 'NOOPiOSChartUITests/**'
       - 'StrandiOS/**'
       - 'StrandiOSShared/**'
       - 'StrandiOSWidgets/**'
@@ -56,7 +57,10 @@ jobs:
           python3 - <<'PYTHON'
           import json
           project = json.load(open('/tmp/noop-product-graph.json'))['project']
-          assert set(project['targets']) == {'NOOPiOS', 'NOOPiOSWidgets', 'NOOPiOSTests'}
+          # The chart UI test bundle is part of the reviewed iPhone-only project.yml graph.
+          expected = {'NOOPiOS', 'NOOPiOSWidgets', 'NOOPiOSTests', 'NOOPiOSChartUITests'}
+          actual = set(project['targets'])
+          assert actual == expected, f'Unexpected iPhone targets: missing={sorted(expected - actual)}, extra={sorted(actual - expected)}'
           assert 'NOOPiOS' in project['schemes']
           assert not {'Strand', 'NOOPWatch'} & set(project['schemes'])
           PYTHON
