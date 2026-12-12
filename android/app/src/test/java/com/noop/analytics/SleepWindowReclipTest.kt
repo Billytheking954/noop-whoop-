@@ -55,7 +55,7 @@ class SleepWindowReclipTest {
                 json = """[{"start":50,"end":200,"stage":"light"}]""",
                 newStart = 100,
                 newEnd = 300,
-                expected = listOf(Seg(100, 200, "light"), Seg(200, 300, "wake")),
+                expected = listOf(Seg(100, 200, "light")),
             ),
         )
 
@@ -69,6 +69,26 @@ class SleepWindowReclipTest {
             )!!
             assertEquals(case.expected, segments(output))
         }
+    }
+
+    @Test
+    fun editDoesNotTurnAMissingTailIntoRecordedWake() {
+        val json = """[{"start":0,"end":1800,"stage":"light"},{"start":1800,"end":2100,"stage":"wake"}]"""
+        val actual = listOf(2_400L, 3_600L, 4_200L).joinToString("\n") { end ->
+            val saved = SleepWindowReclip.reclip(json, 0, 3_600, 600, end)!!
+            val again = SleepWindowReclip.reclip(saved, 600, end, 600, end)!!
+            assertEquals(segments(saved), segments(again))
+            "$end: " + segments(saved).joinToString(",") { "${it.start}-${it.end}:${it.stage}" }
+        }
+        // Swift SleepWindowReclip, compiled standalone with swiftc -O.
+        assertEquals(
+            """
+            2400: 600-1800:light,1800-2100:wake
+            3600: 600-1800:light,1800-2100:wake
+            4200: 600-1800:light,1800-2100:wake,3600-4200:wake
+            """.trimIndent(),
+            actual,
+        )
     }
 
     @Test

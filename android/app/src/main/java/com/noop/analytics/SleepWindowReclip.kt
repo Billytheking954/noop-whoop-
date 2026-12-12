@@ -17,7 +17,7 @@ import org.json.JSONObject
  *   • Segment array `[{"start":epoch,"end":epoch,"stage":"wake"|"light"|"deep"|"rem"}]` — computed
  *     nights. Clip to [newStart]..[newEnd]: drop segments wholly outside it, clip a straddling
  *     segment's start up to [newStart] and end down to [newEnd]; if the window grew at the tail,
- *     append a trailing "wake" segment (extra time in bed reads as awake).
+ *     append "wake" only for the extension. Preserve gaps in the original timeline.
  *   • Minute dict `{"awake":…,"light":…,"deep":…,"rem":…}` — imported nights. No timeline, so
  *     shift by the duration delta `(newEnd - newStart) - (oldEnd - sessionStart)`: trim from the
  *     tail-most stages (awake→light→rem→deep) when shortened, add to awake when lengthened.
@@ -32,7 +32,7 @@ object SleepWindowReclip {
         return try {
             when {
                 stagesJSON.trimStart().startsWith("[") ->
-                    reclipSegments(JSONArray(stagesJSON), newStart, newEnd)
+                    reclipSegments(JSONArray(stagesJSON), oldEnd, newStart, newEnd)
                 stagesJSON.trimStart().startsWith("{") ->
                     reclipMinutes(JSONObject(stagesJSON), (newEnd - newStart) - (oldEnd - sessionStart))
                 else -> null
@@ -42,7 +42,7 @@ object SleepWindowReclip {
         }
     }
 
-    private fun reclipSegments(arr: JSONArray, newStart: Long, newEnd: Long): String? {
+    private fun reclipSegments(arr: JSONArray, oldEnd: Long, newStart: Long, newEnd: Long): String? {
         val out = JSONArray()
         var maxEnd = newStart
         for (i in 0 until arr.length()) {
@@ -58,8 +58,11 @@ object SleepWindowReclip {
             out.put(JSONObject().put("start", clippedStart).put("end", clippedEnd).put("stage", stage))
             if (clippedEnd > maxEnd) maxEnd = clippedEnd
         }
-        if (newEnd > maxEnd && maxEnd >= newStart) {             // window grew → trailing awake
-            out.put(JSONObject().put("start", maxEnd).put("end", newEnd).put("stage", "wake"))
+        // The last observed stage may end before the saved wake. An onset-only edit or a
+        // shorter window cannot classify that unobserved time. Only add newly extended time.
+        val extensionStart = maxOf(oldEnd, maxEnd)
+        if (out.length() > 0 && newEnd > extensionStart) {
+            out.put(JSONObject().put("start", extensionStart).put("end", newEnd).put("stage", "wake"))
         }
         // If every segment trimmed away, emit a single wake covering the corrected window so the
         // store's COALESCE doesn't keep the old segments extending past the new wake time.

@@ -79,6 +79,14 @@ public struct TravelAdvice: Codable, Equatable, Identifiable, Sendable {
     public let zoneIdentifier: String
     public let flightOpportunity: Bool
 
+    // The action announced as next must win the same tie when its interval starts.
+    // Persistent IDs provide stable ordering, but alphabetical order can put hydration first.
+    private static let priority: [Kind] = [.sleep, .rest, .sleepPreparation, .seekLight, .avoidLight,
+                                           .breakfast, .lunch, .dinner, .stayAwake, .hydration]
+    static func higherPriority(_ lhs: TravelAdvice, _ rhs: TravelAdvice) -> Bool {
+        (priority.firstIndex(of: lhs.kind) ?? Int.max) < (priority.firstIndex(of: rhs.kind) ?? Int.max)
+    }
+
     public init(kind: Kind, start: Date, end: Date, zoneIdentifier: String, flightOpportunity: Bool = false) {
         // Delivery calendars have whole-second precision. Quantize once, before persistence,
         // so cards, widget transitions and reminders share the same absolute instants.
@@ -166,7 +174,9 @@ public struct TravelPlan: Codable, Equatable, Sendable {
     }
     public func next(at now: Date) -> TravelAdvice? {
         guard now < validUntil else { return nil }
-        return advice.first { !$0.kind.isCaffeine && $0.start > now && !acknowledgedAdviceIDs.contains($0.id) }
+        let upcoming = advice.lazy.filter { $0.start > now && !$0.kind.isCaffeine && !acknowledgedAdviceIDs.contains($0.id) }
+        guard let start = upcoming.first?.start else { return nil }
+        return upcoming.prefix { $0.start == start }.min(by: TravelAdvice.higherPriority)
     }
 
     public func validate() throws {

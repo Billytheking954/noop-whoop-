@@ -191,6 +191,40 @@ struct ActiveWorkoutIndicatorSection: View {
     }
 }
 
+/// Both Today layouts label carried readings and use only the selected night's unverified
+/// estimate. A trend's last point can belong to a different night, even a future one.
+@MainActor
+struct TodayBloodOxygen {
+    let value: Double?
+    let caption: String?
+    let isEstimate: Bool
+
+    init(day: String, isToday: Bool, current: DailyMetric?, prior: DailyMetric?,
+         estimates: [String: Double], estimatesEnabled: Bool) {
+        if current?.day == day, let measured = current?.spo2Pct {
+            value = measured
+            caption = nil
+            isEstimate = false
+        } else if isToday, let prior, prior.day < day, let measured = prior.spo2Pct {
+            value = measured
+            caption = TodayView.carriedCaption(priorDayKey: prior.day, todayKey: day)
+            isEstimate = false
+        } else if estimatesEnabled, let estimate = estimates[day] {
+            value = estimate
+            caption = String(localized: "strap estimate (unverified)")
+            isEstimate = true
+        } else {
+            value = nil
+            caption = estimatesEnabled ? String(localized: "toggle ON · no estimate yet") : nil
+            isEstimate = false
+        }
+    }
+
+    var formatted: String {
+        value.map { String(format: "%.0f%%", locale: AppLanguage.activeLocale, $0) } ?? "—"
+    }
+}
+
 struct TodayView: View {
     @AppStorage(DayCycleMode.storageKey) private var dayCycleModeRaw = DayCycleMode.sleepOnset.rawValue
     private var dayCycleMode: DayCycleMode { DayCycleMode.persisted(dayCycleModeRaw) }
@@ -318,6 +352,8 @@ struct TodayView: View {
 
     // 14-day sparkline series, keyed by metric key. Loaded once in .task.
     @State private var sparks: [String: [Double]] = [:]
+    @State private var spo2CandidateByDay: [String: Double] = [:]
+    @AppStorage(PuffinExperiment.spo2CandidateDisplayKey) private var spo2EstimatesEnabled = false
     @State private var workouts: [WorkoutRow] = []
     /// #1694: a tapped Latest-Workouts tile. Wrapped so `.sheet(item:)` drives presentation, mirroring
     /// WorkoutsView's own detail target — the feed was read-only, so the only route to a session's
@@ -632,6 +668,22 @@ struct TodayView: View {
     private var lastSpo2Day: DailyMetric? {
         guard selectedDayOffset == 0 else { return nil }
         return Repository.lastSpo2Day(days: repo.days, todayKey: displayDay?.day ?? selectedDayKey)
+    }
+
+    private var bloodOxygen: TodayBloodOxygen {
+        TodayBloodOxygen(day: selectedDayKey, isToday: selectedDayOffset == 0,
+                         current: displayDay, prior: lastSpo2Day,
+                         estimates: spo2CandidateByDay, estimatesEnabled: spo2EstimatesEnabled)
+    }
+
+    /// The estimate trend follows the selected night, even when browsing older history.
+    static func oxygenEstimateTrend(ending day: String, estimates: [String: Double]) -> [Double] {
+        guard let anchor = dayKeyParser.date(from: day) else { return [] }
+        let calendar = Calendar.current
+        return (-13...0).compactMap { offset in
+            guard let date = calendar.date(byAdding: .day, value: offset, to: anchor) else { return nil }
+            return estimates[Repository.localDayKey(date)]
+        }
     }
 
     /// PER-FIELD HRV carry — twin of `lastSpo2Day` for a field `lastVitalsDay`'s OR predicate checks but can
@@ -2684,7 +2736,11 @@ struct TodayView: View {
         case .fitnessAge, .vo2max, .vitality, .steps, .calories:
             pinnedCardRow(icon: card.icon, tint: tint, title: card.title, subtitle: card.subtitle,
                           value: dashboardValue(card), route: .health)
-        case .hrv, .restingHr, .respiratory, .bloodOxygen, .skinTemp:
+        case .bloodOxygen:
+            let oxygen = bloodOxygen
+            pinnedCardRow(icon: card.icon, tint: tint, title: card.title,
+                          subtitle: oxygen.caption ?? card.subtitle, value: oxygen.formatted, route: .health)
+        case .hrv, .restingHr, .respiratory, .skinTemp:
             // The overnight vitals share the Health detail screen (the vital-signs surface).
             pinnedCardRow(icon: card.icon, tint: tint, title: card.title, subtitle: card.subtitle,
                           value: dashboardValue(card), route: .health)
@@ -2778,19 +2834,7 @@ struct TodayView: View {
             return withUnit(d?.respRateBpm.map { String(format: "%.1f", locale: AppLanguage.activeLocale, $0) }
                             ?? lastRespDay?.respRateBpm.map { String(format: "%.1f", locale: AppLanguage.activeLocale, $0) } ?? "—")
         case .bloodOxygen:
-            // PER-FIELD carry: today → whole-row vitals carry → the last row that actually HAS a reading
-            // (computed "-noop" rows write spo2Pct = nil), so this card agrees with the Key Metrics tile
-            // (`d?.spo2Pct ?? carriedVital(perField: lastSpo2Day)`). Mirrors the Android dashboardCardValue.
-            // #103/queue-11a: when no calibrated spo2Pct exists AND the experimental toggle is ON, fall
-            // back to the spo2_candidate sparkline tail (WHOOP `spo2_candidate_82` or Oura ceiling@100
-            // `0x6F`, device-conditional — see IntelligenceEngine) so the card shows a strap-estimate
-            // (unverified) number instead of "—".
-            let calibrated = (d?.spo2Pct ?? lastVitalsDay?.spo2Pct ?? lastSpo2Day?.spo2Pct)
-            if let v = calibrated { return String(format: "%.0f%%", locale: AppLanguage.activeLocale, v) }
-            if PuffinExperiment.spo2CandidateDisplayEnabled, let tail = sparks["spo2_candidate"]?.last {
-                return String(format: "%.0f%%", locale: AppLanguage.activeLocale, tail)
-            }
-            return "—"
+            return bloodOxygen.formatted
         case .skinTemp:
             // The column is BIMODAL (#622): the live BLE pipeline stores a signed deviation from the
             // personal baseline (±°C), while CSV / Health imports store an absolute wrist reading (~30-35 °C).
@@ -4056,41 +4100,16 @@ struct TodayView: View {
                 sparkColor: StrandPalette.metricRose
             )
         case .bloodOxygen:
-            // PER-FIELD carry (perField: lastSpo2Day): the whole-row `lastScoredRecoveryDay` carry lands on a
-            // row whose spo2Pct is nil (computed rows never bank a percentage), so the tile falls through to
-            // the last row that actually has a reading. Mirrors the Android Blood Oxygen tile's spo2CarryDay.
-            let spo2 = carriedVital(unit: "SpO₂", today: d?.spo2Pct,
-                                    prior: { $0.spo2Pct }, perField: lastSpo2Day,
-                                    format: { String(format: "%.0f%%", locale: AppLanguage.activeLocale, $0) })
-            // #103/queue-11a: SpO₂ candidate fallback. When spo2Pct is nil AND the experimental toggle is
-            // ON, surface the device's own nightly candidate mean — WHOOP's `spo2_candidate_82` V18Aux
-            // byte, or an Oura ring's ceiling@100 `0x6F` mean (device-conditional, see
-            // IntelligenceEngine) — as a "strap estimate (unverified)" so the tile shows a number instead
-            // of "—". Neither candidate is a validated calibration (WHOOP: split cross-device evidence,
-            // corr +0.99 on 8 nights but 2 nights moved opposite on the original device; Oura: n=3
-            // full-tier same-night comparisons as of 2026-08-22, OURA_PROTOCOL.md §6.5.0), so both ship
-            // behind this one default-off toggle and neither is ever written to `spo2Pct` (CLAUDE.md
-            // derived-biosignal rule). The sparkline switches to the candidate trend when the fallback is
-            // active. When the toggle is ON but NO candidate data exists (no in-band reading for this
-            // owner's device, or the engine hasn't re-scored yet), show "toggle ON · no estimate yet" so
-            // the user can tell "toggle off" apart from "toggle on but no data" — a silent blank reads as
-            // broken.
-            let spo2CandidateOn = PuffinExperiment.spo2CandidateDisplayEnabled
-            let candidateTail = spo2CandidateOn ? sparks["spo2_candidate"]?.last : nil
-            let spo2Value = spo2.value == "—" && candidateTail != nil
-                ? String(format: "%.0f%%", locale: AppLanguage.activeLocale, candidateTail!)
-                : spo2.value
-            let spo2Caption: String = spo2.value == "—" && candidateTail != nil
-                ? String(localized: "strap estimate (unverified)")
-                : (spo2.value == "—" && spo2CandidateOn
-                   ? String(localized: "toggle ON · no estimate yet")
-                   : (spo2.caption ?? ""))
+            let oxygen = bloodOxygen
+            let emptyCaption = oxygen.value == nil ? Self.emptyVitalCaption(unit: "SpO₂", isToday: selectedDayOffset == 0) : nil
             StatTile(
                 label: "Blood Oxygen",
-                value: spo2Value,
-                caption: spo2Caption,
-                accent: spo2Value == "—" ? StrandPalette.textPrimary : StrandPalette.metricCyan,
-                sparkline: spo2.value == "—" && candidateTail != nil ? sparks["spo2_candidate"] : sparks["spo2"],
+                value: oxygen.formatted,
+                caption: oxygen.caption ?? emptyCaption ?? "SpO₂",
+                accent: oxygen.value == nil ? StrandPalette.textPrimary : StrandPalette.metricCyan,
+                sparkline: oxygen.isEstimate
+                    ? Self.oxygenEstimateTrend(ending: selectedDayKey, estimates: spo2CandidateByDay)
+                    : sparks["spo2"],
                 sparkColor: StrandPalette.metricCyan
             )
         case .respiratory:
@@ -4705,14 +4724,9 @@ struct TodayView: View {
         async let hrvSpark           = sparkValues("hrv", source: "my-whoop", window: 14)
         async let rhrSpark           = sparkValues("rhr", source: "my-whoop", window: 14)
         async let spo2Spark          = sparkValues("spo2", source: "my-whoop", window: 14)
-        // #103/queue-11a: SpO₂ candidate nightly mean — WHOOP `spo2_candidate_82`, or an Oura owner's
-        // ceiling@100 `0x6F` mean (device-conditional, see IntelligenceEngine). Read via `exploreSeries`
-        // so the computed "-noop" metricSeries backs the trend; "my-whoop" here is the generic "active
-        // strap" sentinel `exploreSeries` resolves through `computedReadIds`, not a WHOOP-only filter, so
-        // this already picks up an Oura ring's own computed id with no further change. Empty when the
-        // toggle is OFF (the engine writes nothing) or the owner has no in-band reading. Used as a
-        // fallback for the Blood Oxygen tile when `spo2Pct` is nil, labelled "strap estimate (unverified)".
-        async let spo2CandidateSpark = sparkValuesExplore("spo2_candidate", source: "my-whoop", window: 14)
+        // Keep dates with estimates for historical selection, as in Liquid Today. The display
+        // toggle still gates persisted points from an earlier session when the preference was on.
+        async let spo2Candidates = repo.exploreSeries(key: "spo2_candidate", source: "my-whoop")
         // Added 2026-08-24 (queue 11c follow-up) for the new Skin Temp Key Metrics tile. `exploreSeries`
         // so a BLE-only strap's computed `DailyMetric.skinTempDevC` column backs the trend, same as
         // `resp_rate` above — the engine writes the column, not a metricSeries point.
@@ -4733,7 +4747,8 @@ struct TodayView: View {
         sparks["hrv"]             = await hrvSpark
         sparks["rhr"]             = await rhrSpark
         sparks["spo2"]            = await spo2Spark
-        sparks["spo2_candidate"]  = await spo2CandidateSpark
+        spo2CandidateByDay = Dictionary((await spo2Candidates).map { ($0.day, $0.value) },
+                                        uniquingKeysWith: { _, last in last })
         sparks["skin_temp"]       = await skinTempSpark
         sparks["resp_rate"]   = await respRateSpark
         sparks["steps"]       = await stepsAppleSpark
@@ -4813,6 +4828,7 @@ struct TodayView: View {
         historyWideSparks["sleep_performance"] = nil
         repo.todayHistoryWideCache = TodayHistoryWideCache(
             sparks: historyWideSparks,
+            spo2CandidateByDay: spo2CandidateByDay,
             stepsEstByDay: stepsEstByDay,
             workouts: workouts,
             appleDays: appleDays,
@@ -4832,6 +4848,7 @@ struct TodayView: View {
     /// entry. Every other history-wide spark key is restored.
     private func restoreHistoryWide(_ c: TodayHistoryWideCache) {
         sparks.merge(c.sparks) { _, cached in cached }
+        spo2CandidateByDay = c.spo2CandidateByDay
         stepsEstByDay = c.stepsEstByDay
         workouts = c.workouts
         appleDays = c.appleDays
@@ -5486,6 +5503,7 @@ private struct TodayLoadKey: Equatable {
 /// after an import. Built only after a real `loadHistoryWide()`; consumed when the seq still matches.
 struct TodayHistoryWideCache {
     let sparks: [String: [Double]]
+    let spo2CandidateByDay: [String: Double]
     let stepsEstByDay: [String: Int]
     let workouts: [WorkoutRow]
     let appleDays: [AppleDaily]

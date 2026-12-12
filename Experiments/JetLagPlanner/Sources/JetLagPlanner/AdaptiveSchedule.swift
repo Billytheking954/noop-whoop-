@@ -25,7 +25,8 @@ public enum AdaptiveSchedule {
         keyData.append(try encoder.encode(trajectorySettings))
         let configurationKey = TravelFingerprint.of(keyData)
         let previous = previous?.configurationKey == configurationKey ? previous : nil
-        keyData.append(Data("schedule461-no-caffeine".utf8))
+        // Rebuild cached advice on upgrade while retaining the same wake trajectory.
+        keyData.append(Data("schedule-protected-preparation-v1".utf8))
         keyData.append(try encoder.encode(settings.usesCaffeine))
         keyData.append(try encoder.encode(recent))
         keyData.append(try encoder.encode(feedback))
@@ -162,34 +163,39 @@ public enum AdaptiveSchedule {
             }
         }
 
+        // Reserve up to 30 minutes before each available sleep or manual rest for preparation.
+        // Keep meals and light seeking out of the window for dimming screens and cabin lights.
+        let unavailable = sleepSpans + blocked
+        var preparationSpans: [Span] = []
+        for sleep in advice where sleep.kind == .sleep || sleep.kind == .rest {
+            let window = Span(start: sleep.start.addingTimeInterval(-1800), end: sleep.start)
+            for part in subtract(window, blocked: unavailable) where part.end.timeIntervalSince(part.start) >= 300 {
+                preparationSpans.append(part)
+                advice.append(TravelAdvice(kind: .sleepPreparation, start: part.start, end: part.end,
+                                           zoneIdentifier: sleep.zoneIdentifier))
+            }
+        }
+        let mealAndLightExclusions = unavailable + preparationSpans
         for (index, d) in days.enumerated() where settings.ageGroup != .child && settings.ageGroup != .unknown {
             guard index + 1 < days.count else { continue }
             let next = days[index + 1]
             let bedtime = next.wake.addingTimeInterval(-next.sleepHours * 3600)
             guard bedtime > d.wake else { continue }
             let waking = Span(start: d.wake, end: bedtime)
-            for part in subtract(waking, blocked: sleepSpans + blocked) {
+            for part in subtract(waking, blocked: unavailable) {
                 for kind in [TravelAdvice.Kind.stayAwake, .hydration] {
                     advice.append(TravelAdvice(kind: kind, start: part.start, end: part.end, zoneIdentifier: d.zoneIdentifier))
                 }
             }
-            let preparation = Span(start: bedtime.addingTimeInterval(-1800), end: bedtime)
+            let mealCutoff = bedtime.addingTimeInterval(-1800)
             // Meal windows follow the proposed waking day. They never interrupt a planned sleep.
             for (kind, hours) in [(TravelAdvice.Kind.breakfast, 0.5), (.lunch, 5.0), (.dinner, 10.0)] {
                 let meal = Span(start: d.wake.addingTimeInterval(hours * 3600),
-                                end: min(d.wake.addingTimeInterval((hours + 1) * 3600), preparation.start))
+                                end: min(d.wake.addingTimeInterval((hours + 1) * 3600), mealCutoff))
                 guard meal.end > meal.start else { continue }
-                for part in subtract(meal, blocked: sleepSpans + blocked) {
+                for part in subtract(meal, blocked: mealAndLightExclusions) {
                     advice.append(TravelAdvice(kind: kind, start: part.start, end: part.end, zoneIdentifier: d.zoneIdentifier))
                 }
-            }
-        }
-        // Prepare for actual available sleep, including sleep delayed by boarding buffers.
-        for sleep in advice where sleep.kind == .sleep || sleep.kind == .rest {
-            let window = Span(start: sleep.start.addingTimeInterval(-1800), end: sleep.start)
-            for part in subtract(window, blocked: sleepSpans + blocked) where part.end.timeIntervalSince(part.start) >= 300 {
-                advice.append(TravelAdvice(kind: .sleepPreparation, start: part.start, end: part.end,
-                                           zoneIdentifier: sleep.zoneIdentifier))
             }
         }
         var withheldLargeShift = false
@@ -215,7 +221,8 @@ public enum AdaptiveSchedule {
             let avoid = Span(start: proxy.addingTimeInterval((advance ? -6 : 3) * 3600),
                              end: proxy.addingTimeInterval((advance ? -3 : 6) * 3600))
             for (kind, span) in [(TravelAdvice.Kind.seekLight, seek), (.avoidLight, avoid)] {
-                for part in subtract(span, blocked: sleepSpans + blocked) where part.end.timeIntervalSince(part.start) >= 1800 {
+                let exclusions = kind == .seekLight ? mealAndLightExclusions : unavailable
+                for part in subtract(span, blocked: exclusions) where part.end.timeIntervalSince(part.start) >= 1800 {
                     advice.append(TravelAdvice(kind: kind, start: part.start, end: part.end, zoneIdentifier: d.zoneIdentifier))
                 }
             }
@@ -324,7 +331,9 @@ public enum AdaptiveSchedule {
     }
     private static func subtract(_ span: Span, blocked: [Span]) -> [Span] {
         blocked.reduce([span]) { parts, block in
-            parts.flatMap { part -> [Span] in
+            // Most exclusions belong to other days. Avoid rebuilding the parts array for each.
+            guard block.start < span.end && span.start < block.end else { return parts }
+            return parts.flatMap { part -> [Span] in
                 guard block.start < part.end && part.start < block.end else { return [part] }
                 var result: [Span] = []
                 if part.start < block.start { result.append(Span(start: part.start, end: block.start)) }

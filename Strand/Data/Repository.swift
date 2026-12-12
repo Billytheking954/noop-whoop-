@@ -163,12 +163,8 @@ final class Repository: ObservableObject {
         computedDeviceId == canonicalComputedId ? [computedDeviceId] : [computedDeviceId, canonicalComputedId]
     }
 
-    /// Every namespace that can own a sleep row the Sleep tab currently shows: computed sources first
-    /// (they keep precedence over imported), the active id ahead of the canonical one on each side.
-    /// `CachedSleepSession` deliberately carries no device id, so a write that starts from a merged
-    /// Sleep-tab row must resolve its owner against this same union the reads use — otherwise a
-    /// historical night sitting under the CANONICAL source (after a strap re-add) looks editable but its
-    /// save silently matches nothing.
+    /// Writable sleep sources include both the active and canonical namespaces after a re-add.
+    /// Legacy rows without a source id keep the computed-first lookup order.
     private var sleepOwnerIds: [String] { computedReadIds + importedReadIds }
 
     /// True when the ACTIVE strap is an Oura ring, resolved from its registry id prefix against the canonical
@@ -1621,19 +1617,17 @@ final class Repository: ObservableObject {
         return SleepStageTotals.habitualMidsleepSec(blocks, offsetSec: offsetSec)
     }
 
-    /// Hand-correct a night's bed (onset) and/or wake (end) time. `detectedStartTs` is the immutable
+    /// Hand-correct a night's bed (onset) and/or wake (end) time. `session.startTs` is the immutable
     /// detected key; the corrected onset is stored in `startTsAdjusted` so the key never moves (the
-    /// recompute guard + daily override keep matching on it). The merged session list carries no source
-    /// deviceId (same reason as the journal reads below), so this applies under BOTH the imported and
-    /// computed sources , only the namespace that holds the night updates; the other is a no-op.
+    /// recompute guard + daily override keep matching on it). Keep the selected source, current
+    /// bounds and stages together, even when an import and a computed night share the same onset.
     ///
     /// Stages are **re-derived from the raw streams** for the corrected `[newStartTs, newEndTs]` window
     /// via `SleepStager.stageSession` , exactly what WHOOP does, so extending a boundary recovers real
     /// stages instead of a fabricated "awake" block. Only when the night has no raw data (an imported
     /// night) does it fall back to reshaping the stored summary (`SleepWindowReclip`). Refreshes so the
     /// hero re-reads the corrected night immediately.
-    func editSleepTimes(detectedStartTs: Int, oldEndTs: Int, storedStagesJSON: String?,
-                        newStartTs: Int, newEndTs: Int) async {
+    func editSleepTimes(session: CachedSleepSession, newStartTs: Int, newEndTs: Int) async {
         guard let store = await ensureStore() else { return }
         // #940 belt-and-braces: never persist a future-ending or inverted corrected window, whatever
         // the UI sent. The editor's own guards (past-bounded bed picker + cross-midnight auto-correct
@@ -1647,16 +1641,16 @@ final class Repository: ObservableObject {
         // imported night (no strap data at all) AND for the transient case where the user edits BEFORE
         // a sync has imported this window , the latter then self-heals on the next post-sync
         // `analyzeRecent` (see `selfHealEditedStages`), which re-derives the real stages once raw lands.
+        // Stored minute totals already reflect previous corrections. Only the database key
+        // stays at the detected onset. Reapplying that first delta would trim the night twice.
         let stagesJSON = await restageFromRaw(start: safeStartTs, end: safeEndTs)
-            ?? SleepWindowReclip.reclip(stagesJSON: storedStagesJSON, sessionStart: detectedStartTs,
-                                        oldEnd: oldEndTs, newStart: safeStartTs, newEnd: safeEndTs)
-        // Apply to the source that actually OWNS this block, resolved against every namespace the Sleep
-        // tab can display (computed precedence preserved by ordering). Stop at the first source that
-        // matched, so a coincidental same-startTs row in another namespace never takes a second edit —
-        // and, unlike the old computed-then-active pair, a night under the canonical source is reached.
-        for ownerDeviceId in sleepOwnerIds {
+            ?? SleepWindowReclip.reclip(stagesJSON: session.stagesJSON, sessionStart: session.effectiveStartTs,
+                                        oldEnd: session.endTs, newStart: safeStartTs, newEnd: safeEndTs)
+        // Resolve after staging, since the active strap can change during a read. Never redirect
+        // an edit to a different source when the selected row or its device has disappeared.
+        for ownerDeviceId in sleepOwnerIds where session.deviceId == nil || session.deviceId == ownerDeviceId {
             let changed = (try? await store.applySleepEdit(
-                deviceId: ownerDeviceId, detectedStartTs: detectedStartTs,
+                deviceId: ownerDeviceId, detectedStartTs: session.startTs,
                 newStartTs: safeStartTs, newEndTs: safeEndTs, stagesJSON: stagesJSON)) ?? 0
             if changed > 0 { break }
         }

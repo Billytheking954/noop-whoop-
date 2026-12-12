@@ -310,9 +310,7 @@ struct SleepView: View {
                                 coverage: coverageLo...max(edit.wakeTs, coverageLo + 1),
                                 suppressesReDetection: !edit.userEdited,
                                 onSave: { newBedTs, newWakeTs in
-                    await repo.editSleepTimes(detectedStartTs: edit.detectedStartTs, oldEndTs: edit.wakeTs,
-                                              storedStagesJSON: edit.stagesJSON,
-                                              newStartTs: newBedTs, newEndTs: newWakeTs)
+                    await repo.editSleepTimes(session: edit.session, newStartTs: newBedTs, newEndTs: newWakeTs)
                     // Re-score the day so the dashboard aggregates (Rest / recovery) honor the corrected
                     // sleep window, not just the Sleep tab's session view; then refresh the read cache.
                     await intelligence.analyzeRecent()
@@ -842,11 +840,7 @@ struct SleepView: View {
                 whyPopover(text: "", napSuffix: true)
             }
             Button {
-                wakeEdit = WakeEdit(detectedStartTs: nap.startTs,
-                                    bedTs: nap.effectiveStartTs,
-                                    wakeTs: nap.endTs,
-                                    stagesJSON: nap.stagesJSON,
-                                    userEdited: true)   // a nap row is always manually added → no tombstone on delete
+                wakeEdit = WakeEdit(session: nap, userEdited: true)   // manual nap, no tombstone on delete
             } label: {
                 Image(systemName: isEdited ? "pencil.circle.fill" : "pencil.circle")
                     .font(StrandFont.headline)
@@ -1360,11 +1354,7 @@ struct SleepView: View {
         if let target = night.editTarget {
             let isEdited = target.userEdited
             Button {
-                wakeEdit = WakeEdit(detectedStartTs: target.startTs,
-                                    bedTs: target.effectiveStartTs,
-                                    wakeTs: target.endTs,
-                                    stagesJSON: target.stagesJSON,
-                                    userEdited: isEdited)
+                wakeEdit = WakeEdit(session: target, userEdited: isEdited)
             } label: {
                 Image(systemName: isEdited ? "pencil.circle.fill" : "pencil.circle")
                     .font(StrandFont.headline)
@@ -3003,10 +2993,10 @@ private struct SleepUndoBanner {
 }
 
 private struct WakeEdit: Identifiable {
-    let detectedStartTs: Int   // immutable detected key the edit writes against
-    let bedTs: Int             // current effective onset (seeds the bed picker)
-    let wakeTs: Int            // current wake (seeds the wake picker)
-    let stagesJSON: String?
+    let session: CachedSleepSession
+    var detectedStartTs: Int { session.startTs }
+    var bedTs: Int { session.effectiveStartTs }
+    var wakeTs: Int { session.endTs }
     /// True for a hand-edited / manually-added (nap) night. Such a delete writes NO tombstone (it is
     /// never re-detected), so the editor's delete-confirm copy must NOT promise re-detection suppression
     /// for it. Mirrors the undo-banner branch (#65 banner/confirm honesty).

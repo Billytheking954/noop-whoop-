@@ -362,7 +362,7 @@ final class Backfiller {
 
     /// Feed one raw BLE frame into the state machine. May trigger async store operations.
     func ingest(_ frame: [UInt8]) async {
-        switch classifyHistoricalMeta(parseFrame(frame, family: family)) {
+        switch classifyHistoricalMeta(frame, family: family) {
         case .start:
             sessionGeneration &+= 1
             isBackfilling = true
@@ -624,20 +624,16 @@ final class Backfiller {
                 sessionClockWall = ref.wall
                 sessionUsedIdentityRef = (clockRef == nil)
             }
-            // PERF (2026-07-03): the heavy decode — parseFrame ×N, extractHistoricalStreams, and the
-            // reject-classifier's SECOND full parse — runs OFF the main actor so a long history offload no
-            // longer freezes the UI (was ~54K parseFrame calls on main for a 27K-row import). Pure functions
-            // only; every @Published write, the store insert, and the ack/cursor sequence below stay on the
-            // main actor in the SAME order, so the persist→archive→cursor→ack trim-safety is untouched.
+            // Parse sensor frames once off the main actor. Extraction and reject archival share
+            // the full verdict. Persist → archive → cursor → ack stays ordered on the main actor.
             let fam = family
             let dev = ref.device, wall = ref.wall
             let oldest = sessionOldestUnix, newest = sessionNewestUnix
             let extractFn = extract   // keep the injected Extractor seam (tests override it); prod == extractHistoricalStreams
             let d = await Task.detached(priority: .utility) { () -> DecodedChunk in
-                let parsed = frames.map { parseFrame($0, family: fam) }
-                let decoded = extractFn(parsed, dev, wall, fam, oldest, newest)
-                let rejected = rejectedHistoricalRecords(frames, family: fam)
-                return DecodedChunk(parsed: parsed, decoded: decoded, rejected: rejected)
+                let chunk = parseHistoricalChunk(frames, family: fam)
+                let decoded = extractFn(chunk.parsed, dev, wall, fam, oldest, newest)
+                return DecodedChunk(parsed: chunk.parsed, decoded: decoded, rejected: chunk.rejected)
             }.value
             guard generation == sessionGeneration, isBackfilling else { return }
             let parsed = d.parsed

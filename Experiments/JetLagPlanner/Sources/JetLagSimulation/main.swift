@@ -70,13 +70,14 @@ func run() throws {
                         sleeps: observations, now: now.addingTimeInterval(60), previous: plan, feedback: feedback)
                     try require(plan == repeated, "Non-idempotent reopen")
                     let sleep = plan.advice.filter { $0.kind == .sleep || $0.kind == .rest }
-                    let noCaffeine = plan.advice.filter { $0.kind == .avoidCaffeine }
+                    let preparation = plan.advice.filter { $0.kind == .sleepPreparation }
                     for advice in plan.advice {
-                        if advice.kind == .caffeine || advice.kind == .seekLight || advice.kind == .avoidLight {
+                        try require(!advice.kind.isCaffeine, "Unexpected legacy caffeine guidance")
+                        if advice.kind != .sleep && advice.kind != .rest {
                             try require(!sleep.contains { advice.start < $0.end && $0.start < advice.end }, "Conflicting sleep and waking advice")
                         }
-                        if advice.kind == .caffeine {
-                            try require(!noCaffeine.contains { advice.start < $0.end && $0.start < advice.end }, "Caffeine crosses cutoff")
+                        if [.seekLight, .breakfast, .lunch, .dinner].contains(advice.kind) {
+                            try require(!preparation.contains { advice.start < $0.end && $0.start < advice.end }, "Conflicting sleep preparation and light or meal guidance")
                         }
                     }
                     for flight in timeline.itinerary.flights {

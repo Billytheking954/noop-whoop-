@@ -34,11 +34,7 @@ public struct TravelWidgetSnapshot: Codable, Equatable, Sendable {
     }
 
     public func primaryAdvice(at now: Date) -> TravelAdvice? {
-        let active = plan.active(at: now)
-        let priority: [TravelAdvice.Kind] = [.sleep, .rest, .sleepPreparation, .seekLight, .avoidLight,
-                                             .breakfast, .lunch, .dinner,
-                                             .stayAwake, .hydration]
-        return priority.compactMap { kind in active.first { $0.kind == kind } }.first ?? plan.next(at: now)
+        plan.active(at: now).min(by: TravelAdvice.higherPriority) ?? plan.next(at: now)
     }
 
     public func followingAdvice(at now: Date) -> TravelAdvice? {

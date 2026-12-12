@@ -1,6 +1,7 @@
 import XCTest
 import WhoopStore
 import StrandDesign
+import StrandAnalytics
 #if os(iOS)
 @testable import NOOPiOS
 #else
@@ -8,6 +9,35 @@ import StrandDesign
 #endif
 
 final class SleepImportedTimelineTests: XCTestCase {
+    @MainActor
+    func testRepeatedImportedBedEditsUseTheLastSavedWindowAndKeepTheDetectedKey() async throws {
+        let store = try await WhoopStore.inMemory()
+        let device = "my-whoop"
+        try await store.upsertDevice(id: device, mac: nil, name: "WHOOP")
+        let start = 1_700_000_000, end = start + 8 * 3_600
+        var row = CachedSleepSession(startTs: start, endTs: end, efficiency: nil,
+                                     restingHr: nil, avgHrv: nil, stagesJSON: #"{"light":420,"awake":60}"#)
+        _ = try await store.upsertSleepSessions([row], deviceId: device)
+        let repo = Repository(deviceId: device, store: store)
+
+        // Move bedtime, save without changes, adjust wake only, then restore the original bounds.
+        for (bed, wake, awakeMinutes) in [(start + 1_800, end, 30), (start + 1_800, end, 30),
+                                          (start + 1_800, end - 300, 25), (start, end, 60)] {
+            await repo.editSleepTimes(detectedStartTs: row.startTs,
+                                      oldStartTs: row.effectiveStartTs, oldEndTs: row.endTs,
+                                      storedStagesJSON: row.stagesJSON, newStartTs: bed, newEndTs: wake)
+            let rows = try await store.sleepSessions(deviceId: device, from: start - 1, to: end + 1, limit: 10)
+            XCTAssertEqual(rows.count, 1)
+            row = try XCTUnwrap(rows.first)
+            XCTAssertEqual(row.startTs, start)
+            XCTAssertEqual(row.effectiveStartTs, bed)
+            XCTAssertEqual(row.endTs, wake)
+            let minutes = try XCTUnwrap(SleepStageTotals.minutes(fromStagesJSON: row.stagesJSON))
+            XCTAssertEqual(minutes.awake, Double(awakeMinutes))
+            XCTAssertEqual(minutes.asleep, 420)
+        }
+    }
+
     func testNightHRStatsIgnoreInvalidValuesWithoutFillingGaps() throws {
         let stats = try XCTUnwrap(NightHRStats([48, 60, 72, 0, -1, .nan, .infinity, 400]))
         XCTAssertEqual(stats.mean, 60)

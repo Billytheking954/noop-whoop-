@@ -59,11 +59,8 @@ struct LiquidTodayView: View {
     @State private var fitnessAge: Double?         // exploreSeries("fitness_age").last
     @State private var vo2max: Double?             // exploreSeries("vo2max_est").last (#1391)
     @State private var vitality: Double?           // exploreSeries("vitality").last
-    // Queue 11a: day-keyed "spo2_candidate" metricSeries (WHOOP `spo2_candidate_82` or Oura
-    // ceiling@100 `0x6F`, device-conditional — see `IntelligenceEngine`). Empty when the
-    // experimental toggle is OFF (the engine writes nothing) or the owner has no in-band reading.
-    // Read unconditionally like the classic TodayView's `spo2CandidateSpark` — always empty when
-    // the toggle is off, so no separate gate is needed at fetch time.
+    // Persisted estimates can outlive an earlier opt-in. Observe the preference at display time.
+    @AppStorage(PuffinExperiment.spo2CandidateDisplayKey) private var spo2EstimatesEnabled = false
     @State private var spo2CandidateByDay: [String: Double] = [:]
     @State private var stepsEst: Double?           // steps_est, day-keyed to the selected day (fallback)
     @State private var importedStepsDay: Int?      // Apple Health steps for the selected day (middle tier)
@@ -162,6 +159,7 @@ struct LiquidTodayView: View {
     /// today's row has no vitals yet, so these fall back to the last night that recorded them. Never
     /// resolved in body — body rescans repo.days ~23× per pass, and this cache keeps that read O(1).
     @State private var cachedVitalsDay: DailyMetric?
+    @State private var cachedSpo2Day: DailyMetric?
     @State private var cachedRespDay: DailyMetric?
     @State private var cachedHrvDay: DailyMetric?
     @State private var cachedRestingHrDay: DailyMetric?
@@ -242,6 +240,12 @@ struct LiquidTodayView: View {
     private var hrvDay: DailyMetric? { cachedHrvDay }
 
     private var restingHrDay: DailyMetric? { cachedRestingHrDay }
+
+    private var bloodOxygen: TodayBloodOxygen {
+        TodayBloodOxygen(day: selectedDayKey, isToday: selectedDayOffset == 0,
+                         current: displayDay, prior: cachedSpo2Day,
+                         estimates: spo2CandidateByDay, estimatesEnabled: spo2EstimatesEnabled)
+    }
 
     /// The skin-temp reading these cards LEAD with (#1844): today's row if it holds either number, else the
     /// vitals carry, else the freshest prior row with either. Both numbers come off the SAME row, so an
@@ -1091,40 +1095,10 @@ struct LiquidTodayView: View {
             cardLink(.metricSourced(key: stepsDetailKey, source: stepsDetailSource), title: card.title, sub: card.subtitle,
                      value: stepsText, tint: StrandPalette.metricCyan, frac: fracOver(stepCount, 10000))
         case .bloodOxygen:
-            // #1627: these two were the last cards still on the "not wired yet" placeholder, so on iOS 26 —
-            // where Liquid Today is the DEFAULT Today screen — Blood Oxygen and Skin Temp read "–" for
-            // everyone while every other card on the same screen showed a real number off the same
-            // `displayDay`. Reported with a clean A/B: turning Liquid Today off restored both immediately.
-            //
-            // The VALUE resolution is copied from the Key Metrics tile below rather than reinvented —
-            // candidate fallback and experimental gating included — so the card and the tile cannot
-            // disagree about the same day's number. The tile's key/route handling is deliberately NOT
-            // copied; see below for why the two are not interchangeable.
-            let spo2Real = displayDay?.spo2Pct ?? vitalsDay?.spo2Pct
-            let spo2CandidateOn = PuffinExperiment.spo2CandidateDisplayEnabled
-            let spo2Candidate = spo2Real == nil && spo2CandidateOn
-                ? spo2CandidateByDay[cachedDisplayDay?.day ?? selectedDayKey]
-                : nil
-            let spo2 = spo2Real ?? spo2Candidate
-            // ALWAYS routes to "spo2", never "spo2_candidate". The Key Metrics tile switches that string,
-            // but there it is a SPARKLINE SERIES key (ktile feeds it to windowedSpark; navigation goes
-            // through its separate detailMetric argument). Here the string is a NAVIGATION route resolved
-            // against MetricCatalog — which has no "spo2_candidate" entry — so switching it would drop the
-            // tap into the Health catch-all instead of the Blood Oxygen detail. Same literal, two different
-            // key spaces.
-            // The candidate MUST carry its label. Every other surface that shows it says "strap estimate
-            // (unverified)" — the Key Metrics tile below, VitalSignsSummary, the classic TodayView — and
-            // PuffinExperiment's own doc says the toggle surfaces it "in the Blood Oxygen tile/card,
-            // labelled". An unlabelled number here would read as a measured SpO2 on the one surface that
-            // is the DEFAULT Today screen on iOS 26. The subtitle is the slot this card has.
-            cardLink(.metric("spo2"),
-                     title: card.title,
-                     sub: spo2Candidate != nil ? String(localized: "strap estimate (unverified)") : card.subtitle,
-                     // Em dash, not the en dash the stub used: the classic Blood Oxygen card and
-                     // skinTempCardValue both return "—", so the stub's "–" would have left the two
-                     // adjacent cards printing different glyphs for the same "no reading" state.
-                     value: spo2.map { String(format: "%.0f%%", locale: AppLanguage.activeLocale, $0) } ?? "—",
-                     tint: StrandPalette.metricCyan, frac: fracOver(spo2, 100))
+            let oxygen = bloodOxygen
+            // The experimental series key belongs to the trend. The detail route is always SpO₂.
+            cardLink(.metric("spo2"), title: card.title, sub: oxygen.caption ?? card.subtitle,
+                     value: oxygen.formatted, tint: StrandPalette.metricCyan, frac: fracOver(oxygen.value, 100))
         case .skinTemp:
             // Skin temp has NO Key Metrics tile to mirror (KeyMetric has no skinTemp case), so this uses
             // the classic card's extracted resolver instead — the same one TodayView calls, which is why
@@ -1485,20 +1459,10 @@ struct LiquidTodayView: View {
         case .restingHr:
             ktile(String(localized: "Rest HR"), icon: keyMetricIcon(metric), intText(rhr), "bpm", StrandPalette.metricRose, fracOver(rhr, 100), key: "rhr")
         case .bloodOxygen:
-            // Queue 11a: the Liquid tile used to read `spo2Pct` only, with no candidate fallback at all
-            // (unlike the classic `TodayView`/`VitalSignsSummary`), so an Oura-only or BLE-only WHOOP
-            // 5/MG install with the experimental toggle ON still saw a bare "—" here. Falls back to the
-            // device-conditional "spo2_candidate" mean (WHOOP: `spo2_candidate_82`; Oura: ceiling@100
-            // `0x6F`, see `AnalyticsEngine.nightlySpo2CeilingMean`) only when `spo2Pct` is nil AND the
-            // toggle is ON — same gating as the classic tile, never as the default.
-            let spo2Real = displayDay?.spo2Pct ?? vitalsDay?.spo2Pct
-            let spo2CandidateOn = PuffinExperiment.spo2CandidateDisplayEnabled
-            let spo2CandidateValue = spo2Real == nil && spo2CandidateOn
-                ? spo2CandidateByDay[cachedDisplayDay?.day ?? selectedDayKey]
-                : nil
-            let spo2 = spo2Real ?? spo2CandidateValue
-            ktile(String(localized: "Blood Oxygen"), icon: keyMetricIcon(metric), intText(spo2), "%", StrandPalette.metricCyan, fracOver(spo2, 100), key: spo2CandidateValue != nil ? "spo2_candidate" : "spo2",
-                  caption: spo2CandidateValue != nil ? String(localized: "strap estimate (unverified)") : nil)
+            let oxygen = bloodOxygen
+            ktile(String(localized: "Blood Oxygen"), icon: keyMetricIcon(metric), intText(oxygen.value), "%",
+                  StrandPalette.metricCyan, fracOver(oxygen.value, 100),
+                  key: oxygen.isEstimate ? "spo2_candidate" : "spo2", caption: oxygen.caption)
         case .respiratory:
             let resp = displayDay?.respRateBpm ?? vitalsDay?.respRateBpm ?? respDay?.respRateBpm
             ktile(String(localized: "Respiratory"), icon: keyMetricIcon(metric), resp.map { String(format: "%.1f", locale: AppLanguage.activeLocale, $0) } ?? "—", "rpm", StrandPalette.accent, fracOver(resp, 24), key: "resp_rate")
@@ -1516,7 +1480,7 @@ struct LiquidTodayView: View {
         case .skinTemp:
             // Added 2026-08-24 (queue 11c follow-up): first Key Metrics appearance for Skin Temp — was
             // already a "Your Cards" tile (`DashboardCard.skinTemp`), never a Key Metrics one. Same
-            // 2-level carry the Blood Oxygen case just above uses (displayDay → the cached vitals carry),
+            // per-field carry as the Blood Oxygen case just above,
             // and the SAME `SkinTempDisplay` formatter every other skin-temp surface uses so a deviation
             // reads "+0.1 Δ°C" here exactly as it does on "Your Cards"/the Deep Timeline, never the plain
             // `%+.1f°` that read a fabricated absolute value for a signed deviation (#622).
@@ -1566,9 +1530,7 @@ struct LiquidTodayView: View {
                 .foregroundStyle(StrandPalette.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
-            // Optional sub-value caveat (queue 11a): only ever set for an unvalidated candidate fallback
-            // (e.g. the SpO₂ strap estimate), so every other `ktile` call site — no `caption` argument —
-            // renders byte-identical to before this parameter existed.
+            // Show provenance or a qualification when the reading needs context.
             if let caption {
                 Text(caption)
                     .font(StrandFont.footnote)
@@ -1725,6 +1687,7 @@ struct LiquidTodayView: View {
         // Prior-day vitals carry, resolved ONCE here (never in body). Bound to today's own key so it can't
         // echo today's still-forming row; only on today (a past day's own row is the whole story).
         let tkey = cachedDisplayDay?.day ?? selectedDayKey
+        cachedSpo2Day = (selectedDayOffset == 0) ? Repository.lastSpo2Day(days: repo.days, todayKey: tkey) : nil
         cachedVitalsDay = (selectedDayOffset == 0) ? Repository.lastVitalsDay(days: repo.days, todayKey: tkey) : nil
         cachedRespDay = (selectedDayOffset == 0) ? Repository.lastRespDay(days: repo.days, todayKey: tkey) : nil
         cachedHrvDay = (selectedDayOffset == 0) ? Repository.lastHrvDay(days: repo.days, todayKey: tkey) : nil
