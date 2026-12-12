@@ -18,11 +18,18 @@ rolling 48 hours; open NOOP at least daily and after sleep/travel changes to ren
 task, location polling or network flight lookup is added.
 
 Schedules are proposals, not measured circadian phase or predicted adaptation. Timed light is withheld
-for uncertain/large shifts. Unknown age and children under 13 get itinerary/manual-rest support only;
-teenagers get no automatic phase shift or caffeine encouragement. Adults must explicitly opt in to
-approximate light guidance. Caffeine is optional only for suitable habitual adult users, never dosed.
+for uncertain/large shifts. Unknown age and children under 13 get itinerary/manual-rest support only.
+Teenagers get no automatic phase shift. Adults must explicitly opt in to approximate light guidance.
+The planner excludes caffeine recommendations even when an older document retained an opt-in.
 The planner does not alter phone/strap alarms, existing health history, schema or `.noopbak` contracts.
 Keep a separate travel export alongside the existing health backup.
+
+When time allows, preparation starts up to 30 minutes before each sleep or planned rest. Earlier plans
+could ask travelers to seek light while dimming the cabin or to eat during preparation. Meals and light
+seeking now exclude the actual preparation intervals. Existing light safety gates and the 30-minute
+minimum for light windows still apply. If several actions start together, the widget preview and
+the current action use the same priority order. The schedule cache refreshes on upgrade while keeping
+the existing wake targets for unchanged inputs.
 
 The iPhone-only experiment deliberately does not add Android/macOS feature parity or alter shared
 health analytics. New travel copy has English plus German, Spanish, French and Portuguese translations;

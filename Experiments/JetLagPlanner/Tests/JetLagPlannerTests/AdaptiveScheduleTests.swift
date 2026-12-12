@@ -3,6 +3,48 @@ import XCTest
 @testable import JetLagPlanner
 
 final class AdaptiveScheduleTests: XCTestCase {
+    func testWestboundSeekLightStopsAtActualSleepPreparation() throws {
+        let now = date("2026-12-23T07:00:00Z")
+        let plan = try AdaptiveSchedule.make(timeline: timeline(destination: "America/New_York"),
+                                             settings: settings(), sleeps: records(now: now), now: now)
+        let prep = try XCTUnwrap(plan.advice.first { $0.kind == .sleepPreparation && $0.start > now })
+        let seek = try XCTUnwrap(plan.advice.first { $0.kind == .seekLight && $0.start > now })
+        XCTAssertEqual(seek.end, prep.start)
+        XCTAssertGreaterThanOrEqual(seek.end.timeIntervalSince(seek.start), 1800)
+        let widget = TravelWidgetSnapshot(plan: plan, destination: "New York", destinationZone: "America/New_York")
+        XCTAssertEqual(widget.primaryAdvice(at: prep.start), prep)
+        let reminders = TravelDelivery.reminders(plan: plan, now: now, otherPendingCount: 0)
+        XCTAssertEqual(reminders.first { $0.advice.id == seek.id }?.advice.end, prep.start)
+        XCTAssertEqual(reminders.first { $0.advice.id == prep.id }?.fire, prep.start)
+    }
+
+    func testMealExcludesPreparationBeforeManualInFlightRest() throws {
+        let now = date("2026-12-23T07:00:00Z")
+        let trip = try timeline(destination: "Europe/Paris", departure: "2026-12-23T08:00:00Z",
+                                arrival: "2026-12-23T20:00:00Z")
+        let city = trip.itinerary.flights[0].arrival.place
+        let rest = try RestWindow(starts: .init(instant: date("2026-12-23T12:45:00Z"), place: city),
+                                  ends: .init(instant: date("2026-12-23T13:45:00Z"), place: city))
+        let journey = try JourneyTimeline(itinerary: trip.itinerary, rests: [.init(window: rest, placement: .onFlight(index: 0))])
+        let plan = try AdaptiveSchedule.make(timeline: journey, settings: settings(age: .teen), sleeps: records(now: now), now: now)
+        let prep = try XCTUnwrap(plan.advice.first { $0.kind == .sleepPreparation && $0.end == rest.starts.instant })
+        let lunch = try XCTUnwrap(plan.advice.first { $0.kind == .lunch && $0.flightOpportunity })
+        XCTAssertEqual(lunch.start, date("2026-12-23T12:00:00Z"))
+        XCTAssertEqual(lunch.end, prep.start)
+        XCTAssertEqual(prep.start, date("2026-12-23T12:15:00Z"))
+    }
+
+    func testUpcomingWidgetActionUsesTheSamePriorityAsAtItsStart() throws {
+        let now = date("2026-12-23T07:00:00Z")
+        let plan = try AdaptiveSchedule.make(timeline: timeline(), settings: settings(), sleeps: records(now: now), now: now)
+        let sleep = try XCTUnwrap(plan.advice.first { $0.kind == .sleep && $0.start > now })
+        let wake = try XCTUnwrap(plan.advice.first { $0.kind == .stayAwake && $0.start == sleep.end })
+        XCTAssertTrue(plan.advice.contains { $0.kind == .hydration && $0.start == wake.start })
+        let widget = TravelWidgetSnapshot(plan: plan, destination: "Manila", destinationZone: "Asia/Manila")
+        XCTAssertEqual(widget.followingAdvice(at: sleep.start), wake)
+        XCTAssertEqual(widget.primaryAdvice(at: sleep.end), wake)
+    }
+
     func testLegacyCaffeineOptInCannotGenerateOrDisplayRecommendations() throws {
         let now = date("2026-12-23T07:00:00Z")
         var enabled = settings(); enabled.usesCaffeine = true
