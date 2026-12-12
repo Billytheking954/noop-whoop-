@@ -47,8 +47,10 @@ struct TravelWidgetView: View {
             Text(verbatim: TravelTimelineClock.range(advice))
                 .font(StrandFont.caption).monospacedDigit()
                 .lineLimit(family == .accessoryRectangular ? 2 : 3).minimumScaleFactor(0.7)
-            if family != .accessoryRectangular {
-                Text(verbatim: snapshot.adviceContexts?[advice.id] ?? snapshot.destination)
+            // A legacy or multi-leg interval may have no known location. Keep its
+            // explicit clock range without guessing that it is at the final destination.
+            if family != .accessoryRectangular, let context = snapshot.adviceContexts?[advice.id] {
+                Text(verbatim: context)
                     .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
                     .lineLimit(2).minimumScaleFactor(0.75)
             }

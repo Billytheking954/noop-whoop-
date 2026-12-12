@@ -67,8 +67,12 @@ enum JetLagNotifications {
             TravelDelivery.reminders(plan: $0, now: now, otherPendingCount: pending.count - ours.count,
                                      retaining: retained)
         } ?? [] : []
-        let ids = Set(desired.map(\.id))
-        client.remove(ours.filter { !ids.contains($0.id) }.map(\.id))
+        // A legacy lead-time alert can share an ID with its replacement. Cancel
+        // stale triggers before any add can fail, even if the ID still exists.
+        let obsolete = ours.filter { request in
+            !desired.contains { $0.id == request.id && $0.fire == request.fire }
+        }
+        client.remove(obsolete.map(\.id))
         for reminder in desired {
             if !ours.contains(where: { $0.id == reminder.id && $0.fire == reminder.fire }) {
                 try await client.add(reminder)

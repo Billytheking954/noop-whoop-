@@ -81,6 +81,29 @@ final class JetLagIntegrationTests: XCTestCase {
         XCTAssertEqual(client.requests.map(\.id), ["alarm"])
     }
 
+    func testFailedReplacementClearsWrongTimeButPreservesCorrectReminders() async throws {
+        let p = try plan()
+        let desired = TravelDelivery.reminders(plan: p, now: now(), otherPendingCount: 1)
+        let first = try XCTUnwrap(desired.first)
+        let second = try XCTUnwrap(desired.dropFirst().first)
+        for staleFire in [first.fire.addingTimeInterval(-900), nil] {
+            let client = Client()
+            let valid = JetLagPendingRequest(id: second.id, fire: second.fire)
+            let alarm = JetLagPendingRequest(id: "strap-alarm", fire: now())
+            client.requests = [.init(id: first.id, fire: staleFire), valid, alarm]
+            client.failAdd = true
+            do {
+                _ = try await JetLagNotifications.reconcile(plan: p, enabled: true, now: now(), client: client)
+                XCTFail("Expected replacement failure")
+            } catch Client.Failure.injected {}
+            XCTAssertEqual(client.requests, [valid, alarm])
+            client.failAdd = false
+            _ = try await JetLagNotifications.reconcile(plan: p, enabled: true, now: now(), client: client)
+            XCTAssertTrue(client.requests.contains(.init(id: first.id, fire: first.fire)))
+            XCTAssertFalse(client.added.contains { $0.id == second.id })
+        }
+    }
+
     func testQueuedPreferenceEditsPersistAndPublishInOrder() async throws {
         let file = url(); defer { try? FileManager.default.removeItem(at: file) }
         let client = Client()
