@@ -16,3 +16,13 @@ func travelDuration(_ advice: TravelAdvice) -> String {
     formatter.zeroFormattingBehavior = .dropAll
     return formatter.string(from: seconds) ?? "—"
 }
+
+func travelActionTitle(_ advice: TravelAdvice) -> String {
+    let title = travelText(advice.title)
+    return advice.kind == .sleep || advice.kind == .stayAwake ? title.localizedUppercase : title
+}
+
+func showsTravelContext(_ context: String, for advice: TravelAdvice) -> Bool {
+    guard let zone = TimeZone(identifier: advice.zoneIdentifier) else { return true }
+    return context != TravelTimelineClock.zoneLabel(zone, at: advice.start)
+}

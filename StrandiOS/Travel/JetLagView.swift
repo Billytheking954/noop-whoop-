@@ -204,7 +204,7 @@ struct JetLagView: View {
     }
 
     private func advice(_ plan: TravelPlan, timeline: JourneyTimeline, document: TravelDocument) -> some View {
-        TimelineView(.periodic(from: .now, by: 60)) { context in
+        TimelineView(.everyMinute) { context in
             let now = context.date
             let days = TravelDayTimeline(timeline: timeline, plan: plan, history: document.history, now: now, usesCaffeine: document.settings.usesCaffeine)
             let selected = days.selectedDate(selectedGuidanceDay.flatMap { days.calendar.date(from: $0) }, now: now)
@@ -253,28 +253,16 @@ struct JetLagView: View {
                 if items.isEmpty {
                     Text(travelText("No recommendations for this day.", table: "JetLag")).font(StrandFont.body)
                 }
-                // One daily list; keep secondary hydration guidance accessible without
-                // interrupting the chronological sequence of primary actions.
-                let primary = items.filter { $0.kind != .hydration }
-                let hydration = items.filter { $0.kind == .hydration }
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(primary) { item in
+                    ForEach(items) { item in
                         adviceRow(item, now: now, plan: plan, timeline: timeline, document: document,
                                   selected: selected, calendar: days.calendar, continuing: days.continuesFromPreviousDay(item, on: selected))
                         Divider()
                     }
-                    if !hydration.isEmpty {
-                        DisclosureGroup(travelText("Drink water regularly")) {
-                            ForEach(hydration) { item in
-                                adviceRow(item, now: now, plan: plan, timeline: timeline, document: document,
-                                          selected: selected, calendar: days.calendar, continuing: days.continuesFromPreviousDay(item, on: selected))
-                            }
-                        }
-                        .font(StrandFont.caption)
-                        .padding(.vertical, NoopMetrics.space2)
-                    }
                 }
             }
+            .environment(\.calendar, days.calendar)
+            .environment(\.timeZone, days.calendar.timeZone)
             .sheet(isPresented: $calendarPresented) {
                 NavigationStack {
                     DatePicker(travelText("Guidance day", table: "JetLag"), selection: Binding(
@@ -310,14 +298,15 @@ struct JetLagView: View {
                 .foregroundStyle(state == .current ? StrandPalette.accent : StrandPalette.textSecondary)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: NoopMetrics.space1) {
-                Text(verbatim: travelText(item.title)).font(StrandFont.headline)
+                Text(verbatim: travelActionTitle(item)).font(StrandFont.headline)
                 Text(verbatim: TravelTimelineClock.range(item, timeline: timeline, browsingDay: selected, calendar: calendar))
                     .font(StrandFont.caption).monospacedDigit()
                 if state != .upcoming || continuing {
                     Text(verbatim: travelText(state.rawValue) + (continuing ? " · " + travelText("Continues from previous day", table: "JetLag") : ""))
                         .strandOverline()
                 }
-                if let context = TravelWidgetSnapshot.context(for: item, in: timeline) {
+                if let context = TravelWidgetSnapshot.context(for: item, in: timeline),
+                   showsTravelContext(context, for: item) {
                     Text(verbatim: context)
                         .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
                 }

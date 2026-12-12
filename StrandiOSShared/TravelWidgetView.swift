@@ -42,17 +42,18 @@ struct TravelWidgetView: View {
     }
     private func recommendation(_ advice: TravelAdvice, snapshot: TravelWidgetSnapshot) -> some View {
         VStack(alignment: .leading, spacing: NoopMetrics.space1) {
-            Text(verbatim: (advice.start > entry.date ? travelText("Next", table: "JetLag") + " · " : "") + travelText(advice.title))
+            Text(verbatim: (advice.start > entry.date ? travelText("Next", table: "JetLag") + " · " : "") + travelActionTitle(advice))
                 .font(StrandFont.caption.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
             Text(verbatim: TravelTimelineClock.range(advice))
                 .font(StrandFont.caption).monospacedDigit()
                 .lineLimit(family == .accessoryRectangular ? 2 : 3).minimumScaleFactor(0.7)
             // A legacy or multi-leg interval may have no known location. Keep its
             // explicit clock range without guessing that it is at the final destination.
-            if family != .accessoryRectangular, let context = snapshot.adviceContexts?[advice.id] {
+            if family != .accessoryRectangular, let context = snapshot.adviceContexts?[advice.id],
+               showsTravelContext(context, for: advice) {
                 Text(verbatim: context)
                     .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
-                    .lineLimit(2).minimumScaleFactor(0.75)
+                    .lineLimit(2).minimumScaleFactor(0.75).layoutPriority(-1)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
     }

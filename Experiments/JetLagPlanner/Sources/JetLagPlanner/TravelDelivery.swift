@@ -71,7 +71,7 @@ public enum TravelDelivery {
                   fire < now.addingTimeInterval(48 * 3600),
                   !sleep.contains(where: { $0.id != advice.id && $0.start <= fire && fire < $0.end }) else { return nil }
             return TravelReminder(id: id, fire: fire, advice: advice)
-        }.sorted { $0.fire == $1.fire ? $0.id < $1.id : $0.fire < $1.fire }.prefix(count).map { $0 }
+        }.sorted { TravelAdvice.chronological($0.advice, $1.advice) }.prefix(count).map { $0 }
     }
 
     public static func utcComponents(for instant: Date) -> DateComponents {

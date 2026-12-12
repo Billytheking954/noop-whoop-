@@ -38,7 +38,7 @@ final class SystemJetLagNotificationClient: JetLagNotificationClient {
     }
     func add(_ reminder: TravelReminder) async throws {
         let content = UNMutableNotificationContent()
-        content.title = travelText("Jet Lag", table: "JetLag") + " · " + travelText(reminder.advice.title)
+        content.title = travelText("Jet Lag", table: "JetLag") + " · " + travelActionTitle(reminder.advice)
         content.body = JetLagClock.range(reminder.advice) + ". " + travelText(reminder.advice.detail)
         content.categoryIdentifier = "noop.jetlag"
         content.userInfo = ["url": "noop://jetlag", "adviceID": reminder.advice.id]

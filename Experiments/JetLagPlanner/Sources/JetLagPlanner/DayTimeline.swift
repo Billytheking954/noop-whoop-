@@ -14,20 +14,22 @@ public struct TravelDayTimeline: Sendable {
         // A changed zone or flight-boundary split changes IDs. Retain the original history on disk,
         // but display only the authoritative replacement for an overlapping recommendation.
         let archived = history.filter { old in
-            !current.contains {
-                let samePurpose = $0.kind == old.kind ||
-                    ([TravelAdvice.Kind.sleep, .rest].contains($0.kind) && [.sleep, .rest].contains(old.kind))
-                return samePurpose && $0.start < old.end && old.start < $0.end
+            // Retired instructions must never compete with live guidance. For elapsed
+            // history, keep compatible context (e.g. meals while awake) but no contradictions.
+            if plan != nil && old.end > now { return false }
+            return !current.contains { item in
+                guard item.start < old.end, old.start < item.end else { return false }
+                if item.kind == old.kind { return true }
+                let kinds = [old.kind, item.kind]
+                if kinds.contains(.sleep) || kinds.contains(.rest) { return true }
+                if kinds.contains(.seekLight) && kinds.contains(.avoidLight) { return true }
+                return kinds.contains(.sleepPreparation) &&
+                    kinds.contains { [.breakfast, .lunch, .dinner, .seekLight].contains($0) }
             }
         }
         var byID = Dictionary(archived.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         for item in plan?.advice ?? [] { byID[item.id] = item }
-        advice = byID.values.filter { !$0.kind.isCaffeine }.sorted { lhs, rhs in
-            if lhs.start != rhs.start { return lhs.start < rhs.start }
-            if TravelAdvice.higherPriority(lhs, rhs) { return true }
-            if TravelAdvice.higherPriority(rhs, lhs) { return false }
-            return lhs.id < rhs.id
-        }
+        advice = byID.values.filter { !$0.kind.isCaffeine }.sorted(by: TravelAdvice.chronological)
         // Imported history is retained verbatim but must not expand the day selector to thousands
         // of years. Keep browsing within a year either side of today; this also bounds view work
         // when reopening an archived itinerary. No advice instants or stored history are changed.

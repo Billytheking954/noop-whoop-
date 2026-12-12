@@ -87,6 +87,13 @@ public struct TravelAdvice: Codable, Equatable, Identifiable, Sendable {
         (priority.firstIndex(of: lhs.kind) ?? Int.max) < (priority.firstIndex(of: rhs.kind) ?? Int.max)
     }
 
+    static func chronological(_ lhs: TravelAdvice, _ rhs: TravelAdvice) -> Bool {
+        if lhs.start != rhs.start { return lhs.start < rhs.start }
+        if higherPriority(lhs, rhs) { return true }
+        if higherPriority(rhs, lhs) { return false }
+        return lhs.id < rhs.id
+    }
+
     public init(kind: Kind, start: Date, end: Date, zoneIdentifier: String, flightOpportunity: Bool = false) {
         // Delivery calendars have whole-second precision. Quantize once, before persistence,
         // so cards, widget transitions and reminders share the same absolute instants.

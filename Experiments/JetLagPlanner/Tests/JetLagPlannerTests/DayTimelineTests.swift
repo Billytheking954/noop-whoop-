@@ -191,3 +191,46 @@ final class DayTimelineTests: XCTestCase {
         XCTAssertTrue(adult.days.contains { $0.shiftMinutes != 0 })
     }
 }
+
+extension DayTimelineTests {
+    func testOfflineReplacementDoesNotShowObsoleteInstructionsDuringSleep() throws {
+        let t = try journey()
+        let now = date("2026-12-10T01:00:00Z")
+        var doc = try TravelDocument(timeline: t, settings: TravelSettings(ageGroup: .adult))
+        try doc.recalculate(now: now)
+        let sleep = try XCTUnwrap(doc.plan?.advice.first { $0.kind == .sleep })
+        let old = [TravelAdvice.Kind.stayAwake, .seekLight, .lunch].map {
+            TravelAdvice(kind: $0, start: sleep.start, end: sleep.start.addingTimeInterval(600),
+                         zoneIdentifier: sleep.zoneIdentifier)
+        }
+        doc.history = old
+        let reopened = try TravelDocumentStore.decode(TravelDocumentStore.encode(doc))
+        XCTAssertEqual(reopened.history, old)
+        for instant in [sleep.start, sleep.end] {
+            let model = TravelDayTimeline(timeline: t, plan: reopened.plan, history: reopened.history, now: instant)
+            XCTAssertTrue(model.advice.contains(sleep))
+            XCTAssertFalse(model.advice.contains(where: old.contains))
+        }
+    }
+
+    func testLastReminderSlotMatchesWidgetAndTimelineAtSimultaneousStart() throws {
+        let now = date("2026-12-23T06:00:00Z"), start = now.addingTimeInterval(3600)
+        let zone = "Europe/London"
+        let awake = TravelAdvice(kind: .stayAwake, start: start, end: start.addingTimeInterval(54000), zoneIdentifier: zone)
+        let light = TravelAdvice(kind: .seekLight, start: start, end: start.addingTimeInterval(8100), zoneIdentifier: zone)
+        let plan = TravelPlan(version: 1, inputKey: "fixture", configurationKey: "fixture", generatedAt: now,
+                              validUntil: awake.end, lastSleepEnd: nil, recordedNights: 3, timedLightAvailable: true,
+                              notes: [], days: [.init(wake: start, sleepHours: 8, zoneIdentifier: zone, shiftMinutes: -30)],
+                              advice: [awake, light], acknowledgedAdviceIDs: [])
+        try plan.validate()
+        let widget = TravelWidgetSnapshot(plan: plan, destination: "London", destinationZone: zone)
+        let t = try journey(departure: "2026-12-25T10:00:00Z", arrival: "2026-12-26T04:00:00Z")
+        let list = TravelDayTimeline(timeline: t, plan: plan, now: now)
+        XCTAssertEqual(list.recommendations(on: now).first, light)
+        XCTAssertEqual(widget.primaryAdvice(at: now), light)
+        XCTAssertEqual(widget.primaryAdvice(at: start), light)
+        let reminders = TravelDelivery.reminders(plan: plan, now: now, otherPendingCount: 59)
+        XCTAssertEqual(reminders.map(\.fire), [start])
+        XCTAssertEqual(reminders.map(\.advice), [light])
+    }
+}
