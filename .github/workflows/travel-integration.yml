@@ -88,9 +88,9 @@ jobs:
         run: |
           set -euo pipefail
           python3 Tools/doc_comment_lint.py
-          # Compare the entire protected surface against the isolated sleep-owner candidate.
-          # No blanket file exceptions for future edits.
-          git diff --exit-code b7bd43de418cf4a164267e8b2caf91e0f5e76053 -- \
+          # Pin the exact reviewed sleep-owner tree, including the test-only SQL oracle and Undo tests.
+          # Keep the entire protected path list; no path exceptions.
+          git diff --exit-code 8da47d5624b4c8bcd3080ff84165e2d8557b970d -- \
             Strand/BLE Strand/Collect Strand/Data Packages/WhoopStore Packages/WhoopProtocol \
             Config
           # The scoring orchestrator exception permits only reviewed cache-key invalidation.
