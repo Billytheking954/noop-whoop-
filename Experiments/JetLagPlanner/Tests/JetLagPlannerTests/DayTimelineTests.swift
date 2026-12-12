@@ -143,6 +143,18 @@ final class DayTimelineTests: XCTestCase {
         }
     }
 
+    func testSimultaneousActionsUseSamePriorityAsDeliveryWithoutLosingChronology() throws {
+        let now = date("2026-12-10T12:00:00Z")
+        let zone = "Europe/London"
+        let hydration = TravelAdvice(kind: .hydration, start: now, end: now.addingTimeInterval(3600), zoneIdentifier: zone)
+        let awake = TravelAdvice(kind: .stayAwake, start: now, end: now.addingTimeInterval(3600), zoneIdentifier: zone)
+        let later = TravelAdvice(kind: .breakfast, start: now.addingTimeInterval(60), end: now.addingTimeInterval(1800), zoneIdentifier: zone)
+        for history in [[hydration, later, awake], [awake, hydration, later]] {
+            let model = TravelDayTimeline(timeline: try journey(), plan: nil, history: history, now: now)
+            XCTAssertEqual(model.recommendations(on: model.selectedDate(nil, now: now)), [awake, hydration, later])
+        }
+    }
+
     func testStateBoundariesDoNotTreatElapsedOrSkippedAsCompleted() {
         let start = date("2026-12-10T23:00:00Z"), end = date("2026-12-11T07:00:00Z")
         let a = TravelAdvice(kind: .sleep, start: start, end: end, zoneIdentifier: "Europe/London")

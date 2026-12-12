@@ -22,7 +22,12 @@ public struct TravelDayTimeline: Sendable {
         }
         var byID = Dictionary(archived.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         for item in plan?.advice ?? [] { byID[item.id] = item }
-        advice = byID.values.filter { !$0.kind.isCaffeine }.sorted { $0.start == $1.start ? $0.id < $1.id : $0.start < $1.start }
+        advice = byID.values.filter { !$0.kind.isCaffeine }.sorted { lhs, rhs in
+            if lhs.start != rhs.start { return lhs.start < rhs.start }
+            if TravelAdvice.higherPriority(lhs, rhs) { return true }
+            if TravelAdvice.higherPriority(rhs, lhs) { return false }
+            return lhs.id < rhs.id
+        }
         // Imported history is retained verbatim but must not expand the day selector to thousands
         // of years. Keep browsing within a year either side of today; this also bounds view work
         // when reopening an archived itinerary. No advice instants or stored history are changed.
