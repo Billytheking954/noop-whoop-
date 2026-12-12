@@ -100,6 +100,39 @@ final class BackfillDurabilityTests: XCTestCase {
         XCTAssertEqual(store.events, ["decoded", "raw", "cursor", "ack"])
     }
 
+    func testLargeWhoop5ReplayAfterCursorFailurePreservesEverySecond() async {
+        let store = Store()
+        let b = Backfiller(store: store, deviceId: "synthetic-travel-strap",
+                           ackTrim: { _, _ in store.events.append("ack") }, enableRawCapture: true)
+        let start = 1_700_000_000
+        func le(_ value: Int) -> [UInt8] {
+            (0..<4).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }
+        }
+        let expected = (0..<4096).map { HRSample(ts: start + $0, bpm: 60 + $0 % 40) }
+        let endFrame = puffinCommandFrame(cmd: 2, seq: 0,
+            payload: le(start + expected.count) + [0, 0, 0, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0], type: 49)
+        for retry in [false, true] {
+            store.failing = retry ? nil : .cursor
+            store.events.removeAll()
+            store.offeredHR.removeAll()
+            b.begin(family: .whoop5)
+            for row in expected {
+                var payload = [UInt8](repeating: 0, count: 109)
+                payload[4..<8] = le(row.ts)[...]
+                payload[11] = UInt8(row.bpm)
+                await b.ingest(puffinCommandFrame(cmd: 0, seq: 18, payload: payload, type: 47))
+            }
+            await b.ingest(endFrame)
+            XCTAssertEqual(store.offeredHR, expected)
+            XCTAssertEqual(store.rows.count, expected.count + 1)
+            XCTAssertEqual(store.rows[start - 1], 65)
+            XCTAssertTrue(expected.allSatisfy { store.rows[$0.ts] == $0.bpm })
+            XCTAssertEqual(store.savedCursor, retry ? 20 : 10)
+            XCTAssertEqual(store.events.filter { $0 == "ack" }.count, retry ? 1 : 0)
+            XCTAssertEqual(b.persistStalled, !retry)
+        }
+    }
+
     // Exercise the production extractor and reject classifier, including the archive-failure
     // boundary. Both synthetic layouts carry the same Unix second and heart rate.
     func testMixedChunkMustArchiveRejectedBytesBeforeAcknowledgement() async {

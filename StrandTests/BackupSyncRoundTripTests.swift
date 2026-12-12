@@ -373,6 +373,20 @@ final class BackupSyncRoundTripTests: XCTestCase {
             try exec(db, "PRAGMA wal_autocheckpoint=0")
             try exec(db, "INSERT INTO grdb_migrations (identifier) VALUES ('v48-apple-health-workout-identity')")
             try exec(db, "INSERT INTO grdb_migrations (identifier) VALUES ('v49-apple-health-sample-identity')")
+            // Preserve the detected key, edited bounds and raw tracks together in the WAL snapshot.
+            try exec(db, """
+                CREATE TABLE sleepSession (
+                  deviceId TEXT NOT NULL, startTs INTEGER NOT NULL, endTs INTEGER NOT NULL,
+                  efficiency DOUBLE, restingHr INTEGER, avgHrv DOUBLE, stagesJSON TEXT,
+                  userEdited INTEGER NOT NULL DEFAULT 0, startTsAdjusted INTEGER, motionJSON TEXT,
+                  sleepStateJSON TEXT, stagingSparse INTEGER, PRIMARY KEY (deviceId, startTs)
+                )
+                """)
+            try exec(db, """
+                INSERT INTO sleepSession (deviceId, startTs, endTs, userEdited, startTsAdjusted,
+                                          stagesJSON, motionJSON, sleepStateJSON, stagingSparse)
+                VALUES ('my-whoop', 1000, 3700, 1, 1100, '{"light":40}', '[0.1,0.3]', '[1,3]', 1)
+                """)
             try exec(db, """
                 CREATE TABLE appleHealthWorkoutIdentity (
                   deviceId TEXT NOT NULL, uuid TEXT NOT NULL, startTs INTEGER NOT NULL,
@@ -405,6 +419,11 @@ final class BackupSyncRoundTripTests: XCTestCase {
             return XCTFail("v49 snapshot must restore to an isolated location")
         }
         XCTAssertEqual(try deviceRows(in: restoredDB), ["my-whoop"])
+        XCTAssertEqual(try singleText(in: restoredDB, query: """
+            SELECT stagesJSON || '|' || motionJSON || '|' || sleepStateJSON FROM sleepSession
+            WHERE deviceId = 'my-whoop' AND startTs = 1000 AND startTsAdjusted = 1100
+              AND endTs = 3700 AND userEdited = 1 AND stagingSparse = 1
+            """), #"{"light":40}|[0.1,0.3]|[1,3]"#)
         XCTAssertEqual(try singleText(in: restoredDB,
             query: "SELECT uuid FROM appleHealthWorkoutIdentity"), "v49-workout")
         XCTAssertEqual(try singleText(in: restoredDB,
