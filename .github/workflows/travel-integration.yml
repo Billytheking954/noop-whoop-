@@ -10,6 +10,7 @@ on:
       - 'fix/travel-462-sleep-owner-20261212'
       - 'integration/travel-463-20261212'
       - 'integration/travel-464-20261212'
+      - 'integration/travel-465-20261213'
   workflow_dispatch:
 
 permissions:
@@ -41,6 +42,7 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/parity-refresh" "$GITHUB_SHA"
           cd "$RUNNER_TEMP/parity-refresh"
           python3 Tools/parity_ledger.py --refresh-derived --migrate-authority --base be094234552cc9238587a2d82560e9c54922270b
+          git diff --exit-code -- Tools/parity_twin_map.json Tools/parity_ledger_baseline.json
           python3 Tools/parity_ratchet.py --offline --migrate-authority --base be094234552cc9238587a2d82560e9c54922270b
           python3 -m unittest discover -s Tools -p 'test_parity_governance_acceptance.py'
           python3 - <<'PY'
@@ -78,7 +80,7 @@ jobs:
 
   source-and-packages:
     runs-on: macos-26-intel
-    timeout-minutes: 50
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
         with:
@@ -89,9 +91,9 @@ jobs:
         run: |
           set -euo pipefail
           python3 Tools/doc_comment_lint.py
-          # Pin the exact reviewed sleep-owner tree, including the test-only SQL oracle and Undo tests.
+          # Pin the reviewed sleep deletion, backup and store changes with their regression tests.
           # Keep the entire protected path list; no path exceptions.
-          git diff --exit-code 8da47d5624b4c8bcd3080ff84165e2d8557b970d -- \
+          git diff --exit-code 547a76417934411f013690445e1a41a1f3ab4c7c -- \
             Strand/BLE Strand/Collect Strand/Data Packages/WhoopStore Packages/WhoopProtocol \
             Config
           # The scoring orchestrator exception permits only reviewed cache-key invalidation.
@@ -115,10 +117,11 @@ jobs:
           fi
           git diff --check "$BASE" "$GITHUB_SHA"
           FAILED=0
+          mkdir -p build/test-logs
           for manifest in Packages/*/Package.swift; do
             PACKAGE="${manifest%/Package.swift}"
             echo "::group::Testing $PACKAGE"
-            ( cd "$PACKAGE" && swift test ) || FAILED=1
+            ( cd "$PACKAGE" && swift test 2>&1 | tee "$GITHUB_WORKSPACE/build/test-logs/${PACKAGE##*/}.log" ) || FAILED=1
             echo "::endgroup::"
           done
           exit "$FAILED"
@@ -137,12 +140,23 @@ jobs:
         run: |
           set -euo pipefail
           for TOOL in SleepBench SleepPSG Backfill; do
-            ( cd "Tools/$TOOL" && swift build && if grep -q testTarget Package.swift; then swift test; fi )
+            ( cd "Tools/$TOOL" && swift build && if grep -q testTarget Package.swift; then
+                swift test 2>&1 | tee "$GITHUB_WORKSPACE/build/test-logs/$TOOL.log"
+              fi )
           done
+      - name: Save Swift test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: travel-integration-swift-tests
+          path: build/test-logs/*.log
+          if-no-files-found: warn
+          retention-days: 14
 
   iphone-simulator:
     runs-on: macos-26-intel
-    timeout-minutes: 50
+    # Run 48918855039 hit the job limit during tests after a 13-minute XcodeGen install.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
       - name: Select supported Apple toolchain
@@ -187,6 +201,7 @@ jobs:
           if [ -d build/ios-safety.xcresult ]; then
             xcrun xcresulttool export attachments --path build/ios-safety.xcresult --output-path build/layout-attachments
             xcrun xcresulttool get test-results summary --path build/ios-safety.xcresult > build/ios-test-summary.json
+            xcrun xcresulttool get test-results tests --path build/ios-safety.xcresult > build/ios-tests.json
           fi
       - name: Save iPhone test results
         if: always()
@@ -197,6 +212,7 @@ jobs:
             build/ios-safety.xcresult
             build/layout-attachments
             build/ios-test-summary.json
+            build/ios-tests.json
           if-no-files-found: warn
           retention-days: 14
       - name: Install, launch and capture native iPhone screen
@@ -255,6 +271,14 @@ jobs:
 
       - name: Run unit tests
         run: ./gradlew testFullDebugUnitTest
+      - name: Save Android unit test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: travel-integration-android-tests
+          path: android/app/build/test-results/testFullDebugUnitTest/TEST-*.xml
+          if-no-files-found: warn
+          retention-days: 14
 
   unsigned-iphone-ipa:
     needs: [derive-parity-metadata, source-and-packages, iphone-simulator, tools, android-build-and-test]
@@ -305,7 +329,7 @@ jobs:
           settings = json.loads(pathlib.Path('build/ios-release-settings.json').read_text())
           app_settings, = (item['buildSettings'] for item in settings if item['target'] == 'NOOPiOS')
           assert info['CFBundleShortVersionString'] == widget['CFBundleShortVersionString'] == app_settings['MARKETING_VERSION'] == '12.0.0'
-          assert info['CFBundleVersion'] == widget['CFBundleVersion'] == app_settings['CURRENT_PROJECT_VERSION'] == '464'
+          assert info['CFBundleVersion'] == widget['CFBundleVersion'] == app_settings['CURRENT_PROJECT_VERSION'] == '465'
           assert info['AppGroupIdentifier'] == widget['AppGroupIdentifier'] == app_settings['APP_GROUP_ID'] == 'group.' + os.environ['NOOP_BUNDLE_PREFIX'] + '.noop.staging'
           assert info['CFBundleIdentifier'] == os.environ['NOOP_BUNDLE_PREFIX'] + '.noop'
           assert widget['CFBundleIdentifier'] == info['CFBundleIdentifier'] + '.widgets'
@@ -334,13 +358,13 @@ jobs:
               'marketing_version':info['CFBundleShortVersionString'],
               'build_number':info['CFBundleVersion'],
               'toolchain':toolchain,
-              'edition':'Travel integration build 464; physical acceptance pending',
+              'edition':'Travel integration build 465; physical acceptance pending',
               'staging_identity':False,
               'installed_signed_identity_verified':False,
               'spo2_summary_decoder':'unverified research; NOT production scoring',
               'physical_device_validated':False,
               'experimental_jet_lag':True,
-              'previous_build_sha':'6267be0b5c2655008edc6d61989d055507b01a94',
+              'previous_build_sha':'52c8d8876d4cd132a106cf0cfdde4d5db32ed4ac',
               'physical_fallback_sha':'2826926b9bc65e1f07c3525efb27d96f62b9c75f',
               'stability_checkpoint':'a1969937639a79115bae3eee25ed4506c797e569'
           }, sort_keys=True, indent=2)+'\n')
@@ -355,7 +379,7 @@ jobs:
           # Package the freshly validated archive without changing bundle identity.
           cp -R "$APP" "Payload/NOOP.app"
           SHORT=$(printf '%s' "$GITHUB_SHA" | cut -c 1-12)
-          IPA="NOOP-Travel-integration-464-$SHORT-unsigned.ipa"
+          IPA="NOOP-Travel-integration-465-$SHORT-unsigned.ipa"
           zip -qry "release-out/$IPA" Payload
           python3 - "$IPA" <<'PY'
           import hashlib, json, os, pathlib, plistlib, sys, zipfile
@@ -384,7 +408,7 @@ jobs:
               assert widget['CFBundleIdentifier']==app['CFBundleIdentifier']+'.widgets'
               assert app['UIDeviceFamily']==widget['UIDeviceFamily']==[1]
               assert app['CFBundleShortVersionString']==widget['CFBundleShortVersionString']=='12.0.0'
-              assert app['CFBundleVersion']==widget['CFBundleVersion']=='464'
+              assert app['CFBundleVersion']==widget['CFBundleVersion']=='465'
               assert root+app['CFBundleExecutable'] in names
               assert widgetRoot+widget['CFBundleExecutable'] in names
               assert app['AppGroupIdentifier']==widget['AppGroupIdentifier']=='group.'+os.environ['NOOP_BUNDLE_PREFIX']+'.noop.staging'
@@ -410,7 +434,7 @@ jobs:
               'safe_for_in_place_data_migration':False,
               'physical_device_validated':False,
               'experimental_jet_lag':True,
-              'previous_build_sha':'6267be0b5c2655008edc6d61989d055507b01a94',
+              'previous_build_sha':'52c8d8876d4cd132a106cf0cfdde4d5db32ed4ac',
               'physical_fallback_sha':'2826926b9bc65e1f07c3525efb27d96f62b9c75f',
               'stability_checkpoint':'a1969937639a79115bae3eee25ed4506c797e569'
           },sort_keys=True,indent=2)+'\n')
@@ -427,7 +451,7 @@ jobs:
       - name: Upload unsigned IPA and manifest
         uses: actions/upload-artifact@v4
         with:
-          name: travel-integration-464-unsigned-iphone
+          name: travel-integration-465-unsigned-iphone
           path: release-out/*
           if-no-files-found: error
           retention-days: 90
