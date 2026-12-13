@@ -232,3 +232,24 @@ final class TravelClockScheduleTests: XCTestCase {
     }
 
 }
+
+extension TravelClockScheduleTests {
+    func testLargeEastboundOvernightArrivalProtectsCabinSleepAndLocalBreakfast() throws {
+        // Synthetic 14-hour flight arriving at 07:00 local time.
+        let journey = try timeline(from: "Europe/London", to: "Australia/Brisbane",
+                                   departure: date("2027-02-04T07:00:00Z"))
+        let now = date("2027-02-03T07:00:00Z")
+        let settings = TravelSettings(ageGroup: .adult)
+        let plan = try AdaptiveSchedule.make(timeline: journey, settings: settings, sleeps: [], now: now)
+        let widget = TravelWidgetSnapshot(plan: plan, destination: "Brisbane", destinationZone: "Australia/Brisbane")
+        XCTAssertEqual(widget.primaryAdvice(at: date("2027-02-04T15:00:00Z"))?.kind, .sleep)
+        let morning = date("2027-02-04T22:30:00Z")
+        XCTAssertTrue(plan.active(at: morning).contains { $0.kind == .breakfast })
+        XCTAssertTrue(plan.active(at: morning).contains { $0.kind == .stayAwake })
+        XCTAssertFalse(plan.timedLightAvailable)
+        XCTAssertTrue(plan.days.allSatisfy { abs($0.shiftMinutes) <= 30 })
+        let reopened = try AdaptiveSchedule.make(timeline: journey, settings: settings, sleeps: [],
+                                                  now: morning, previous: plan)
+        XCTAssertEqual(reopened.active(at: morning), plan.active(at: morning))
+    }
+}

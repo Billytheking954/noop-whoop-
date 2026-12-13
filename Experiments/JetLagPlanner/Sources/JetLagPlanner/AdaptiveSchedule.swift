@@ -26,7 +26,7 @@ public enum AdaptiveSchedule {
         let configurationKey = TravelFingerprint.of(keyData)
         let previous = previous?.configurationKey == configurationKey ? previous : nil
         // Rebuild cached advice on upgrade while retaining the same wake trajectory.
-        keyData.append(Data("schedule-protected-preparation-v1".utf8))
+        keyData.append(Data("schedule-overnight-arrival-v2".utf8))
         keyData.append(try encoder.encode(settings.usesCaffeine))
         keyData.append(try encoder.encode(recent))
         keyData.append(try encoder.encode(feedback))
@@ -133,6 +133,39 @@ public enum AdaptiveSchedule {
             }
         }
 
+        // A gradual wake trajectory describes adjustment, not the local operating day.
+        // For a large eastbound jump with a usable final overnight flight, protect
+        // destination night and schedule meals locally. Never use this as light evidence.
+        var practicalDays = days
+        var firstBreakfast: Date?
+        if settings.ageGroup.supportsTimedLight, let leg = flights.last {
+            let arrival = leg.arrival.instant
+            let zone = leg.arrival.place.zone
+            let offset = zone.secondsFromGMT(for: arrival) - origin.zone.secondsFromGMT(for: arrival)
+            let localWake = wallTime(near: arrival, minutes: Double(settings.wakeMinutes), zone: zone)
+            let bedtime = localWake.addingTimeInterval(-duration * 3600)
+            let usableStart = max(bedtime, leg.departure.instant.addingTimeInterval(3600))
+            let usableEnd = min(localWake, arrival.addingTimeInterval(-3600))
+            if wrappedMinutes(Double(offset) / 60) >= 480,
+               abs(localWake.timeIntervalSince(arrival)) <= 3 * 3600,
+               usableEnd.timeIntervalSince(usableStart) >= 3 * 3600, bedtime < finish {
+                practicalDays = days.filter { $0.wake <= bedtime.addingTimeInterval(-6 * 3600) }
+                var local = Calendar(identifier: .gregorian)
+                local.timeZone = zone
+                var target = localWake
+                while target < finish.addingTimeInterval(day) {
+                    if target >= start.addingTimeInterval(-day) {
+                        practicalDays.append(TravelScheduleDay(wake: target, sleepHours: duration,
+                            zoneIdentifier: zone.identifier, shiftMinutes: 0))
+                    }
+                    guard let next = local.date(byAdding: .day, value: 1, to: target) else { break }
+                    target = next
+                }
+                firstBreakfast = arrival.addingTimeInterval(5400)
+                notes.append("Sleep and meals follow destination time from the last overnight flight. Body-clock adjustment may take longer.")
+            }
+        }
+
         // Boarding, landing and short transfers are unavailable, not a promise to sleep through them.
         var blocked = flights.flatMap { [Span(start: $0.departure.instant.addingTimeInterval(-5400),
                                               end: $0.departure.instant.addingTimeInterval(3600)),
@@ -143,7 +176,7 @@ public enum AdaptiveSchedule {
         }
         var advice: [TravelAdvice] = []
         var sleepSpans: [Span] = []
-        for d in days where settings.ageGroup != .child && settings.ageGroup != .unknown {
+        for d in practicalDays where settings.ageGroup != .child && settings.ageGroup != .unknown {
             let span = Span(start: d.wake.addingTimeInterval(-d.sleepHours * 3600), end: d.wake)
             for part in subtract(span, blocked: blocked) where part.end.timeIntervalSince(part.start) >= 1800 {
                 sleepSpans.append(part)
@@ -176,9 +209,9 @@ public enum AdaptiveSchedule {
             }
         }
         let mealAndLightExclusions = unavailable + preparationSpans
-        for (index, d) in days.enumerated() where settings.ageGroup != .child && settings.ageGroup != .unknown {
-            guard index + 1 < days.count else { continue }
-            let next = days[index + 1]
+        for (index, d) in practicalDays.enumerated() where settings.ageGroup != .child && settings.ageGroup != .unknown {
+            guard index + 1 < practicalDays.count else { continue }
+            let next = practicalDays[index + 1]
             let bedtime = next.wake.addingTimeInterval(-next.sleepHours * 3600)
             guard bedtime > d.wake else { continue }
             let waking = Span(start: d.wake, end: bedtime)
@@ -190,8 +223,12 @@ public enum AdaptiveSchedule {
             let mealCutoff = bedtime.addingTimeInterval(-1800)
             // Meal windows follow the proposed waking day. They never interrupt a planned sleep.
             for (kind, hours) in [(TravelAdvice.Kind.breakfast, 0.5), (.lunch, 5.0), (.dinner, 10.0)] {
-                let meal = Span(start: d.wake.addingTimeInterval(hours * 3600),
-                                end: min(d.wake.addingTimeInterval((hours + 1) * 3600), mealCutoff))
+                var mealStart = d.wake.addingTimeInterval(hours * 3600)
+                if kind == .breakfast, let firstBreakfast,
+                   abs(firstBreakfast.timeIntervalSince(d.wake)) < 5 * 3600 {
+                    mealStart = max(mealStart, firstBreakfast)
+                }
+                let meal = Span(start: mealStart, end: min(mealStart.addingTimeInterval(3600), mealCutoff))
                 guard meal.end > meal.start else { continue }
                 for part in subtract(meal, blocked: mealAndLightExclusions) {
                     advice.append(TravelAdvice(kind: kind, start: part.start, end: part.end, zoneIdentifier: d.zoneIdentifier))
