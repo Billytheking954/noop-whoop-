@@ -360,6 +360,13 @@ struct Whoop5EmptyOffloadTracker {
 /// each to its idle timeout — the reported ~15-min sync). The stale/PAST-epoch case 2b actually exists for (#451)
 /// reads BEHIND the frontier, never future-dated, so it is untouched.
 struct BackfillContinuation {
+    // The frontier read suspends on the collector. A new link or even an entire
+    // newer offload can replace its owner before it resumes on the main actor.
+    struct Owner: Equatable {
+        let connection: Int
+        let drain: UInt64
+    }
+
     /// Hard cap on consecutive auto-continues per connection (resets on disconnect). Guards 1-3 in
     /// `shouldAutoContinue` (plus the #928/#1012 future-clock exclusion) already stop the pathological
     /// cases, so this is only the backstop against a strap that advances its trim but never advances OUR
@@ -3024,8 +3031,12 @@ public final class BLEManager: NSObject, ObservableObject {
         guard state.connected, state.bonded else { return }
         let newest = strapNewestTs
         let count = consecutiveAutoContinues
+        let owner = BackfillContinuation.Owner(connection: connectGeneration, drain: backfillDrainGeneration)
         Task { @MainActor in
             let frontier = await collector?.latestHRSampleTs() ?? nil
+            guard state.connected, state.bonded, !backfilling,
+                  owner == BackfillContinuation.Owner(connection: connectGeneration, drain: backfillDrainGeneration)
+            else { return }
             let wallNow = Int(Date().timeIntervalSince1970)   // #928: real wall clock, at decision time
             // #1164: publish whether the strap has banked records newer than our local frontier, so the
             // Today Rest card can show "Pending sync" instead of a provisional number. Same behind check

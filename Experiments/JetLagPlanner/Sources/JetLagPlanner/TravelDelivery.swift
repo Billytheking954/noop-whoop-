@@ -62,6 +62,7 @@ public enum TravelDelivery {
         let sleep = plan.advice.filter { $0.kind == .sleep || $0.kind == .rest }
         let count = max(0, min(12, 60 - max(0, otherPendingCount)))
         guard now < plan.validUntil else { return [] }
+        var scheduled = Set<Date>()
         return plan.advice.compactMap { advice -> TravelReminder? in
             guard [.sleep, .seekLight, .avoidLight, .sleepPreparation, .stayAwake, .breakfast, .lunch, .dinner].contains(advice.kind),
                   !plan.acknowledgedAdviceIDs.contains(advice.id) else { return nil }
@@ -71,7 +72,9 @@ public enum TravelDelivery {
                   fire < now.addingTimeInterval(48 * 3600),
                   !sleep.contains(where: { $0.id != advice.id && $0.start <= fire && fire < $0.end }) else { return nil }
             return TravelReminder(id: id, fire: fire, advice: advice)
-        }.sorted { TravelAdvice.chronological($0.advice, $1.advice) }.prefix(count).map { $0 }
+        }.sorted { TravelAdvice.chronological($0.advice, $1.advice) }
+            // One alert per instant, using the same tie breaker as the widget.
+            .filter { scheduled.insert($0.fire).inserted }.prefix(count).map { $0 }
     }
 
     public static func utcComponents(for instant: Date) -> DateComponents {

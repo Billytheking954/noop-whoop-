@@ -442,3 +442,13 @@ final class BackfillContinuationTests: XCTestCase {
         XCTAssertFalse(BackfillContinuation.derivesClockCorrelation(.whoop5))
     }
 }
+
+extension BackfillContinuationTests {
+    func testDelayedFrontierBelongsOnlyToOriginalConnectionAndDrain() {
+        typealias Owner = BackfillContinuation.Owner
+        let pending = Owner(connection: 4, drain: 8)
+        XCTAssertEqual(pending, Owner(connection: 4, drain: 8))
+        XCTAssertNotEqual(pending, Owner(connection: 5, drain: 8))
+        XCTAssertNotEqual(pending, Owner(connection: 4, drain: 10))
+    }
+}

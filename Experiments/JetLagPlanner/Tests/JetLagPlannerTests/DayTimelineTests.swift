@@ -229,6 +229,7 @@ extension DayTimelineTests {
         XCTAssertEqual(list.recommendations(on: now).first, light)
         XCTAssertEqual(widget.primaryAdvice(at: now), light)
         XCTAssertEqual(widget.primaryAdvice(at: start), light)
+        XCTAssertEqual(TravelDelivery.reminders(plan: plan, now: now, otherPendingCount: 0).map(\.advice), [light])
         let reminders = TravelDelivery.reminders(plan: plan, now: now, otherPendingCount: 59)
         XCTAssertEqual(reminders.map(\.fire), [start])
         XCTAssertEqual(reminders.map(\.advice), [light])

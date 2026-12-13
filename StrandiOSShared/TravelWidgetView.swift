@@ -18,7 +18,7 @@ struct TravelWidgetView: View {
         VStack(alignment: .leading, spacing: NoopMetrics.space1) {
             if family != .accessoryRectangular {
                 Text(travelText("Jet Lag · Experimental", table: "JetLag"))
-                    .font(StrandFont.caption).foregroundStyle(StrandPalette.accent).lineLimit(1)
+                    .font(StrandFont.caption).foregroundStyle(StrandPalette.accent).lineLimit(1).minimumScaleFactor(0.75)
             }
             if let snapshot = entry.snapshot, entry.date < snapshot.plan.validUntil {
                 if let advice {
@@ -51,9 +51,12 @@ struct TravelWidgetView: View {
             // explicit clock range without guessing that it is at the final destination.
             if family != .accessoryRectangular, let context = snapshot.adviceContexts?[advice.id],
                showsTravelContext(context, for: advice) {
-                Text(verbatim: context)
-                    .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
-                    .lineLimit(2).minimumScaleFactor(0.75).layoutPriority(-1)
+                ViewThatFits(in: .vertical) {
+                    Text(verbatim: context)
+                        .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Color.clear.frame(height: 0)
+                }.layoutPriority(-1)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
