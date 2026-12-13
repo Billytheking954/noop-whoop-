@@ -104,12 +104,24 @@ struct RepositoryFreshness: Equatable, Sendable {
     static let empty = RepositoryFreshness()
 }
 
-/// Exact store snapshot and whether this operation owns a newly written dismissal marker.
-struct SleepDeletionSnapshot: Equatable {
+/// Single-use authority for the most recent deletion, independent of the recorded onset.
+struct SleepDeletionSnapshot: Equatable, Identifiable {
+    let id = UUID()
     let record: SleepDeletionRecord
-    let addedTombstone: Bool
+    let addedMarker: String?
+    let beforeEviction: [String]?
+    var addedTombstone: Bool { addedMarker != nil }
     var session: CachedSleepSession { record.session }
     var ownerDeviceId: String { record.ownerDeviceId }
+}
+
+enum SleepDeleteOutcome: Equatable {
+    case deleted(SleepDeletionSnapshot)
+    case stale, busy, unavailable
+}
+
+enum SleepUndoOutcome: Equatable {
+    case restored, replaced, busy, unavailable
 }
 
 /// Read model over the on-device WhoopStore. Opens its own handle (WAL + busy-timeout makes the
@@ -155,7 +167,8 @@ final class Repository: ObservableObject {
     private func sleepOwnerIds(store: WhoopStore) -> [String] {
         rawComputedReadIds(store: store) + rawPhysiologyReadIds(store: store)
     }
-    private var sleepDeleteInFlight = false
+    private(set) var latestSleepDeletionID: UUID?
+    private var lastRestoredSleepID: UUID?
 
     /// True when the ACTIVE strap is an Oura ring, resolved from its registry id prefix against the canonical
     /// brand table (`DeviceBrandCatalog.idPrefix`) rather than an ad-hoc "oura" literal. The device registry
@@ -1648,69 +1661,96 @@ final class Repository: ObservableObject {
         await refresh()
     }
 
-    /// Delete exactly the selected persisted owner/key. Unknown or stale selections fail closed.
-    /// Write a detected-night tombstone before the conditional delete (#1008); a failed delete
-    /// rolls back only a marker created by this operation. No snapshot means no successful delete.
     @discardableResult
     func deleteSleepSession(session: CachedSleepSession) async -> SleepDeletionSnapshot? {
-        guard !sleepDeleteInFlight else { return nil }
-        sleepDeleteInFlight = true
-        defer { sleepDeleteInFlight = false }
-        guard let store = await ensureStore(), let owner = session.deviceId,
-              sleepOwnerIds(store: store).contains(owner) else { return nil }
+        guard case let .deleted(snapshot) = await deleteSleepSessionOutcome(session: session) else { return nil }
+        return snapshot
+    }
+
+    /// Re-read the selected owner and take the latest vitals and raw tracks. The store then
+    /// compares that complete record again inside its transaction. A changed selection fails closed.
+    func deleteSleepSessionOutcome(session: CachedSleepSession) async -> SleepDeleteOutcome {
+        guard let owner = session.deviceId, !owner.isEmpty, session.startTs < Int.max,
+              session.endTs > session.effectiveStartTs else { return .stale }
+        guard let store = await ensureStore(), !StoreWriteBarrier.isSuspended else { return .unavailable }
+        guard SleepDismissalBackup.shared.beginChange() else { return .busy }
+        defer { SleepDismissalBackup.shared.endChange() }
         do {
             guard let record = try await store.sleepDeletionRecord(deviceId: owner, startTs: session.startTs),
-                  record.session == session else { return nil }
-            let token = DismissedSleepSpans.token(startTs: session.startTs, endTs: session.endTs)
+                  record.session.isSameSleepSelection(as: session),
+                  sleepOwnerIds(store: store).contains(owner) else { return .stale }
             let previous = dismissedSleepSpans
-            let addsMarker = DismissedSleepSpans.writesTombstoneOnDelete(userEdited: session.userEdited)
-                && !previous.contains(token)
-            if addsMarker {
-                // Do not evict older markers until the deletion has actually succeeded.
-                let capped = DismissedSleepSpans.adding(startTs: session.startTs, endTs: session.endTs, to: previous)
-                guard capped.contains(token) else { return nil }
-                dismissedSleepSpans = previous + [token]
-            }
-            let deleted: Bool
-            do { deleted = try await store.deleteSleepSessionIfUnchanged(record) }
-            catch { deleted = false }
-            guard deleted else {
-                if addsMarker {
-                    dismissedSleepSpans = dismissedSleepSpans.filter { $0 != token }
+            var added: String?
+            var committed = previous
+            if let window = DismissedSleepSpans.deletionWindow(
+                startTs: session.startTs, endTs: session.endTs, userEdited: session.userEdited,
+                startTsAdjusted: session.startTsAdjusted) {
+                let token = DismissedSleepSpans.token(startTs: window.start, endTs: window.end)
+                if !previous.contains(token) {
+                    committed = DismissedSleepSpans.adding(startTs: window.start, endTs: window.end, to: previous)
+                    guard committed.contains(token) else { return .unavailable }
+                    // #1008. Install the marker first. No older token is evicted on a failed write.
+                    dismissedSleepSpans = previous + [token]
+                    added = token
                 }
-                return nil
             }
-            if addsMarker, dismissedSleepSpans.contains(token) {
-                dismissedSleepSpans = DismissedSleepSpans.adding(
-                    startTs: session.startTs, endTs: session.endTs,
-                    to: dismissedSleepSpans.filter { $0 != token })
+            var didDelete = false
+            defer {
+                if !didDelete, let added {
+                    dismissedSleepSpans = dismissedSleepSpans.filter { $0 != added }
+                }
             }
+            guard try await store.deleteSleepSessionIfUnchanged(record) else { return .stale }
+            didDelete = true
+            if added != nil { dismissedSleepSpans = committed }
+            let snapshot = SleepDeletionSnapshot(record: record, addedMarker: added,
+                beforeEviction: added != nil && previous.count >= DismissedSleepSpans.hardCap ? previous : nil)
+            latestSleepDeletionID = snapshot.id
+            lastRestoredSleepID = nil
             await refresh()
-            return SleepDeletionSnapshot(record: record, addedTombstone: addsMarker)
+            return .deleted(snapshot)
         } catch {
-            return nil
+            return .unavailable
         }
     }
 
-    /// Restore the complete row atomically before lifting only this delete's marker.
-    /// If another writer has replaced the key, leave both the replacement and marker untouched.
     @discardableResult
     func undoDeleteSleepSession(_ snapshot: SleepDeletionSnapshot) async -> Bool {
-        guard !sleepDeleteInFlight else { return false }
-        sleepDeleteInFlight = true
-        defer { sleepDeleteInFlight = false }
-        guard let store = await ensureStore() else { return false }
+        await undoDeleteSleepSessionOutcome(snapshot) == .restored
+    }
+
+    /// Restore the complete row before lifting only the marker added by this deletion.
+    /// An expired operation must never recreate a row removed by a later operation.
+    func undoDeleteSleepSessionOutcome(_ snapshot: SleepDeletionSnapshot) async -> SleepUndoOutcome {
+        guard let store = await ensureStore(), !StoreWriteBarrier.isSuspended else { return .unavailable }
+        guard SleepDismissalBackup.shared.beginChange() else { return .busy }
+        defer { SleepDismissalBackup.shared.endChange() }
+        guard latestSleepDeletionID == snapshot.id, sleepOwnerIds(store: store).contains(snapshot.ownerDeviceId)
+        else { return .replaced }
         do {
-            guard try await store.restoreDeletedSleepSession(snapshot.record) else { return false }
-            if snapshot.addedTombstone {
-                dismissedSleepSpans = DismissedSleepSpans.removing(startTs: snapshot.session.startTs,
-                                                                  endTs: snapshot.session.endTs,
-                                                                  from: dismissedSleepSpans)
+            if lastRestoredSleepID == snapshot.id {
+                let current = try await store.sleepDeletionRecord(deviceId: snapshot.ownerDeviceId,
+                                                                  startTs: snapshot.session.startTs)
+                return current == snapshot.record ? .restored : .replaced
             }
+            guard try await store.restoreDeletedSleepSession(snapshot.record) else { return .replaced }
+            if let marker = snapshot.addedMarker {
+                // Restore a cap eviction only if the original post-delete list is still intact.
+                // Never overwrite independent management changes made while the banner was up.
+                let current = dismissedSleepSpans
+                if let original = snapshot.beforeEviction,
+                   let window = DismissedSleepSpans.windows(from: [marker]).first,
+                   current == DismissedSleepSpans.adding(startTs: window.start, endTs: window.end, to: original) {
+                    dismissedSleepSpans = original
+                } else {
+                    dismissedSleepSpans = current.filter { $0 != marker }
+                }
+            }
+            lastRestoredSleepID = snapshot.id
             await refresh()
-            return true
+            return .restored
         } catch {
-            return false
+            return .unavailable
         }
     }
 
@@ -1727,7 +1767,7 @@ final class Repository: ObservableObject {
     }
 
     /// UserDefaults key holding the dismissed-sleep spans (see `dismissedSleepSpans`).
-    static let dismissedSleepDefaultsKey = "sleep.dismissedSessions"
+    static let dismissedSleepDefaultsKey = DismissedSleepSpans.defaultsKey
 
     /// Parsed dismissed-sleep windows for the engine's re-detection guard. Malformed / non-positive-width
     /// entries are dropped so a corrupt value can never hide everything (mirrors `WorkoutSource`'s parser).
@@ -1746,6 +1786,9 @@ final class Repository: ObservableObject {
     /// regenerates from raw on the next `analyzeRecent` for a computed night. Imported nights cannot be
     /// re-created (there is no raw to re-derive); the caller shows that honest caption.
     func allowSleepReDetection(startTs: Int, endTs: Int) async {
+        guard !StoreWriteBarrier.isSuspended, SleepDismissalBackup.shared.beginChange() else { return }
+        defer { SleepDismissalBackup.shared.endChange() }
+        latestSleepDeletionID = nil
         dismissedSleepSpans = DismissedSleepSpans.removing(startTs: startTs, endTs: endTs,
                                                            from: dismissedSleepSpans)
     }

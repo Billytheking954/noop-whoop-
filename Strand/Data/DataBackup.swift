@@ -222,7 +222,8 @@ enum DataBackup {
         verifyWrittenBackup(at: url) == .intact
     }
 
-    private static func writeVerifiedBackupZip(dbURL: URL, to dest: URL, settingsJSON: Data?, routesJSON: Data? = nil) throws {
+    private static func writeVerifiedBackupZip(dbURL: URL, to dest: URL, settingsJSON: Data?,
+                                               routesJSON: Data? = nil, sleepDefaults: UserDefaults = .standard) throws {
         if routesJSON == nil {
             // Do not advertise a complete backup while a stopped workout is awaiting persistence.
             let queue = try PendingWorkoutCompletion.defaultURL()
@@ -236,12 +237,14 @@ enum DataBackup {
                 try? FileManager.default.removeItem(atPath: snapshot.path + suffix)
             }
         }
-        try snapshotLiveDatabase(from: dbURL, to: snapshot)
+        let sleepJSON = try SleepDismissalBackup.shared.capture(from: sleepDefaults) {
+            try snapshotLiveDatabase(from: dbURL, to: snapshot)
+        }
         if let complaint = DatabaseIntegrity.quickCheckFailure(atPath: snapshot.path) {
             throw ExportIntegrityFailure(complaint: complaint)
         }
         try writeBackupZip(dbURL: snapshot, to: dest, settingsJSON: settingsJSON,
-                           manifestJSON: currentManifestJSON(), routesJSON: routesJSON)
+                           manifestJSON: currentManifestJSON(), routesJSON: routesJSON, sleepJSON: sleepJSON)
         switch verifyWrittenBackup(at: dest) {
         case .intact:
             break
@@ -275,7 +278,7 @@ enum DataBackup {
     }
 
     private static func writeBackupZip(dbURL: URL, to dest: URL, settingsJSON: Data?, manifestJSON: Data,
-                                       routesJSON: Data? = nil) throws {
+                                       routesJSON: Data? = nil, sleepJSON: Data? = nil) throws {
         let routeData = try routesJSON ?? WorkoutRouteBackup.encode(WorkoutRouteBackup.capture())
         let archive = try Archive(url: dest, accessMode: .create)
         try archive.addEntry(with: backupEntryName, fileURL: dbURL, compressionMethod: .deflate)
@@ -284,6 +287,12 @@ enum DataBackup {
         defer { try? FileManager.default.removeItem(at: routeFile) }
         try archive.addEntry(with: WorkoutRouteBackup.entryName, fileURL: routeFile, compressionMethod: .deflate)
         let fm = FileManager.default
+        if let sleepJSON {
+            let file = NoopScratch.file("sleep-dismissals-\(UUID().uuidString).json")
+            try sleepJSON.write(to: file, options: .atomic)
+            defer { try? fm.removeItem(at: file) }
+            try archive.addEntry(with: SleepDismissalBackup.entryName, fileURL: file, compressionMethod: .deflate)
+        }
         // Stage each JSON through a temp file so it uses the exact same file-URL addEntry idiom as the DB
         // entry (one container code path, no provider-API variant to drift).
         if let settingsJSON {
@@ -356,17 +365,20 @@ enum DataBackup {
     static func writeBackupForTesting(databaseAt dbURL: URL, to dest: URL,
                                       settings: [String: Any]? = nil,
                                       verifiedSnapshot: Bool = false,
-                                      routes: WorkoutRouteBackup.Snapshot = .init(routes: [:])) throws {
+                                      routes: WorkoutRouteBackup.Snapshot = .init(routes: [:]),
+                                      sleepDefaults: UserDefaults? = nil) throws {
         let fm = FileManager.default
         if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
         let settingsJSON = settings.flatMap { BackupSettings.encode($0) }
         if verifiedSnapshot {
             try writeVerifiedBackupZip(dbURL: dbURL, to: dest, settingsJSON: settingsJSON,
-                                       routesJSON: WorkoutRouteBackup.encode(routes))
+                                       routesJSON: WorkoutRouteBackup.encode(routes),
+                                       sleepDefaults: sleepDefaults ?? .standard)
         } else {
             // Raw archive construction also permits deliberately corrupt restore fixtures.
             try writeBackupZip(dbURL: dbURL, to: dest, settingsJSON: settingsJSON,
-                               manifestJSON: currentManifestJSON(), routesJSON: WorkoutRouteBackup.encode(routes))
+                               manifestJSON: currentManifestJSON(), routesJSON: WorkoutRouteBackup.encode(routes),
+                               sleepJSON: try sleepDefaults.map { try SleepDismissalBackup.encode(from: $0) })
         }
     }
 
@@ -562,7 +574,15 @@ enum DataBackup {
         }
 
         let restoredRoutes: WorkoutRouteBackup.Snapshot
+        let restoredDismissals: [String]?
         do {
+            if let file = extractedDir?.appendingPathComponent(SleepDismissalBackup.entryName),
+               fm.fileExists(atPath: file.path) {
+                restoredDismissals = try SleepDismissalBackup.decode(Data(contentsOf: file))
+            } else {
+                // Older archives never captured these choices. Preserve the previous restore behaviour.
+                restoredDismissals = nil
+            }
             if let extractedDir,
                fm.fileExists(atPath: extractedDir.appendingPathComponent(WorkoutRouteBackup.entryName).path) {
                 restoredRoutes = try WorkoutRouteBackup.decode(Data(contentsOf:
@@ -583,6 +603,10 @@ enum DataBackup {
         // which would re-enable writes into those stale connections. Require a clean relaunch
         // before any additional restore; this also refuses overlapping restore attempts once
         // the first one has acquired the suspension gate.
+        guard SleepDismissalBackup.shared.beginChange() else {
+            return .failure(CocoaError(.fileLocking).localizedDescription)
+        }
+        defer { SleepDismissalBackup.shared.endChange() }
         guard StoreWriteBarrier.trySuspendAndDrainForRestore() else {
             return .failure(String(localized: "Your data has been restored. Quit and reopen NOOP for it to take effect."))
         }
@@ -616,6 +640,9 @@ enum DataBackup {
                 try snapshotLiveDatabase(from: dbURL, to: sidecar)
                 let previousRoutes = try WorkoutRouteBackup.encode(WorkoutRouteBackup.capture(from: settingsDefaults))
                 try previousRoutes.write(to: sidecar.appendingPathExtension("routes.json"), options: .atomic)
+                let previousSleep = try SleepDismissalBackup.encode(from: settingsDefaults)
+                try previousSleep.write(to: sidecar.appendingPathExtension(SleepDismissalBackup.entryName),
+                                        options: .atomic)
             } else {
                 // Nothing to preserve (fresh install); report a placeholder so the message reads sensibly.
                 sidecar = dbURL
@@ -686,6 +713,9 @@ enum DataBackup {
             // Source payload was validated before the swap; the old route payload is retained beside
             // the rollback database. Legacy backups clear unrelated route associations on this install.
             try WorkoutRouteBackup.apply(restoredRoutes, to: settingsDefaults)
+            if let restoredDismissals {
+                settingsDefaults.set(restoredDismissals, forKey: DismissedSleepSpans.defaultsKey)
+            }
 
             // #1000: re-apply the backup's whitelisted profile/display settings (weight, height, age,
             // sex, HR-max override, unit prefs) — but only NOW, after the DB swap landed. A failed or
@@ -911,6 +941,8 @@ enum DataBackup {
                 limit = maxBackupSettingsBytes
             case WorkoutRouteBackup.entryName:
                 limit = WorkoutRouteBackup.maximumBytes
+            case SleepDismissalBackup.entryName:
+                limit = SleepDismissalBackup.maximumBytes
             default:
                 continue
             }

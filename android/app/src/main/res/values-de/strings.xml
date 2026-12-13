@@ -2873,4 +2873,10 @@
     <string name="today_customize_live_session_availability">Erscheint heute, wenn Live Sessions in den Einstellungen aktiviert sind oder eine Session aktiv ist.</string>
     <string name="l10n_app_changelog_today_your_way_heart_rate_any_5e1308b3">Today nach Ihren Wünschen, Herzfrequenz für jede App und Italienisch</string>
     <string name="broadcast_hr_compatible_receivers">Live-Herzfrequenz des Bands per Bluetooth mit kompatiblen BLE-Herzfrequenzempfängern und Apps teilen. Nur lokales Bluetooth; standardmäßig aus.</string>
+    <string name="sleep_undo_retry">Dieser Schlaf konnte nicht wiederhergestellt werden. Versuche erneut, das Löschen rückgängig zu machen.</string>
+    <string name="sleep_undo_replaced">Der Schlafeintrag wurde geändert. Das Löschen kann nicht mehr rückgängig gemacht werden.</string>
+    <string name="sleep_change_busy">Ein Schlafeintrag wird gerade geändert. Versuche es gleich noch einmal.</string>
+    <string name="sleep_write_failed">Die Änderung am Schlafeintrag konnte nicht gespeichert werden. Aktualisiere die Ansicht und versuche es erneut.</string>
+    <string name="sleep_removal_done">Schlafeintrag gelöscht.</string>
+    <string name="sleep_deleted_window">Schlaf gelöscht. NOOP erkennt zwischen %1$s und %2$s keinen Schlaf mehr.</string>
 </resources>

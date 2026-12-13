@@ -128,13 +128,7 @@ struct SleepView: View {
                        end: night.session.endTs, refreshSeq: repo.refreshSeq)
     }
 
-    /// The transient UNDO banner shown after a suppressing delete (#65). Non-nil for ~7 seconds: carries
-    /// the snapshot needed to restore the deleted night into its ORIGINAL namespace and the window text
-    /// for the message. A user-created/edited delete writes no tombstone but still offers undo (restore).
-    @State private var sleepUndo: SleepUndoBanner?
-    /// The pending auto-dismiss task for `sleepUndo`, cancelled when a new delete replaces the banner or
-    /// the user hits Undo, so a stale timer can't clear a fresh banner.
-    @State private var sleepUndoTask: Task<Void, Never>?
+    @State private var sleepUndo = SleepUndoPresentation()
 
     // #sleep-layout: the arrangeable analytical-card order + explicit hidden set, byte-identical to the
     // Android SleepLayoutPrefs keys. Reordered via the Arrange sheet; display-only, no metric changes.
@@ -181,7 +175,6 @@ struct SleepView: View {
                 if let resolved {
                     // Each top-level section fades + rises in sequence on first appear (Reduce-Motion safe).
                     VStack(alignment: .leading, spacing: NoopMetrics.sectionSpacing) {
-                        if let sleepUndo { sleepUndoBanner(sleepUndo) }
                         SleepFreshnessNote(latestWakeTs: resolved.night.session.endTs)
 
                         if resultNoticeVisible {
@@ -308,7 +301,7 @@ struct SleepView: View {
                 let coverageLo = min(edit.detectedStartTs, edit.bedTs)
                 SleepTimeEditor(bedTs: edit.bedTs, wakeTs: edit.wakeTs,
                                 coverage: coverageLo...max(edit.wakeTs, coverageLo + 1),
-                                suppressesReDetection: !edit.userEdited,
+                                suppressesReDetection: edit.suppressesReDetection,
                                 onSave: { newBedTs, newWakeTs in
                     await repo.editSleepTimes(session: edit.session, newStartTs: newBedTs, newEndTs: newWakeTs)
                     // Re-score the day so the dashboard aggregates (Rest / recovery) honor the corrected
@@ -316,16 +309,16 @@ struct SleepView: View {
                     await intelligence.analyzeRecent()
                     await repo.refresh()
                 }, onDelete: {
-                    // Delete = the edit path minus the re-insert: drop this session so every metric
-                    // recomputes immediately as if the night were never recorded, durably tombstoned so a
-                    // re-detect doesn't bring it back, then re-score + refresh exactly like an edit. (#68)
-                    // #65: the returned snapshot lets the user UNDO within a few seconds. It restores the
-                    // deleted row into its ORIGINAL namespace and lifts the tombstone.
-                    guard let snapshot = await repo.deleteSleepSession(session: edit.session) else { return }
-                    await intelligence.analyzeRecent()
-                    await repo.refresh()
-                    presentSleepUndo(snapshot, displayStart: snapshot.session.effectiveStartTs,
-                                     windowEnd: snapshot.session.endTs)
+                    let outcome = await repo.deleteSleepSessionOutcome(session: edit.session)
+                    if case let .deleted(snapshot) = outcome {
+                        await intelligence.analyzeRecent()
+                        await repo.refresh()
+                        guard repo.latestSleepDeletionID == snapshot.id else { return outcome }
+                        withAnimation(.easeOut(duration: 0.2)) { sleepUndo.present(snapshot) }
+                    } else if outcome == .stale {
+                        await repo.refresh()
+                    }
+                    return outcome
                 })
             }
             // Manually add a missed nap (#508): same picker, but the chosen window is staged from raw and
@@ -347,6 +340,21 @@ struct SleepView: View {
                     await intelligence.analyzeRecent()
                     await repo.refresh()
                 }
+            }
+        }
+        // Outside the lazy content so Undo remains reachable after deleting the final night
+        // and when the editor was opened far down the page.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let banner = sleepUndo.banner {
+                sleepUndoBanner(banner)
+                    .padding(.horizontal, NoopMetrics.screenPadding)
+                    .background(NoopChromeSurface())
+                    .task(id: banner.id) {
+                        guard banner.phase != .restoring else { return }
+                        do { try await Task.sleep(nanoseconds: 7_000_000_000) }
+                        catch { return }
+                        withAnimation(.easeOut(duration: 0.2)) { sleepUndo.expire(banner.id) }
+                    }
             }
         }
     }
@@ -383,36 +391,17 @@ struct SleepView: View {
 
     // MARK: - Delete undo (#65)
 
-    /// Show the transient UNDO banner after a suppressing delete, and arm the 7-second auto-dismiss. A
-    /// second delete replaces the banner (its old auto-dismiss task is cancelled first) so only the most
-    /// recent delete is undoable. Single-level and transient, matching the WorkoutsView postLogNote idiom.
-    private func presentSleepUndo(_ snapshot: SleepDeletionSnapshot, displayStart: Int, windowEnd: Int) {
-        sleepUndoTask?.cancel()
-        withAnimation(.easeOut(duration: 0.2)) {
-            sleepUndo = SleepUndoBanner(snapshot: snapshot, identityStart: snapshot.session.startTs,
-                                        displayStart: displayStart, windowEnd: windowEnd)
+    @MainActor
+    private func undoSleepDelete(_ banner: SleepUndoPresentation.Banner) async {
+        guard let request = sleepUndo.begin(banner.id) else { return }
+        let outcome = await repo.undoDeleteSleepSessionOutcome(request.snapshot)
+        if outcome == .restored {
+            await intelligence.analyzeRecent()
+            await repo.refresh()
+        } else if outcome == .replaced {
+            await repo.refresh()
         }
-        let armed = snapshot.session.startTs
-        sleepUndoTask = Task {
-            try? await Task.sleep(nanoseconds: 7_000_000_000)
-            guard !Task.isCancelled else { return }
-            await MainActor.run {
-                // Only clear if this is still the banner we armed (a newer delete would have replaced it).
-                if sleepUndo?.identityStart == armed {
-                    withAnimation(.easeOut(duration: 0.2)) { sleepUndo = nil }
-                }
-            }
-        }
-    }
-
-    /// Undo the most recent suppressing delete: restore the row into its ORIGINAL namespace, lift the
-    /// tombstone, re-score, then dismiss the banner.
-    private func undoSleepDelete(_ banner: SleepUndoBanner) async {
-        sleepUndoTask?.cancel()
-        guard await repo.undoDeleteSleepSession(banner.snapshot) else { return }
-        await intelligence.analyzeRecent()
-        await repo.refresh()
-        await MainActor.run { withAnimation(.easeOut(duration: 0.2)) { sleepUndo = nil } }
+        withAnimation(.easeOut(duration: 0.2)) { sleepUndo.complete(request.id, outcome: outcome) }
     }
 
     /// Locale-formatted clock time (no date) for the banner's window range.
@@ -422,34 +411,44 @@ struct SleepView: View {
                 .locale(AppClock.formattingLocale))   // #1821
     }
 
-    /// The transient undo strip: a Rest-tinted frosted banner with the suppressed window and a real Undo
-    /// Button. role-alert-ish for VoiceOver; the Undo button carries its own explicit label.
-    @ViewBuilder
-    private func sleepUndoBanner(_ banner: SleepUndoBanner) -> some View {
-        // Branch the copy on userEdited: a hand-edited/added night writes NO tombstone (it is never
-        // re-detected), so the suppression promise would be false for it. Only a DETECTED delete writes a
-        // tombstone, so only it gets the "won't detect ... again" wording. (#65 banner honesty.)
-        let message = banner.snapshot.session.userEdited
-            ? String(localized: "Sleep deleted.")
-            : String(localized: "Sleep deleted. NOOP won't detect sleep between \(clockTime(banner.displayStart)) and \(clockTime(banner.windowEnd)) again.")
-        HStack(alignment: .center, spacing: 10) {
-            Image(systemName: "moon.zzz")
-                .font(.system(size: 14, weight: .semibold))
+    private func sleepUndoMessage(_ banner: SleepUndoPresentation.Banner) -> String {
+        let session = banner.snapshot.session
+        switch banner.phase {
+        case .ready, .restoring:
+            if session.userEdited { return String(localized: "Sleep deleted.") }
+            return String(localized: "Sleep deleted. NOOP won't detect sleep between \(clockTime(session.startTs)) and \(clockTime(session.endTs)) again.")
+        case .retry:
+            return String(localized: "Couldn’t restore this sleep. Try Undo again.")
+        case .replaced:
+            return String(localized: "This sleep changed. Undo is no longer available.")
+        }
+    }
+
+    private func sleepUndoBanner(_ banner: SleepUndoPresentation.Banner) -> some View {
+        let message = sleepUndoMessage(banner)
+        return HStack(alignment: .center, spacing: NoopMetrics.gap) {
+            Image(systemName: banner.phase == .retry || banner.phase == .replaced
+                  ? "exclamationmark.circle" : "moon.zzz")
+                .font(StrandFont.subhead.weight(.semibold))
                 .foregroundStyle(StrandPalette.restColor)
                 .accessibilityHidden(true)
             Text(message)
                 .font(StrandFont.footnote)
                 .foregroundStyle(StrandPalette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
-            Button {
-                Task { await undoSleepDelete(banner) }
-            } label: {
-                Text("Undo").font(StrandFont.footnote.weight(.semibold))
+            Spacer(minLength: NoopMetrics.space2)
+            if banner.canUndo {
+                Button {
+                    Task { await undoSleepDelete(banner) }
+                } label: {
+                    Text("Undo").font(StrandFont.footnote.weight(.semibold))
+                }
+                .buttonStyle(LiquidPressStyle())
+                .foregroundStyle(StrandPalette.restColor)
+                .accessibilityLabel("Undo sleep deletion")
+            } else if banner.phase == .restoring {
+                ProgressView()
             }
-            .buttonStyle(LiquidPressStyle())
-            .foregroundStyle(StrandPalette.restColor)
-            .accessibilityLabel("Undo sleep deletion")
         }
         .padding(NoopMetrics.space3)
         .background(StrandPalette.restColor.opacity(0.10),
@@ -838,7 +837,7 @@ struct SleepView: View {
                 whyPopover(text: "", napSuffix: true)
             }
             Button {
-                wakeEdit = WakeEdit(session: nap, userEdited: true)   // manual nap, no tombstone on delete
+                wakeEdit = WakeEdit(session: nap)
             } label: {
                 Image(systemName: isEdited ? "pencil.circle.fill" : "pencil.circle")
                     .font(StrandFont.headline)
@@ -1352,7 +1351,7 @@ struct SleepView: View {
         if let target = night.editTarget {
             let isEdited = target.userEdited
             Button {
-                wakeEdit = WakeEdit(session: target, userEdited: isEdited)
+                wakeEdit = WakeEdit(session: target)
             } label: {
                 Image(systemName: isEdited ? "pencil.circle.fill" : "pencil.circle")
                     .font(StrandFont.headline)
@@ -2978,28 +2977,17 @@ private struct SleepInputKey: Equatable {
 
 // MARK: - Wake-time editor
 
-/// Identifies the night being edited for `.sheet(item:)`. A night's `startTs` is its stable natural
-/// key (wake-time edits never move it), so it doubles as the sheet identity.
-/// The transient UNDO banner state after a suppressing delete (#65). `identityStart` is the immutable
-/// detected key so a stale auto-dismiss task can tell whether it still owns the current banner;
-/// `displayStart` is the effective (shown) onset for the message clock.
-private struct SleepUndoBanner {
-    let snapshot: SleepDeletionSnapshot
-    let identityStart: Int
-    let displayStart: Int
-    let windowEnd: Int
-}
-
+/// A sheet represents one selection, even if another owner has the same onset.
 private struct WakeEdit: Identifiable {
+    let id = UUID()
     let session: CachedSleepSession
     var detectedStartTs: Int { session.startTs }
     var bedTs: Int { session.effectiveStartTs }
     var wakeTs: Int { session.endTs }
-    /// True for a hand-edited / manually-added (nap) night. Such a delete writes NO tombstone (it is
-    /// never re-detected), so the editor's delete-confirm copy must NOT promise re-detection suppression
-    /// for it. Mirrors the undo-banner branch (#65 banner/confirm honesty).
-    let userEdited: Bool
-    var id: Int { detectedStartTs }
+    var suppressesReDetection: Bool {
+        DismissedSleepSpans.deletionWindow(startTs: session.startTs, endTs: session.endTs,
+            userEdited: session.userEdited, startTsAdjusted: session.startTsAdjusted) != nil
+    }
 }
 
 /// Seeds the "Add nap" picker (#508). A nap is short, so seed a 30-minute window anchored to the night's
@@ -3025,7 +3013,7 @@ private struct SleepTimeEditor: View {
     /// Optional destructive delete (#68). Non-nil for an existing main-sleep / nap edit (the editor then
     /// shows a "Delete this sleep" button gated behind a confirmation); nil for the "Add a nap" sheet,
     /// which has nothing to delete yet.
-    let onDelete: (() async -> Void)?
+    let onDelete: (() async -> SleepDeleteOutcome)?
     private let title: LocalizedStringKey
     private let blurb: LocalizedStringKey
     private let bedLabel: LocalizedStringKey
@@ -3037,9 +3025,7 @@ private struct SleepTimeEditor: View {
     /// "Add a nap" sheet, whose window deliberately sits outside the night (only the future-bed
     /// guard applies there).
     private let coverage: ClosedRange<Int>?
-    /// True when deleting THIS session writes a re-detection tombstone (a DETECTED night). false for a
-    /// userEdited/nap row, which is never re-detected, so the delete-confirm copy drops the suppression
-    /// promise for it, matching the undo banner. (#65 confirm honesty.)
+    /// The confirmation uses the same deletion policy as persistence.
     private let suppressesReDetection: Bool
 
     @Environment(\.dismiss) private var dismiss
@@ -3047,6 +3033,9 @@ private struct SleepTimeEditor: View {
     @State private var wake: Date
     @State private var saving = false
     @State private var confirmingDelete = false
+    @State private var deleteFailed = false
+    @State private var staleSelection = false
+    @State private var deleteBusy = false
     /// The bed value BEFORE the in-flight picker change, so the #940 auto-correct can tell a
     /// time-only roll (same calendar day: rescue it) from a deliberate date change (respect it).
     @State private var previousBed: Date
@@ -3066,7 +3055,7 @@ private struct SleepTimeEditor: View {
          coverage: ClosedRange<Int>? = nil,
          suppressesReDetection: Bool = true,
          onSave: @escaping (Int, Int) async -> Void,
-         onDelete: (() async -> Void)? = nil) {
+         onDelete: (() async -> SleepDeleteOutcome)? = nil) {
         self.onSave = onSave
         self.onDelete = onDelete
         self.title = title; self.blurb = blurb
@@ -3176,6 +3165,18 @@ private struct SleepTimeEditor: View {
         #endif
         }
         .background(NoopChromeSurface())
+        .interactiveDismissDisabled(saving)
+        .alert("Couldn't delete session", isPresented: $deleteFailed) {
+            Button("OK") { if staleSelection { dismiss() } }
+        } message: {
+            if staleSelection {
+                Text("This sleep changed or is no longer available. Check the latest record.")
+            } else if deleteBusy {
+                Text("A sleep change is in progress. Try again shortly.")
+            } else {
+                Text("Couldn’t save this sleep change. Refresh and try again.")
+            }
+        }
         // #940 guard 1: a time-only roll that lands the bed in the future, or at/after the night's
         // wake, almost always means the PREVIOUS evening (23:00 "yesterday", not tonight). Snap the
         // date back a day so the picker visibly shows the night the user meant. Pure rule + tests:
@@ -3206,15 +3207,21 @@ private struct SleepTimeEditor: View {
         .alert("Delete this sleep session?", isPresented: $confirmingDelete) {
             Button("Cancel", role: .cancel) { }
             Button("Delete", role: .destructive) {
+                guard !saving, let onDelete else { return }
                 saving = true
-                Task {
-                    await onDelete?()
-                    dismiss()
+                Task { @MainActor in
+                    let outcome = await onDelete()
+                    if case .deleted = outcome {
+                        dismiss()
+                    } else {
+                        saving = false
+                        staleSelection = outcome == .stale
+                        deleteBusy = outcome == .busy
+                        deleteFailed = true
+                    }
                 }
             }
         } message: {
-            // A detected night is tombstoned so it won't re-detect; a userEdited/nap row writes no
-            // tombstone, so its copy drops that (false) promise. Mirrors the undo banner. (#65)
             Text(suppressesReDetection
                  ? "Removes this recorded sleep and recomputes the day without it. NOOP won't re-detect sleep in this window. You can undo for a few seconds after."
                  : "Removes this sleep and recomputes the day without it. You can undo for a few seconds after.")

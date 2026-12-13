@@ -112,7 +112,7 @@ final class SleepImportedTimelineTests: XCTestCase {
             XCTAssertNil(missing)
             XCTAssertEqual(surviving, neighbor)
             let markerList = defaults.stringArray(forKey: key) ?? []
-            XCTAssertEqual(markerList.contains(marker), !target.session.userEdited)
+            XCTAssertTrue(markerList.contains(marker), "Both an import and an edited recording can be re-detected")
 
             // A second request from the stale editor must neither remove the neighbor nor add a marker.
             let stale = await repo.deleteSleepSession(session: target.session)

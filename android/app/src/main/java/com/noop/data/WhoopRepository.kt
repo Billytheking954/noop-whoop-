@@ -2,6 +2,8 @@ package com.noop.data
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.noop.analytics.DismissedSleepGuard
+import com.noop.analytics.SleepGroupEdit
 import com.noop.protocol.DroppedRtcEvent
 import com.noop.protocol.RrSourceChannel
 import kotlinx.coroutines.flow.Flow
@@ -428,6 +430,12 @@ object HistoryHeal {
         day > today || day < minDay
 }
 
+/** Room already projects all columns, including the two nullable, verbatim JSON tracks. */
+data class SleepDeletionSnapshot internal constructor(
+    val session: SleepSession,
+    val addedMarker: DismissedSleep?,
+)
+
 /**
  * Repository over [WhoopDatabase] / [WhoopDao]. The single seam the rest of the app uses
  * to read/write the local store. Port of WhoopStore's public surface (StreamStore.swift,
@@ -767,7 +775,16 @@ class WhoopRepository(
     suspend fun upsertSleepSessions(sessions: List<SleepSession>) {
         if (sessions.isEmpty()) return
         transactor.run {
+            // Analysis may have suspended after filtering. Check again in the writer transaction
+            // so a completed deletion wins over a late computed batch. Explicit imports are separate.
+            val markers = sessions.asSequence().filter { !it.userEdited && it.deviceId.endsWith("-noop") }
+                .map { it.deviceId }.distinct().toList().associateWith { id ->
+                    dismissedSleeps(id.removeSuffix("-noop")).map { it.startTs to it.endTs }
+                }
             for (candidate in sessions) {
+                if (!candidate.userEdited && DismissedSleepGuard.isSuppressed(
+                        candidate.startTs, candidate.endTs, markers[candidate.deviceId].orEmpty(),
+                    )) continue
                 val existing = dao.sleepSession(candidate.deviceId, candidate.startTs)
                 if (existing == null) {
                     dao.insertSleepSession(candidate)
@@ -877,55 +894,84 @@ class WhoopRepository(
      *  the user could see changed. (#1492)
      *
      *  Fragments overlapping the new window are clipped to it and marked `userEdited`; fragments left
-     *  entirely outside are retired through [deleteSleepSession], so a DETECTED one is tombstoned and the
+     *  entirely outside are retired through [removeSelectedSleep], so a recorded one is tombstoned and the
      *  next analyzeRecent cannot re-detect it straight back into the night — without that, a shortened
      *  night simply grows again on the next pass.
      *
      *  A one-fragment group reproduces [updateSleepSessionTimes] exactly (the lone fragment takes both
      *  drawn bounds), so an unfragmented night keeps its previous behaviour through the same code. */
-    suspend fun updateSleepGroupTimes(group: List<SleepSession>, newStartTs: Long, newEndTs: Long) {
-        val (safeStartTs, safeEndTs) = com.noop.analytics.SleepEditGuard.clampedEditWindow(
+    suspend fun updateSleepGroupTimes(
+        group: List<SleepSession>, newStartTs: Long, newEndTs: Long,
+    ): List<SleepDeletionSnapshot> {
+        val (safeStartTs, safeEndTs) = requireNotNull(com.noop.analytics.SleepEditGuard.clampedEditWindow(
             newStartTs, newEndTs, System.currentTimeMillis() / 1000L,
-        ) ?: return
-        val plan = com.noop.analytics.SleepGroupEdit.plan(group, safeStartTs, safeEndTs)
-        if (plan.clipped.isEmpty()) return
-        dao.upsertSleepSessions(plan.clipped)
-        plan.dropped.forEach { deleteSleepSession(it) }
-    }
-
-    /** Remove a sleep session entirely , the delete half of [updateSleepSessionTimes] with no
-     *  re-insert. (deviceId, startTs) is the primary key, so it uniquely identifies the row, letting
-     *  the user clear a misread or spurious night so the day recomputes without it (#281).
-     *
-     *  #65: a DETECTED night is tombstoned so the recompute does not silently regenerate it (mirrors the
-     *  dismissedWorkout marker; `endTs` is the span the engine's overlap test uses, since a re-detected
-     *  onset can drift second-to-second). A user-created/edited (`userEdited`) night (a hand-corrected
-     *  night or a manually-added nap) is deleted WITHOUT a tombstone: it is never re-detected, so
-     *  suppressing its window would needlessly block a real future night overlapping it. The tombstone is
-     *  written under the row's OWN [SleepSession.deviceId] and the engine reads the union of both id
-     *  namespaces (see [dismissedSleeps], #65 3A).
-     *
-     *  ORDER MATTERS (#1008 fail-safe nit): tombstone FIRST, row-delete second, matching Swift
-     *  Repository.deleteSleepSession. The old row-first order left a crash window where the row was gone
-     *  but no tombstone existed, so the next analyzeRecent silently re-detected + resurrected the night
-     *  the user just deleted. Tombstone-first fails safe: a crash between the two writes leaves the row
-     *  in place with its tombstone , the night still displays, a re-delete completes the pair, and the
-     *  undo/"allow re-detection" paths already lift a tombstone by the same (deviceId, startTs) key. */
-    suspend fun deleteSleepSession(session: SleepSession) {
-        if (com.noop.analytics.DismissedSleepGuard.writesTombstoneOnDelete(session.userEdited)) {
-            dao.insertDismissedSleep(listOf(DismissedSleep(session.deviceId, session.startTs, session.endTs)))
+        ))
+        return transactor.run {
+            // Re-plan with the current vitals and tracks, never the stale editor's copy.
+            val current = group.map { selected ->
+                val row = dao.sleepSession(selected.deviceId, selected.startTs)
+                check(row != null && row.isSameSleepSelection(selected))
+                row
+            }
+            val plan = SleepGroupEdit.plan(current, safeStartTs, safeEndTs)
+            check(plan.clipped.isNotEmpty())
+            plan.clipped.forEach { check(dao.updateSleepSession(it) == 1) }
+            plan.dropped.map { removeSelectedSleep(it) }
         }
-        dao.deleteSleepSession(session.deviceId, session.startTs)
     }
 
-    /** Undo a [deleteSleepSession] (#65): lift the tombstone and restore the deleted row into its ORIGINAL
-     *  namespace (the row still carries its owning `deviceId`), preserving `userEdited` so the next analyze
-     *  pass does NOT treat a hand-corrected night as a fresh detected twin (HAZARD 2). Single-level +
-     *  transient: the Sleep screen's undo snackbar calls this within a few seconds. The tombstone lift is
-     *  a no-op for a `userEdited` delete (which wrote none). Mirrors Swift Repository.undoDeleteSleepSession. */
-    suspend fun undoDeleteSleepSession(session: SleepSession) {
-        dao.deleteDismissedSleep(session.deviceId, session.startTs)
-        dao.upsertSleepSessions(listOf(session))
+    /** Both single deletes and dropped fragments take their snapshot inside the writer transaction. */
+    suspend fun deleteSleepSession(session: SleepSession): SleepDeletionSnapshot =
+        transactor.run { removeSelectedSleep(session) }
+
+    private suspend fun removeSelectedSleep(selected: SleepSession): SleepDeletionSnapshot {
+        val row = dao.sleepSession(selected.deviceId, selected.startTs)
+        check(row != null && row.isSameSleepSelection(selected))
+        check(row.startTs < Long.MAX_VALUE && row.endTs > row.effectiveStartTs)
+        val window = DismissedSleepGuard.deletionWindow(row.startTs, row.endTs, row.userEdited, row.startTsAdjusted)
+        val added = window?.let { (start, end) ->
+            val prior = dao.dismissedSleeps(row.deviceId).firstOrNull { it.startTs == start }
+            if (prior == null) {
+                val marker = DismissedSleep(row.deviceId, start, end)
+                dao.insertDismissedSleep(listOf(marker))
+                check(marker in dao.dismissedSleeps(row.deviceId))
+                marker
+            } else {
+                // Never overwrite a pre-existing marker, including one hidden from management.
+                check(prior.endTs > start)
+                null
+            }
+        }
+        dao.deleteSleepSession(row.deviceId, row.startTs)
+        check(dao.sleepSession(row.deviceId, row.startTs) == null)
+        return SleepDeletionSnapshot(row, added)
+    }
+
+    /** Validate the entire group first. On a replacement no row or marker is touched. A failed
+     *  insert or marker removal rolls back all fragments and can be retried. */
+    suspend fun undoDeleteSleepSessions(snapshots: List<SleepDeletionSnapshot>): Boolean = transactor.run {
+        if (snapshots.isEmpty()) return@run false
+        val missing = mutableListOf<SleepSession>()
+        val owned = mutableListOf<DismissedSleep>()
+        for ((row, marker) in snapshots) {
+            val current = dao.sleepSession(row.deviceId, row.startTs)
+            if (current != null && current != row) return@run false
+            if (current == null) missing.add(row)
+            if (marker != null) {
+                val present = dao.dismissedSleeps(row.deviceId).firstOrNull { it.startTs == row.startTs }
+                if (present == marker) owned.add(marker)
+                else if (present != null || current == null) return@run false
+            }
+        }
+        for (row in missing) {
+            check(dao.insertSleepSession(row) != -1L)
+            check(dao.sleepSession(row.deviceId, row.startTs) == row)
+        }
+        for (marker in owned) {
+            dao.deleteDismissedSleep(marker.deviceId, marker.startTs)
+            check(dao.dismissedSleeps(marker.deviceId).none { it.startTs == marker.startTs })
+        }
+        true
     }
 
     /** Lift a deleted-sleep tombstone by (deviceId, startTs) (#65 "Allow re-detection" escape hatch): the

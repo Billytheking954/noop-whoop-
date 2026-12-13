@@ -2852,4 +2852,10 @@
     <string name="today_customize_live_session_availability">Aparece hoje quando as sessões em direto estão ativadas nas Definições ou existe uma sessão ativa.</string>
     <string name="l10n_app_changelog_today_your_way_heart_rate_any_5e1308b3">Hoje à sua maneira, frequência cardíaca para qualquer aplicação e italiano</string>
     <string name="broadcast_hr_compatible_receivers">Partilhe a frequência cardíaca em direto da bracelete por Bluetooth com recetores e aplicações BLE compatíveis. Apenas Bluetooth local; desativado por predefinição.</string>
+    <string name="sleep_undo_retry">Não foi possível restaurar este registo de sono. Tente anular novamente.</string>
+    <string name="sleep_undo_replaced">Este registo de sono foi alterado. Já não é possível anular.</string>
+    <string name="sleep_change_busy">Está em curso uma alteração ao sono. Tente novamente em breve.</string>
+    <string name="sleep_write_failed">Não foi possível guardar a alteração ao sono. Atualize e tente novamente.</string>
+    <string name="sleep_removal_done">Registo de sono eliminado.</string>
+    <string name="sleep_deleted_window">Sono eliminado. O NOOP não voltará a detetar sono entre %1$s e %2$s.</string>
 </resources>

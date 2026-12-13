@@ -15,6 +15,8 @@ import Foundation
 /// undo path still has to restore the row into its ORIGINAL owning namespace, but that namespace is
 /// resolved at the Repository layer against the DB, not here.
 public enum DismissedSleepSpans {
+    /// Kept in the existing defaults domain so earlier installations retain their choices.
+    public static let defaultsKey = "sleep.dismissedSessions"
 
     /// The canonical token for a dismissed window. `startTs` is the deleted session's immutable detected
     /// key; `endTs` is the night's span, so the engine's overlap test still matches when a re-detected
@@ -26,7 +28,7 @@ public enum DismissedSleepSpans {
     /// (mirrors `WorkoutSource`'s parser). Order is preserved.
     public static func windows(from tokens: [String]) -> [(start: Int, end: Int)] {
         tokens.compactMap { s in
-            let parts = s.split(separator: ":")
+            let parts = s.split(separator: ":", omittingEmptySubsequences: false)
             guard parts.count == 2, let a = Int(parts[0]), let b = Int(parts[1]), b > a else { return nil }
             return (a, b)
         }
@@ -57,12 +59,20 @@ public enum DismissedSleepSpans {
         windows.contains { sessionStart < $0.end && $0.start < sessionEnd }
     }
 
-    /// Whether deleting a night writes a suppression tombstone (#65). A DETECTED night is tombstoned so
-    /// the recompute does not regenerate it. A user-created/edited (`userEdited`) night (a hand-corrected
-    /// night or a manually-added nap) is deleted WITHOUT a tombstone: it is never re-detected, so
-    /// suppressing its window would needlessly block a real future night overlapping it. (Android twin:
-    /// `DismissedSleepGuard.writesTombstoneOnDelete`.)
-    public static func writesTombstoneOnDelete(userEdited: Bool) -> Bool { !userEdited }
+    /// A manual addition has no detected onset correction. Even a wake-only edit stores
+    /// the adjusted onset, and its underlying recording can still be detected after deletion.
+    /// Keep the immutable key. An edit wholly before that key or moved a day or more
+    /// later must not suppress all unrelated nights between the two dates.
+    /// Kotlin twin: `DismissedSleepGuard.deletionWindow`.
+    public static func deletionWindow(startTs: Int, endTs: Int, userEdited: Bool,
+                                      startTsAdjusted: Int?) -> (start: Int, end: Int)? {
+        guard !userEdited || startTsAdjusted != nil, startTs < Int.max else { return nil }
+        if userEdited, let adjusted = startTsAdjusted,
+           startTs <= Int.max - 86_400, adjusted >= startTs + 86_400 {
+            return (startTs, startTs + 1)
+        }
+        return (startTs, max(startTs + 1, endTs))
+    }
 
     /// Defensive hard cap on the tombstone list. The list is a permanent user choice, so unlike the
     /// auto-detect spans there is NO age prune (a prune would silently resurrect nights while banked raw

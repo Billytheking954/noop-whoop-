@@ -2755,4 +2755,10 @@
     <string name="today_customize_live_session_availability">Появляется сегодня, если сессии в реальном времени включены в Настройках или сеанс уже активен.</string>
     <string name="l10n_app_changelog_today_your_way_heart_rate_any_5e1308b3">«Сегодня» на ваш вкус, пульс для любого приложения и итальянский язык</string>
     <string name="broadcast_hr_compatible_receivers">Передавайте пульс с браслета в реальном времени по Bluetooth совместимым BLE-приёмникам и приложениям. Только локальный Bluetooth; по умолчанию выключено.</string>
+    <string name="sleep_undo_retry">Не удалось восстановить сон. Повторите отмену удаления.</string>
+    <string name="sleep_undo_replaced">Запись сна изменилась. Отмена удаления больше недоступна.</string>
+    <string name="sleep_change_busy">Идёт изменение записи сна. Повторите попытку чуть позже.</string>
+    <string name="sleep_write_failed">Не удалось сохранить изменение сна. Обновите данные и повторите попытку.</string>
+    <string name="sleep_removal_done">Запись сна удалена.</string>
+    <string name="sleep_deleted_window">Запись сна удалена. NOOP больше не будет определять сон с %1$s до %2$s.</string>
 </resources>

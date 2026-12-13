@@ -2830,4 +2830,10 @@
     <string name="today_customize_live_session_availability">在设置中启用Live Sessions 实时记录或有正在进行的训练时，今天会显示此部分。</string>
     <string name="l10n_app_changelog_today_your_way_heart_rate_any_5e1308b3">自定义「今天」页面、任何应用都能读取的心率，以及意大利语</string>
     <string name="broadcast_hr_compatible_receivers">通过蓝牙将手环实时心率分享给兼容的 BLE 心率接收器和应用。仅限本地蓝牙，默认关闭。</string>
+    <string name="sleep_undo_retry">无法恢复这段睡眠。请再次尝试撤销。</string>
+    <string name="sleep_undo_replaced">这段睡眠记录已更改，无法再撤销删除。</string>
+    <string name="sleep_change_busy">正在更改睡眠记录，请稍后再试。</string>
+    <string name="sleep_write_failed">无法保存睡眠记录的更改。请刷新后重试。</string>
+    <string name="sleep_removal_done">睡眠记录已删除。</string>
+    <string name="sleep_deleted_window">已删除睡眠记录。NOOP 不会再次检测 %1$s 至 %2$s 之间的睡眠。</string>
 </resources>

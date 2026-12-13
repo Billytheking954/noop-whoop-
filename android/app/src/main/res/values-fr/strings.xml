@@ -2859,4 +2859,10 @@
     <string name="today_customize_live_session_availability">Apparaît aujourd’hui si les sessions en direct sont activées dans Paramètres ou si une session est active.</string>
     <string name="l10n_app_changelog_today_your_way_heart_rate_any_5e1308b3">Aujourd\'hui à votre façon, fréquence cardiaque lisible par toute application, et l\'italien</string>
     <string name="broadcast_hr_compatible_receivers">Partagez la fréquence cardiaque en direct du bracelet par Bluetooth avec des récepteurs et applications BLE compatibles. Bluetooth local uniquement ; désactivé par défaut.</string>
+    <string name="sleep_undo_retry">Impossible de rétablir cette session de sommeil. Réessayez d’annuler la suppression.</string>
+    <string name="sleep_undo_replaced">Cette session de sommeil a changé. La suppression ne peut plus être annulée.</string>
+    <string name="sleep_change_busy">Une modification du sommeil est en cours. Réessayez dans un instant.</string>
+    <string name="sleep_write_failed">Impossible d’enregistrer cette modification du sommeil. Actualisez et réessayez.</string>
+    <string name="sleep_removal_done">Session de sommeil supprimée.</string>
+    <string name="sleep_deleted_window">Sommeil supprimé. NOOP ne détectera plus de sommeil entre %1$s et %2$s.</string>
 </resources>

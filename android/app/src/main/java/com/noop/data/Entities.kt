@@ -413,6 +413,11 @@ data class SleepSession(
     /** The bed (onset) time to DISPLAY / sort / re-stage by: the user's hand-set onset when edited,
      *  else the immutable detected [startTs]. Mirrors Swift `CachedSleepSession.effectiveStartTs`. */
     val effectiveStartTs: Long get() = startTsAdjusted ?: startTs
+
+    /** Only the editor comparison ignores refreshed vitals and tracks. Undo retains the full Room row. */
+    fun isSameSleepSelection(other: SleepSession): Boolean =
+        deviceId.isNotEmpty() && deviceId == other.deviceId && startTs == other.startTs && endTs == other.endTs &&
+            startTsAdjusted == other.startTsAdjusted && userEdited == other.userEdited && stagesJSON == other.stagesJSON
 }
 
 /**

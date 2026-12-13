@@ -1,31 +1,27 @@
 package com.noop.analytics
 
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * #65: the tombstone-WRITE policy on delete (pure), paired with the #899 heal invariant.
- *
- * A DETECTED night's delete writes a suppression tombstone so the recompute does not silently regenerate
- * it. A user-created/edited night (`userEdited`) is deleted WITHOUT one: it is never re-detected, so
- * suppressing its window would wrongly block a real future night. The #899 dedup heal deletes stale
- * timebase-shifted duplicates via a SEPARATE tombstone-free path ([WhoopRepository.deleteSleepSessionRowOnly]),
- * so a heal can never permanently suppress the surviving night. These pin the decision the repository makes.
- */
 class SleepDeleteTombstonePolicyTest {
-
-    @Test fun detectedNightDeleteWritesATombstone() {
-        assertTrue(
-            "a detected night must be tombstoned so the recompute doesn't regenerate it",
-            DismissedSleepGuard.writesTombstoneOnDelete(userEdited = false),
+    @Test fun detectedAndEditedRowsUseTheImmutableKeyWhileManualAdditionsRemainUnmarked() {
+        // Captured from the compiled Swift DismissedSleepSpans.deletionWindow for all 40 inputs.
+        val expected = listOf(
+            "1000:2000 1000:2000 1000:2000 1000:2000 1000:2000 none 1000:2000 1000:2000 1000:2000 1000:1001",
+            "1000:1001 1000:1001 1000:1001 1000:1001 1000:1001 none 1000:1001 1000:1001 1000:1001 1000:1001",
+            "1000:91000 1000:91000 1000:91000 1000:91000 1000:91000 none 1000:91000 1000:91000 1000:91000 1000:1001",
+            "none none none none none none none none none none",
         )
-    }
-
-    @Test fun userEditedNightDeleteWritesNoTombstone() {
-        assertFalse(
-            "a hand-corrected night / manual nap is never re-detected, so it needs no tombstone",
-            DismissedSleepGuard.writesTombstoneOnDelete(userEdited = true),
-        )
+        val actual = listOf(1000L to 2000L, 1000L to 800L, 1000L to 91000L,
+            Long.MAX_VALUE to Long.MAX_VALUE).map { (start, end) ->
+            listOf(false, true).flatMap { edited ->
+                listOf(null, 500L, 1000L, 1100L, 87400L).map { adjusted ->
+                    DismissedSleepGuard.deletionWindow(start, end, edited, adjusted)?.let {
+                        "${it.first}:${it.second}"
+                    } ?: "none"
+                }
+            }.joinToString(" ")
+        }
+        assertEquals(expected, actual)
     }
 }

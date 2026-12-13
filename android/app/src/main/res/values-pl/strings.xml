@@ -2876,4 +2876,10 @@
     <string name="today_customize_live_session_availability">Pojawia się dzisiaj, gdy sesje na żywo są włączone w Ustawieniach lub trwa sesja.</string>
     <string name="l10n_app_changelog_today_your_way_heart_rate_any_5e1308b3">Dziś po swojemu, tętno dostępne dla każdej aplikacji i język włoski</string>
     <string name="broadcast_hr_compatible_receivers">Udostępniaj tętno z opaski na żywo przez Bluetooth zgodnym odbiornikom i aplikacjom BLE. Tylko lokalny Bluetooth; domyślnie wyłączone.</string>
+    <string name="sleep_undo_retry">Nie udało się przywrócić tego snu. Spróbuj ponownie cofnąć usunięcie.</string>
+    <string name="sleep_undo_replaced">Zapis snu uległ zmianie. Nie można już cofnąć usunięcia.</string>
+    <string name="sleep_change_busy">Trwa zmiana zapisu snu. Spróbuj ponownie za chwilę.</string>
+    <string name="sleep_write_failed">Nie udało się zapisać zmiany snu. Odśwież i spróbuj ponownie.</string>
+    <string name="sleep_removal_done">Usunięto zapis snu.</string>
+    <string name="sleep_deleted_window">Sen usunięty. NOOP nie wykryje ponownie snu między %1$s a %2$s.</string>
 </resources>

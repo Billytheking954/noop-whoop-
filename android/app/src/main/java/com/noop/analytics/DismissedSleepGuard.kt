@@ -38,9 +38,16 @@ object DismissedSleepGuard {
         isSuppressed(s, e, dismissedWindows)
     }
 
-    /** Whether deleting a night writes a suppression tombstone (#65). A DETECTED night is tombstoned so
-     *  the recompute does not regenerate it. A user-created/edited (`userEdited`) night (a hand-corrected
-     *  night or a manually-added nap) is deleted WITHOUT a tombstone: it is never re-detected, so
-     *  suppressing its window would needlessly block a real future night overlapping it. */
-    fun writesTombstoneOnDelete(userEdited: Boolean): Boolean = !userEdited
+    /** A manual addition has no adjusted onset. Edits (including wake-only edits) leave the
+     *  original recording available for detection. Keep its immutable key, including when the
+     *  correction moved wholly before it or a day or more later. */
+    fun deletionWindow(
+        startTs: Long, endTs: Long, userEdited: Boolean, startTsAdjusted: Long?,
+    ): Pair<Long, Long>? {
+        if ((userEdited && startTsAdjusted == null) || startTs == Long.MAX_VALUE) return null
+        if (userEdited && startTsAdjusted != null &&
+            startTs <= Long.MAX_VALUE - 86_400 && startTsAdjusted >= startTs + 86_400
+        ) return startTs to (startTs + 1)
+        return startTs to maxOf(startTs + 1, endTs)
+    }
 }

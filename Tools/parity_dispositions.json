@@ -604,6 +604,31 @@
       "identity_sha256": "a4869c7b03907b7a73e937445ca019a39c2ae6e4f9e5db377ab720cb794a97e4",
       "platform": "swift",
       "rationale": "The Apple GRDB Undo operation preserves exact nullable JSON and refuses to overwrite a replacement row. Android has separate Room editing semantics; this is not a claim of identical Undo behaviour."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-constant",
+      "identity": "swift\u0000Packages/WhoopStore/Sources/WhoopStore/DismissedSleepSpans.swift::defaultsKey",
+      "identity_sha256": "7d7fbb5cc4919ac7fdf57a297ed741af88ceea51ad70ba23b6109134944b3f20",
+      "platform": "swift",
+      "rationale": "The Apple app and GRDB writer share the existing UserDefaults key for suppression. Room stores the same user decision as rows of dismissedSleep rather than a preferences key."
+    },
+    {
+      "type": "platform_specific",
+      "kind": "add-unpaired-function",
+      "identity": "kotlin\u0000android/app/src/main/java/com/noop/data/WhoopRepository.kt::removeSelectedSleep/1#1",
+      "identity_sha256": "339a3df2872f139bbc881dc2605b4e7f9b9ce2b90bc87944578a351c006ac4da",
+      "platform": "kotlin",
+      "rationale": "This Room transaction helper handles a selected entity or a dropped group fragment, including the prior Room marker. Apple GRDB compares its SleepDeletionRecord in deleteSleepSessionIfUnchanged and its Repository coordinates UserDefaults."
+    },
+    {
+      "type": "out_of_scope_twin",
+      "kind": "add-unpaired-function",
+      "identity": "kotlin\u0000android/app/src/main/java/com/noop/data/WhoopRepository.kt::undoDeleteSleepSessions/1#1",
+      "identity_sha256": "2a19f2c5c1b924e95c7202c8bfb9083cf2e83ff280d70009ada9c5cce1d8a22e",
+      "platform": "kotlin",
+      "rationale": "Android restores all fragments removed by a group edit in one Room transaction. The Apple app coordinates the corresponding single-session Undo and marker ownership in Repository.undoDeleteSleepSessionOutcome.",
+      "twin_path": "Strand/Data/Repository.swift"
     }
   ]
 }

@@ -73,6 +73,83 @@ final class BackupSyncRoundTripTests: XCTestCase {
 
     // MARK: - Round trip: backupNow → restore returns the same rows
 
+    func testVerifiedBackupRestoresDismissalsAndSavesPreviousChoicesWithRollbackCopy() throws {
+        let source = tmp.appendingPathComponent("sleep-source.sqlite")
+        let target = tmp.appendingPathComponent("sleep-target.sqlite")
+        let backup = tmp.appendingPathComponent("sleep.noopbak")
+        try makeNoopDatabase(at: source, deviceRows: ["source"])
+        try makeNoopDatabase(at: target, deviceRows: ["existing"])
+        let sourceDefaults = try freshDefaults(), targetDefaults = try freshDefaults()
+        let key = DismissedSleepSpans.defaultsKey
+        sourceDefaults.set(["1000:2000", "4000:4200"], forKey: key)
+        targetDefaults.set(["6000:6300"], forKey: key)
+        try DataBackup.writeBackupForTesting(databaseAt: source, to: backup,
+                                             verifiedSnapshot: true, sleepDefaults: sourceDefaults)
+        sourceDefaults.set([String](), forKey: key)
+        let result = DataBackup.restore(from: backup, toDatabaseAt: target.path, settingsDefaults: targetDefaults)
+        guard case let .imported(sidecar) = result else { return XCTFail("Restore failed: \(result)") }
+        XCTAssertEqual(targetDefaults.stringArray(forKey: key), ["1000:2000", "4000:4200"])
+        XCTAssertEqual(try deviceRows(in: target), ["source"])
+        XCTAssertEqual(try deviceRows(in: sidecar), ["existing"])
+        let previous = try Data(contentsOf: sidecar.appendingPathExtension(SleepDismissalBackup.entryName))
+        XCTAssertEqual(try SleepDismissalBackup.decode(previous), ["6000:6300"])
+    }
+
+    func testLegacyArchiveLeavesDismissalsAloneButExplicitEmptySnapshotClearsThem() throws {
+        let source = tmp.appendingPathComponent("legacy-source.sqlite")
+        let target = tmp.appendingPathComponent("legacy-target.sqlite")
+        let backup = tmp.appendingPathComponent("legacy.noopbak")
+        try makeNoopDatabase(at: source, deviceRows: ["source"])
+        let targetDefaults = try freshDefaults()
+        let key = DismissedSleepSpans.defaultsKey
+        targetDefaults.set(["1000:2000"], forKey: key)
+        for legacy in [true, false] {
+            try DataBackup.writeBackupForTesting(databaseAt: source, to: backup,
+                                                 sleepDefaults: legacy ? nil : try freshDefaults())
+            guard case .imported = DataBackup.restore(from: backup, toDatabaseAt: target.path,
+                                                       settingsDefaults: targetDefaults)
+            else { return XCTFail("Restore must work with or without a dismissal entry") }
+            XCTAssertEqual(targetDefaults.stringArray(forKey: key), legacy ? ["1000:2000"] : [])
+            StoreWriteBarrier.resumeAfterFailedRestore() // Simulate relaunch between independent restores.
+        }
+    }
+
+    func testCorruptDeletionEntryIsRejectedBeforeReplacement() throws {
+        let source = tmp.appendingPathComponent("invalid-source.sqlite")
+        let target = tmp.appendingPathComponent("invalid-target.sqlite")
+        let backup = tmp.appendingPathComponent("invalid.noopbak")
+        let file = tmp.appendingPathComponent("bad.json")
+        try makeNoopDatabase(at: source, deviceRows: ["source"])
+        try makeNoopDatabase(at: target, deviceRows: ["kept"])
+        let targetDefaults = try freshDefaults()
+        targetDefaults.set(["1000:2000"], forKey: DismissedSleepSpans.defaultsKey)
+        try DataBackup.writeBackupForTesting(databaseAt: source, to: backup)
+        try Data(#"{"version":1,"tokens":["100:50"]}"#.utf8).write(to: file)
+        do {
+            let archive = try Archive(url: backup, accessMode: .update)
+            try archive.addEntry(with: SleepDismissalBackup.entryName, fileURL: file)
+        }
+        guard case .failure = DataBackup.restore(from: backup, toDatabaseAt: target.path,
+                                                  settingsDefaults: targetDefaults)
+        else { return XCTFail("Invalid dismissal window must not replace the database") }
+        XCTAssertEqual(try deviceRows(in: target), ["kept"])
+        XCTAssertEqual(targetDefaults.stringArray(forKey: DismissedSleepSpans.defaultsKey), ["1000:2000"])
+        XCTAssertFalse(StoreWriteBarrier.isSuspended)
+    }
+
+    func testConcurrentSleepChangeInvalidatesExportEvenIfTheListLooksTheSameAgain() throws {
+        let coordinator = SleepDismissalBackup()
+        let defaults = try freshDefaults()
+        XCTAssertThrowsError(try coordinator.capture(from: defaults) {
+            XCTAssertTrue(coordinator.beginChange())
+            XCTAssertFalse(coordinator.beginChange())
+            coordinator.endChange()
+        })
+        XCTAssertNoThrow(try coordinator.capture(from: defaults) {})
+        XCTAssertThrowsError(try SleepDismissalBackup.decode(Data(#"{"version":2,"tokens":[]}"#.utf8)))
+        XCTAssertThrowsError(try SleepDismissalBackup.decode(Data(count: Int(SleepDismissalBackup.maximumBytes) + 1)))
+    }
+
     func testArchiveRestorePreservesRecordedGPSPoints() throws {
         let sourceDB = tmp.appendingPathComponent("source-route.sqlite")
         try makeNoopDatabase(at: sourceDB, deviceRows: ["my-whoop"])

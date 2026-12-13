@@ -79,11 +79,11 @@ import com.noop.analytics.CircadianEngine
 import com.noop.analytics.HypnogramCoverage
 import com.noop.analytics.ScoreConfidence
 import com.noop.analytics.SleepEditGuard
-import com.noop.analytics.SleepGroupEdit
 import com.noop.analytics.SleepStageTotals
 import com.noop.analytics.StagePercentages
 import com.noop.data.DismissedSleep
 import com.noop.data.SleepSession
+import com.noop.data.SleepDeletionSnapshot
 import com.noop.data.WhoopRepository
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -243,12 +243,12 @@ fun SleepScreen(
     // session row is gone, giving each suppressed window a "Recompute this night" escape hatch (#515).
     var dismissedSleeps by remember { mutableStateOf<List<DismissedSleep>>(emptyList()) }
     var recomputingSleep by remember { mutableStateOf<Pair<String, Long>?>(null) }
-    // 0 = latest night, N = N sleep-sessions back. Reset to the newest night only on a REAL data
-    // reload (new sync / re-import via `days` changing). The optimistic bed/wake edit rewrites
-    // `sleeps` in place WITHOUT touching `days`, so it must not reset the browse — keeping the
-    // user on the night they just edited. (#160)
+    // A committed sleep write can leave the daily summary unchanged. Refresh the same canonical
+    // merged list on those writes too, cancelling older requests before they can publish stale rows.
+    var sleepRevision by remember { mutableIntStateOf(0) }
     var nightOffset by remember { mutableIntStateOf(0) }
-    LaunchedEffect(days, vm.activeStrapId) {
+    LaunchedEffect(days, vm.activeStrapId, sleepRevision) {
+        val resetNavigation = loadedSleepDays != days || loadedSleepStrap != vm.activeStrapId
         loadedSleepDays = null
         val strap = vm.activeStrapId
         val loaded = runCatching {
@@ -274,33 +274,32 @@ fun SleepScreen(
             // night correctly (PR #395).
             WhoopRepository.mergeSleepRichness(imported, computed) { localEndDay(it.endTs) }
                 .sortedBy { it.effectiveStartTs }
-        }.getOrDefault(emptyList())
+        }.getOrElse { if (loadedSleepStrap == strap) sleeps else emptyList() }
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         sleeps = loaded
-        nightOffset = 0
+        if (resetNavigation) nightOffset = 0
         loadedSleepDays = days
         loadedSleepStrap = strap
     }
 
     // Read the active∪canonical management union so a marker created before a strap re-add remains
     // visible. Keyed on days because deletes/recomputes both rescore and republish the affected day.
-    LaunchedEffect(days) {
-        dismissedSleeps = runCatching {
+    LaunchedEffect(days, vm.activeStrapId, sleepRevision) {
+        val loaded = runCatching {
             vm.repo.dismissedSleepsUnion(vm.activeStrapId)
         }.getOrDefault(dismissedSleeps)
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        dismissedSleeps = loaded
     }
 
-    // #65: the transient UNDO banner shown after a suppressing delete. Holds the deleted SleepSession
-    // (which still carries its OWNING deviceId + userEdited), so Undo restores it into the original
-    // namespace and lifts the tombstone. Auto-cleared after ~7s by a keyed LaunchedEffect; a new delete
-    // replaces it. Mirrors the macOS SleepView sleepUndoBanner + WorkoutsView postLogNote idiom.
-    // #1492: a LIST, because a bed/wake correction can retire more than one fragment of a bridged night.
-    // `fromEdit` distinguishes those from an outright delete so the banner says what actually happened.
+    // Identity, not structural equality, distinguishes two deletes of the same owner and onset.
     var sleepUndo by remember { mutableStateOf<SleepUndoState?>(null) }
-    LaunchedEffect(sleepUndo) {
-        if (sleepUndo != null) {
+    var sleepWriteBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(sleepUndo, sleepWriteBusy) {
+        val armed = sleepUndo
+        if (armed != null && !sleepWriteBusy) {
             kotlinx.coroutines.delay(7_000)
-            sleepUndo = null
+            if (sleepUndo === armed && !sleepWriteBusy) sleepUndo = null
         }
     }
 
@@ -346,6 +345,28 @@ fun SleepScreen(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
+    fun commitSleepChange(fromEdit: Boolean, write: suspend () -> List<SleepDeletionSnapshot>?) {
+        if (sleepWriteBusy) {
+            Toast.makeText(context, R.string.sleep_change_busy, Toast.LENGTH_SHORT).show()
+            return
+        }
+        sleepWriteBusy = true
+        scope.launch {
+            try {
+                val removed = write()
+                if (removed == null) {
+                    Toast.makeText(context, R.string.sleep_write_failed, Toast.LENGTH_LONG).show()
+                } else if (removed.isNotEmpty()) {
+                    sleepUndo = SleepUndoState(removed, fromEdit)
+                }
+                sleepRevision++
+            } finally {
+                sleepWriteBusy = false
+            }
+        }
+    }
+
 
     // Day-cycle sky backdrop (#698). Default ON. When off, the screen drops the liquid sky and the
     // scaffold paints the plain dark surface canvas instead — the SAME gate the liquid Today honours.
@@ -621,18 +642,22 @@ fun SleepScreen(
             item {
                 SleepUndoBanner(
                     undo = undo,
-                    onUndo = {
-                        sleepUndo = null
+                    enabled = !sleepWriteBusy,
+                    onUndo = restore@{
+                        if (sleepWriteBusy || sleepUndo !== undo) return@restore
+                        sleepWriteBusy = true
                         scope.launch {
-                            vm.undoDeleteSleepSessions(undo.sessions)
-                            // Re-read so the restored night reappears in the ◀/▶ browse. Same
-                            // active∪canonical union as the main loader (#814/#1008), so the undo
-                            // reload can't snap the browse back to a canonical-only night set.
-                            sleeps = runCatching {
-                                val now = System.currentTimeMillis() / 1000L
-                                vm.repo.sleepSessionsUnion(vm.activeStrapId, 0L, now) +
-                                    vm.repo.computedSleepSessionsUnion(vm.activeStrapId, 0L, now)
-                            }.getOrDefault(sleeps)
+                            try {
+                                val result = vm.undoDeleteSleepSessions(undo.snapshots)
+                                if (sleepUndo !== undo) return@launch
+                                sleepUndo = when (result) {
+                                    AppViewModel.SleepUndoOutcome.RESTORED -> null
+                                    else -> SleepUndoState(undo.snapshots, undo.fromEdit, result)
+                                }
+                                sleepRevision++
+                            } finally {
+                                sleepWriteBusy = false
+                            }
                         }
                     },
                 )
@@ -807,67 +832,11 @@ fun SleepScreen(
                 session = night?.session,
                 heroGroup = night?.heroGroup.orEmpty(),
                 onUpdateTimes = { s, start, end ->
-                    // #940 belt-and-braces: never apply (optimistically OR durably) a future-ending
-                    // or inverted window, whatever the pickers produced. The editor's own guards
-                    // (cross-midnight auto-correct + the disjoint confirm) should make this
-                    // unreachable; sharing ONE safe window here keeps the in-memory copy and the DB
-                    // write in lockstep. Same rule as WhoopRepository.updateSleepSessionTimes.
-                    val safe = SleepEditGuard.clampedEditWindow(start, end, System.currentTimeMillis() / 1000L)
-                    if (safe != null) {
-                        val (safeStart, safeEnd) = safe
-                        // Optimistic: rewrite this session in `sleeps` so every metric recomputes
-                        // immediately, then persist DURABLY off the UI thread. Mirror the persist path —
-                        // keep the IMMUTABLE detected startTs and store the corrected onset in
-                        // startTsAdjusted with userEdited=true, so display (via effectiveStartTs) tracks the
-                        // edit while the (deviceId,startTs) key never moves. (PR #260 + #395)
-                        // Reclip stagesJSON in-memory so the hypnogram strip updates instantly (same
-                        // reclip logic runs again in WhoopRepository for the durable DB copy).
-                        // #1492: apply across the WHOLE bridged night. Editing only `s` (the winning
-                        // fragment) left the fragments defining the displayed bedtime and wake exactly
-                        // where they were, so a corrected night looked unchanged. ONE plan drives both the
-                        // optimistic copy and the durable write, so they cannot disagree.
-                        val group = night?.heroGroup.orEmpty().ifEmpty { listOf(s) }
-                        val plan = SleepGroupEdit.plan(group, safeStart, safeEnd)
-                        if (plan.clipped.isNotEmpty()) {
-                            val edited = plan.clipped.associateBy { it.deviceId to it.startTs }
-                            val gone = plan.dropped.map { it.deviceId to it.startTs }.toSet()
-                            sleeps = sleeps.mapNotNull { row ->
-                                val key = row.deviceId to row.startTs
-                                when {
-                                    key in gone -> null
-                                    else -> edited[key] ?: row
-                                }
-                            }
-                            if (plan.dropped.isNotEmpty()) {
-                                sleepUndo = SleepUndoState(plan.dropped, fromEdit = true)
-                            }
-                            scope.launch { vm.updateSleepGroupTimes(group, safeStart, safeEnd) }
-                        }
-                    } else {
-                        // The clamp refused a future/inverted window. Never drop an edit silently (the nap
-                        // pickers used to do exactly that): tell the user why nothing changed. (#940)
-                        Toast.makeText(
-                            context,
-                            "That time can't be saved (it lands in the future or ends before it starts).",
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
+                    val group = night?.heroGroup.orEmpty().ifEmpty { listOf(s) }
+                    commitSleepChange(fromEdit = true) { vm.updateSleepGroupTimes(group, start, end) }
                 },
-                onDeleteSession = { s ->
-                    // Delete = the edit path minus the re-insert: drop this session from `sleeps`
-                    // so every metric recomputes immediately as if the night were never recorded,
-                    // then persist the removal off the UI thread. Lets the user clear a misread or
-                    // spurious night. (#281)
-                    // #65: offer a transient UNDO. `s` still carries its owning deviceId + userEdited,
-                    // everything undo needs to restore it into the original namespace.
-                    sleeps = sleeps.filterNot { it.deviceId == s.deviceId && it.startTs == s.startTs }
-                    sleepUndo = SleepUndoState(listOf(s), fromEdit = false)
-                    scope.launch {
-                        vm.deleteSleepSession(s)
-                        dismissedSleeps = runCatching {
-                            vm.repo.dismissedSleepsUnion(vm.activeStrapId)
-                        }.getOrDefault(dismissedSleeps)
-                    }
+                onDeleteSession = { selected ->
+                    commitSleepChange(fromEdit = false) { vm.deleteSleepSession(selected)?.let { listOf(it) } }
                 },
                 onAddNap = { startTs, endTs ->
                     // Persist the new nap as its OWN session (#508); reload `sleeps` afterwards so the
@@ -1078,7 +1047,11 @@ internal fun SleepMarkCard(onMark: (SleepMarkType) -> Unit) {
  *  bounds while the surviving ones keep their corrected ones. That is what the strip offers in words
  *  ("sleep outside the new times was removed"), and it is the more useful half to be able to take back —
  *  the corrected bed and wake times were the point of the edit, and only the deletion is unrecoverable. */
-private data class SleepUndoState(val sessions: List<SleepSession>, val fromEdit: Boolean)
+private class SleepUndoState(
+    val snapshots: List<SleepDeletionSnapshot>,
+    val fromEdit: Boolean,
+    val failure: AppViewModel.SleepUndoOutcome? = null,
+)
 
 /**
  * #65: the transient UNDO strip after a suppressing sleep delete. A Rest-tinted card stating the window
@@ -1087,29 +1060,28 @@ private data class SleepUndoState(val sessions: List<SleepSession>, val fromEdit
  * Mirrors the macOS SleepView.sleepUndoBanner (role-alert-ish, explicit Undo label).
  */
 @Composable
-private fun SleepUndoBanner(undo: SleepUndoState, onUndo: () -> Unit) {
+private fun SleepUndoBanner(undo: SleepUndoState, enabled: Boolean, onUndo: () -> Unit) {
     // Both construction sites are non-empty (a delete carries one row, a correction only raises this when
     // it retired something), but `first()` on an empty list would take the whole Sleep tab down — too
     // steep a price for a strip that is only ever informational. Render nothing instead.
-    val session = undo.sessions.firstOrNull() ?: return
+    val session = undo.snapshots.firstOrNull()?.session ?: return
     val timeFmt = SimpleDateFormat(                                   // #1821
         ClockFormat.hourMinutePattern(ClockPrefs.uses24Hour(LocalContext.current)), Locale.US,
     )
     // effectiveStartTs is the displayed onset (a userEdited night's corrected bed time), matching iOS.
     val startText = timeFmt.format(java.util.Date(session.effectiveStartTs * 1000L))
     val endText = timeFmt.format(java.util.Date(session.endTs * 1000L))
-    // Branch the copy on userEdited: a hand-edited/added (nap) night writes NO tombstone (it is never
-    // re-detected), so the suppression promise would be false for it. Only a DETECTED delete tombstones,
-    // so only it gets the "won't detect ... again" wording. Mirrors the macOS branch. (#65 banner honesty.)
     // #1492: a correction that narrows a bridged night RETIRES the fragments left outside it — otherwise
     // they keep defining the night's displayed start or end and the edit looks like it did nothing. That is
     // real recorded sleep going away from an action that reads as "adjust the times", so it must be as
     // reversible, and as clearly stated, as an outright delete. Count-free wording so one dropped fragment
     // and several read the same (no plural forms in the Android catalogue yet).
     val message = when {
+        undo.failure == AppViewModel.SleepUndoOutcome.REPLACED -> uiString(R.string.sleep_undo_replaced)
+        undo.failure == AppViewModel.SleepUndoOutcome.UNAVAILABLE -> uiString(R.string.sleep_undo_retry)
         undo.fromEdit -> uiString(R.string.l10n_sleep_screen_sleep_outside_the_new_times_was_6229881e)
-        session.userEdited -> "Sleep deleted."
-        else -> "Sleep deleted. NOOP won't detect sleep between $startText and $endText again."
+        session.userEdited -> uiString(R.string.sleep_removal_done)
+        else -> uiString(R.string.sleep_deleted_window, startText, endText)
     }
     NoopCard(tint = Palette.restColor) {
         Row(
@@ -1123,7 +1095,8 @@ private fun SleepUndoBanner(undo: SleepUndoState, onUndo: () -> Unit) {
                 color = Palette.textSecondary,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(
+            if (undo.failure != AppViewModel.SleepUndoOutcome.REPLACED) TextButton(
+                enabled = enabled,
                 onClick = onUndo,
                 modifier = Modifier.semantics { contentDescription = uiString(R.string.l10n_sleep_screen_undo_sleep_deletion_1774a23c) },
             ) {

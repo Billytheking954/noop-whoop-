@@ -2860,4 +2860,10 @@
     <string name="today_customize_live_session_availability">Aparece hoy si Live Sessions está activado en Ajustes o hay una sesión activa.</string>
     <string name="l10n_app_changelog_today_your_way_heart_rate_any_5e1308b3">Hoy a tu manera, frecuencia cardíaca para cualquier aplicación e italiano</string>
     <string name="broadcast_hr_compatible_receivers">Comparte la frecuencia cardíaca en directo de la pulsera por Bluetooth con receptores y aplicaciones BLE compatibles. Solo Bluetooth local; desactivado por defecto.</string>
+    <string name="sleep_undo_retry">No se pudo restaurar este sueño. Vuelve a pulsar Deshacer.</string>
+    <string name="sleep_undo_replaced">Este sueño ha cambiado. Ya no se puede deshacer la eliminación.</string>
+    <string name="sleep_change_busy">Se está modificando un registro de sueño. Vuelve a intentarlo en breve.</string>
+    <string name="sleep_write_failed">No se pudo guardar el cambio en el sueño. Actualiza y vuelve a intentarlo.</string>
+    <string name="sleep_removal_done">Sueño eliminado.</string>
+    <string name="sleep_deleted_window">Sueño eliminado. NOOP no volverá a detectar sueño entre %1$s y %2$s.</string>
 </resources>

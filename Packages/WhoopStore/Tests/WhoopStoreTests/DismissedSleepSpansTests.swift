@@ -61,13 +61,23 @@ final class DismissedSleepSpansTests: XCTestCase {
         XCTAssertFalse(DismissedSleepSpans.isSuppressed(sessionStart: 1000, sessionEnd: 2000, windows: []))
     }
 
-    // MARK: - Tombstone-write policy (userEdited bypass)
-
-    func testDetectedNightWritesTombstoneButUserEditedDoesNot() {
-        XCTAssertTrue(DismissedSleepSpans.writesTombstoneOnDelete(userEdited: false),
-                      "a detected night is tombstoned so the recompute won't regenerate it")
-        XCTAssertFalse(DismissedSleepSpans.writesTombstoneOnDelete(userEdited: true),
-                       "a hand-corrected night / manual nap is never re-detected, so no tombstone")
+    func testDeletionProtectsEditedAndWakeOnlyCorrectionsWithoutSuppressingManualNaps() {
+        func marker(_ edited: Bool, _ adjusted: Int?, end: Int = 2000) -> String? {
+            DismissedSleepSpans.deletionWindow(startTs: 1000, endTs: end, userEdited: edited,
+                                              startTsAdjusted: adjusted).map {
+                DismissedSleepSpans.token(startTs: $0.start, endTs: $0.end)
+            }
+        }
+        XCTAssertEqual(marker(false, nil), "1000:2000")
+        XCTAssertEqual(marker(true, 1000), "1000:2000")
+        XCTAssertEqual(marker(true, 1100), "1000:2000")
+        XCTAssertEqual(marker(true, 500, end: 800), "1000:1001")
+        XCTAssertEqual(marker(true, 87_400, end: 91_000), "1000:1001")
+        XCTAssertEqual(marker(true, 500_000, end: 501_000), "1000:1001")
+        XCTAssertNil(marker(true, nil))
+        XCTAssertNil(DismissedSleepSpans.deletionWindow(startTs: Int.max, endTs: Int.max,
+                                                       userEdited: false, startTsAdjusted: nil))
+        XCTAssertTrue(DismissedSleepSpans.windows(from: ["1::2", ":1:2", "1:2:"]).isEmpty)
     }
 
     // MARK: - Hard cap (no age prune; keeps the newest by end-time)

@@ -146,7 +146,7 @@ internal fun NightNavHeader(
     val canGoNewer = offset > 0
     val context = LocalContext.current
     var showTimeChoice by remember { mutableStateOf(false) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var deleteSelection by remember { mutableStateOf<SleepSession?>(null) }
     var editingBed by remember { mutableStateOf(false) }
     var editingWake by remember { mutableStateOf(false) }
     var sleepEditDraft by remember(session?.deviceId, session?.startTs) {
@@ -574,7 +574,7 @@ internal fun NightNavHeader(
                     Icons.Filled.DeleteOutline,
                     contentDescription = uiString(R.string.l10n_sleep_screen_delete_this_sleep_session_6932e931),
                     tint = Palette.textTertiary,
-                    modifier = Modifier.size(14.dp).clickable { showDeleteConfirm = true },
+                    modifier = Modifier.size(14.dp).clickable { deleteSelection = session },
                 )
                 // Add a missed nap as its OWN session (#508) — staged from raw, never folded into this
                 // night's main sleep. Two pickers (start → end), the end day derived from the start.
@@ -603,18 +603,22 @@ internal fun NightNavHeader(
 
     // Confirm before removing the night — the same on-brand AlertDialog the time-edit chooser
     // uses (surfaceRaised, Noop type tokens), not a bare Material default. (#281)
-    if (showDeleteConfirm && session != null) {
+    // Recomposition may select a different owner while the confirmation is visible.
+    // Always submit the original row for the transaction's stale-selection check.
+    val selected = deleteSelection
+    if (selected != null) {
         androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
+            onDismissRequest = { deleteSelection = null },
             containerColor = Palette.surfaceRaised,
             titleContentColor = Palette.textPrimary,
             textContentColor = Palette.textSecondary,
             title = { Text(uiString(R.string.l10n_sleep_screen_delete_this_sleep_session_c347b909), style = NoopType.headline) },
             text = {
-                // A detected night is tombstoned so it won't re-detect; a userEdited/nap row writes no
-                // tombstone, so its copy drops that (false) promise. Mirrors the undo banner. (#65)
+                val window = com.noop.analytics.DismissedSleepGuard.deletionWindow(
+                    selected.startTs, selected.endTs, selected.userEdited, selected.startTsAdjusted,
+                )
                 Text(
-                    if (session.userEdited) {
+                    if (window == null) {
                         uiString(R.string.sleep_delete_user_edited_body)
                     } else {
                         uiString(R.string.sleep_delete_recorded_body)
@@ -624,14 +628,14 @@ internal fun NightNavHeader(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    showDeleteConfirm = false
-                    onDeleteSession(session)
+                    deleteSelection = null
+                    onDeleteSession(selected)
                 }) {
                     Text(uiString(R.string.l10n_sleep_screen_delete_f6fdbe48), style = NoopType.headline, color = Palette.statusCritical)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
+                TextButton(onClick = { deleteSelection = null }) {
                     Text(uiString(R.string.l10n_sleep_screen_cancel_77dfd213), style = NoopType.subhead, color = Palette.textTertiary)
                 }
             },

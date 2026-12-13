@@ -1,4 +1,5 @@
 import XCTest
+import GRDB
 @testable import WhoopStore
 
 /// #65 undo, the DB half. The Repository (app target, unrunnable headless) resolves the owning
@@ -28,6 +29,104 @@ final class SleepDeleteUndoStoreTests: XCTestCase {
         CachedSleepSession(startTs: start, endTs: end, efficiency: 0.9, restingHr: 50,
                            avgHrv: 60, stagesJSON: stages, userEdited: edited,
                            startTsAdjusted: startAdjusted)
+    }
+
+    func testSchemaAndVerbatimSnapshotIncludingNullAndNoncanonicalTracks() async throws {
+        let store = try await WhoopStore.inMemory()
+        let columns = try await store.columnNamesForTest(table: "sleepSession")
+        XCTAssertEqual(Set(columns), ["deviceId", "startTs", "endTs", "efficiency", "restingHr", "avgHrv",
+                                     "stagesJSON", "userEdited", "startTsAdjusted", "stagingSparse",
+                                     "motionJSON", "sleepStateJSON"])
+        for (index, track) in [nil, "", " [ 1.00, 0.01 ] ", "not JSON"].enumerated() {
+            let start = 1700000000 + index
+            let owner = computed
+            try await store.registryWriter.write { db in
+                try db.execute(sql: """
+                    INSERT INTO sleepSession (deviceId, startTs, endTs, efficiency, restingHr, avgHrv,
+                        stagesJSON, userEdited, startTsAdjusted, stagingSparse, motionJSON, sleepStateJSON)
+                    VALUES (?, ?, ?, 0.8125, 44, 63.5, ?, 1, ?, ?, ?, ?)
+                    """, arguments: [owner, start, start + 3000, track, start + 10,
+                                      index == 0 ? nil : index % 2, track, track])
+            }
+            // The oracle is a raw SQL read, independent of the production decoder.
+            func raw() async throws -> [DatabaseValue] {
+                try await store.registryWriter.read { db in
+                    let row = try Row.fetchOne(db, sql: "SELECT * FROM sleepSession WHERE deviceId = ? AND startTs = ?",
+                                               arguments: [owner, start])
+                    return row?.map { $0.1 } ?? []
+                }
+            }
+            let before = try await raw()
+            XCTAssertEqual(before.count, 12)
+            let captured = try await store.sleepDeletionRecord(deviceId: owner, startTs: start)
+            let record = try XCTUnwrap(captured)
+            let deleted = try await store.deleteSleepSessionIfUnchanged(record)
+            XCTAssertTrue(deleted)
+            let afterDelete = try await raw()
+            XCTAssertTrue(afterDelete.isEmpty)
+            let restored = try await store.restoreDeletedSleepSession(record)
+            XCTAssertTrue(restored)
+            let after = try await raw()
+            XCTAssertEqual(after, before)
+        }
+    }
+
+    func testUnrepresentedColumnRefusesDeleteWithoutLosingTheRow() async throws {
+        let store = try await WhoopStore.inMemory()
+        _ = try await store.upsertSleepSessions([session(start: 400, end: 900)], deviceId: computed)
+        let captured = try await store.sleepDeletionRecord(deviceId: computed, startTs: 400)
+        let record = try XCTUnwrap(captured)
+        try await store.registryWriter.write { db in
+            try db.execute(sql: "ALTER TABLE sleepSession ADD COLUMN futureEvidence TEXT DEFAULT 'retained'")
+        }
+        do {
+            _ = try await store.deleteSleepSessionIfUnchanged(record)
+            XCTFail("A column outside the snapshot must stop deletion")
+        } catch let error as CocoaError { XCTAssertEqual(error.code, .coderInvalidValue) }
+        let evidence = try await store.registryWriter.read { db in
+            try String.fetchOne(db, sql: "SELECT futureEvidence FROM sleepSession")
+        }
+        XCTAssertEqual(evidence, "retained")
+    }
+
+    func testUndoRollsBackAnIncompleteWriteAndCanBeRetried() async throws {
+        let store = try await WhoopStore.inMemory()
+        _ = try await store.upsertSleepSessions([session(start: 400, end: 900)], deviceId: computed)
+        let captured = try await store.sleepDeletionRecord(deviceId: computed, startTs: 400)
+        let record = try XCTUnwrap(captured)
+        let deleted = try await store.deleteSleepSessionIfUnchanged(record)
+        XCTAssertTrue(deleted)
+        try await store.registryWriter.write { db in
+            try db.execute(sql: """
+                CREATE TRIGGER lose_stages AFTER INSERT ON sleepSession
+                BEGIN UPDATE sleepSession SET stagesJSON = NULL WHERE startTs = NEW.startTs; END
+                """)
+        }
+        do {
+            _ = try await store.restoreDeletedSleepSession(record)
+            XCTFail("A partial restore must not commit")
+        } catch let error as CocoaError { XCTAssertEqual(error.code, .fileWriteUnknown) }
+        let missing = try await store.sleepDeletionRecord(deviceId: computed, startTs: 400)
+        XCTAssertNil(missing)
+        try await store.registryWriter.write { db in try db.execute(sql: "DROP TRIGGER lose_stages") }
+        let retry = try await store.restoreDeletedSleepSession(record)
+        XCTAssertTrue(retry)
+    }
+
+    func testLateDetectorWriteCannotResurrectAnEditedNightOrBlockAnExplicitImport() async throws {
+        let store = try await WhoopStore.inMemory()
+        let key = DismissedSleepSpans.defaultsKey
+        let defaults = UserDefaults.standard
+        let prior = defaults.object(forKey: key)
+        defer { defaults.set(prior, forKey: key) }
+        let candidates = [session(start: 1100, end: 2500), session(start: 2000, end: 3900)]
+        defaults.set(["1000:2000"], forKey: key)
+        let computedWrites = try await store.upsertSleepSessions(candidates, deviceId: computed)
+        let importedWrites = try await store.upsertSleepSessions(candidates, deviceId: imported)
+        XCTAssertEqual(computedWrites, 1)
+        XCTAssertEqual(importedWrites, 2)
+        let rows = try await store.sleepSessions(deviceId: computed, from: 0, to: 5000, limit: 10)
+        XCTAssertEqual(rows.map(\.startTs), [2000])
     }
 
     // MARK: - Restore into the ORIGINAL namespace (HAZARD 2)

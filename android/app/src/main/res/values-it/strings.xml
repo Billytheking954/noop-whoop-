@@ -2828,4 +2828,10 @@
     <string name="today_customize_live_session_availability">Compare oggi se le sessioni in diretta sono attivate nelle Impostazioni o una sessione è attiva.</string>
     <string name="l10n_app_changelog_today_your_way_heart_rate_any_5e1308b3">Oggi a modo tuo, frequenza cardiaca leggibile da ogni app e l\'italiano</string>
     <string name="broadcast_hr_compatible_receivers">Condividi la frequenza cardiaca in tempo reale della fascia via Bluetooth con ricevitori e app BLE compatibili. Solo Bluetooth locale; disattivato per impostazione predefinita.</string>
+    <string name="sleep_undo_retry">Impossibile ripristinare questa sessione di sonno. Prova di nuovo ad annullare.</string>
+    <string name="sleep_undo_replaced">Questa sessione di sonno è cambiata. Non è più possibile annullare.</string>
+    <string name="sleep_change_busy">È in corso una modifica del sonno. Riprova tra poco.</string>
+    <string name="sleep_write_failed">Impossibile salvare la modifica del sonno. Aggiorna e riprova.</string>
+    <string name="sleep_removal_done">Sessione di sonno eliminata.</string>
+    <string name="sleep_deleted_window">Sonno eliminato. NOOP non rileverà più il sonno tra %1$s e %2$s.</string>
 </resources>

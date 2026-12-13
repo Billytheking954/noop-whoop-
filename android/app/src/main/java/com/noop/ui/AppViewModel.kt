@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.noop.NoopApplication
+import com.noop.data.SleepDeletionSnapshot
 import com.noop.alarm.SmartAlarmScheduler
 import com.noop.alarm.SmartAlarmStore
 import com.noop.alarm.WindDownScheduler
@@ -1905,43 +1906,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         rescoreAfterEdit()
     }
 
-    /** Persist a bed/wake edit across a BRIDGED night's fragments (#1492), then re-score as
-     *  [updateSleepSessionTimes] does. The single-row call edits the winning fragment only, which on a
-     *  split night defines neither the displayed bedtime nor the displayed wake. */
+    /** Publish only committed changes. An empty result means the edit dropped no fragments.
+     *  A null result means the selection was stale or the transaction failed. */
     suspend fun updateSleepGroupTimes(
         group: List<com.noop.data.SleepSession>, newStartTs: Long, newEndTs: Long,
-    ) {
-        runCatching { repository.updateSleepGroupTimes(group, newStartTs, newEndTs) }
-        rescoreAfterEdit()
+    ): List<SleepDeletionSnapshot>? = persistSleepChange {
+        repository.updateSleepGroupTimes(group, newStartTs, newEndTs)
     }
 
-    /** Delete one sleep session, then re-score the affected day immediately so the dashboard aggregates
-     *  recompute as if the misread night were never recorded — matching Swift SleepView's analyzeRecent()
-     *  after deleteSleepSession. Swallows persist failures — the Sleep screen already removed it
-     *  optimistically, so the day recomputes without the misread night either way. (#281) */
-    suspend fun deleteSleepSession(session: com.noop.data.SleepSession) {
-        runCatching { repository.deleteSleepSession(session) }
+    suspend fun deleteSleepSession(session: com.noop.data.SleepSession): SleepDeletionSnapshot? =
+        persistSleepChange { repository.deleteSleepSession(session) }
+
+    private suspend fun <T : Any> persistSleepChange(block: suspend () -> T): T? {
+        val result = try {
+            block()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return null
+        }
         rescoreAfterEdit()
+        return result
     }
 
-    /** Undo the most recent sleep delete (#65): restore the row into its ORIGINAL namespace, lift the
-     *  tombstone, then re-score so the day recomputes WITH the night again, matching Swift SleepView's
-     *  analyzeRecent() after undoDeleteSleepSession. Swallows persist failures. */
-    suspend fun undoDeleteSleepSession(session: com.noop.data.SleepSession) {
-        runCatching { repository.undoDeleteSleepSession(session) }
-        rescoreAfterEdit()
-    }
+    enum class SleepUndoOutcome { RESTORED, REPLACED, UNAVAILABLE }
 
-    /** Restore EVERY session the undo strip is holding, then re-score ONCE (#1492).
-     *
-     *  A bed/wake correction can retire several fragments of a bridged night, and the single-session call
-     *  above re-scores on each invocation — looping it would run a full analyzeRecent per restored
-     *  fragment, back to back, on the exact pass #1005/#836 found to be the heaviest thing NOOP does in the
-     *  background. The restores are independent; only the scoring needs to see the finished set. */
-    suspend fun undoDeleteSleepSessions(sessions: List<com.noop.data.SleepSession>) {
-        if (sessions.isEmpty()) return
-        sessions.forEach { runCatching { repository.undoDeleteSleepSession(it) } }
+    /** Restore all retired fragments in one write and rescore once, only on success. */
+    suspend fun undoDeleteSleepSessions(snapshots: List<SleepDeletionSnapshot>): SleepUndoOutcome {
+        val restored = try {
+            repository.undoDeleteSleepSessions(snapshots)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return SleepUndoOutcome.UNAVAILABLE
+        }
+        if (!restored) return SleepUndoOutcome.REPLACED
         rescoreAfterEdit()
+        return SleepUndoOutcome.RESTORED
     }
 
     /** Re-open one deliberately deleted sleep window (#515): remove its durable tombstone first, then

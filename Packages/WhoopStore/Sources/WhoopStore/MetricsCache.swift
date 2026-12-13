@@ -73,6 +73,17 @@ public struct CachedSleepSession: Equatable, Codable {
         self.stagingSparse = stagingSparse
     }
 
+    /// A refresh may update derived vitals and tracks under an open editor. Confirm that the
+    /// selected source, recorded key, displayed bounds, stages and edit state are still current.
+    /// Always capture the latest complete record for the subsequent transactional comparison.
+    /// Kotlin twin: `SleepSession.isSameSleepSelection`.
+    public func isSameSleepSelection(as other: CachedSleepSession) -> Bool {
+        guard let deviceId, !deviceId.isEmpty else { return false }
+        return deviceId == other.deviceId && startTs == other.startTs && endTs == other.endTs
+            && startTsAdjusted == other.startTsAdjusted && userEdited == other.userEdited
+            && stagesJSON == other.stagesJSON
+    }
+
     /// A copy re-keyed to `newStartTs`, every other field (including the stage segments) unchanged. Used by
     /// the #1284 generation-side onset keying to set the session's PK to the rounded 0x49 onset (the stable
     /// per-night anchor); the onset key differs from the end-anchored first-code time by at most the grid.
@@ -242,7 +253,14 @@ extension WhoopStore {
     public func upsertSleepSessions(_ sessions: [CachedSleepSession], deviceId: String) async throws -> Int {
         try syncWrite { db in
             var n = 0
+            // The detector can be suspended between its initial filter and this write.
+            // Re-read after acquiring the writer so a completed delete cannot be undone by
+            // old analysis. Explicit imports, restored rows and hand edits keep their own paths.
+            let dismissed = deviceId.hasSuffix("-noop") ? DismissedSleepSpans.windows(
+                from: UserDefaults.standard.stringArray(forKey: DismissedSleepSpans.defaultsKey) ?? []) : []
             for s in sessions {
+                if !s.userEdited, DismissedSleepSpans.isSuppressed(
+                    sessionStart: s.startTs, sessionEnd: s.endTs, windows: dismissed) { continue }
                 if !s.userEdited, let existing = try Self.storedSleepSession(db, deviceId: deviceId, startTs: s.startTs),
                    !existing.userEdited {
                     let candidate = CachedSleepSession(startTs: s.startTs, endTs: s.endTs, efficiency: nil,
@@ -330,14 +348,18 @@ extension WhoopStore {
     }
 
     // The exact persisted row, including raw JSON tracks that CachedSleepSession omits.
-    // Keep the snapshot and conditional delete in one transaction so a sync cannot silently
-    // replace the selected row or its tracks between capture and removal.
+    // The conditional delete reads this entire snapshot again inside the write transaction.
     public func sleepDeletionRecord(deviceId: String, startTs: Int) async throws -> SleepDeletionRecord? {
         try syncRead { db in try Self.readSleepDeletionRecord(db, deviceId: deviceId, startTs: startTs) }
     }
 
     private static func readSleepDeletionRecord(_ db: Database, deviceId: String,
                                                 startTs: Int) throws -> SleepDeletionRecord? {
+        // Refuse a destructive operation if a new column has no representation in Undo yet.
+        let columns = try db.columns(in: "sleepSession").map(\.name)
+        guard Set(columns) == ["deviceId", "startTs", "endTs", "efficiency", "restingHr", "avgHrv",
+                               "stagesJSON", "userEdited", "startTsAdjusted", "stagingSparse",
+                               "motionJSON", "sleepStateJSON"] else { throw CocoaError(.coderInvalidValue) }
         guard let row = try Row.fetchOne(db, sql: """
             SELECT endTs, efficiency, restingHr, avgHrv, stagesJSON, userEdited,
                    startTsAdjusted, stagingSparse, motionJSON, sleepStateJSON
@@ -358,7 +380,12 @@ extension WhoopStore {
                                                    startTs: record.session.startTs) == record else { return false }
             try db.execute(sql: "DELETE FROM sleepSession WHERE deviceId = ? AND startTs = ?",
                            arguments: [record.ownerDeviceId, record.session.startTs])
-            return db.changesCount == 1
+            guard db.changesCount == 1,
+                  try Self.readSleepDeletionRecord(db, deviceId: record.ownerDeviceId,
+                                                   startTs: record.session.startTs) == nil else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            return true
         }
     }
 
@@ -378,7 +405,10 @@ extension WhoopStore {
                 """, arguments: [record.ownerDeviceId, s.startTs, s.endTs, s.efficiency,
                                  s.restingHr, s.avgHrv, s.stagesJSON, s.userEdited, s.startTsAdjusted,
                                  s.stagingSparse, record.motionJSON, record.sleepStateJSON])
-            return db.changesCount == 1
+            guard db.changesCount == 1,
+                  try Self.readSleepDeletionRecord(db, deviceId: record.ownerDeviceId, startTs: s.startTs) == record
+            else { throw CocoaError(.fileWriteUnknown) }
+            return true
         }
     }
 

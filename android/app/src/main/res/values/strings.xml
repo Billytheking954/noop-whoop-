@@ -2889,4 +2889,10 @@
     <string name="today_customize_live_session_availability">Appears today when Live Sessions is enabled in Settings or a session is active.</string>
     <string name="l10n_app_changelog_today_your_way_heart_rate_any_5e1308b3">Today your way, heart rate any app can read, and Italian</string>
     <string name="broadcast_hr_compatible_receivers">Share live strap heart rate over Bluetooth with compatible BLE Heart Rate receivers and apps. Local Bluetooth only; off by default.</string>
+    <string name="sleep_undo_retry">Couldn’t restore this sleep. Try Undo again.</string>
+    <string name="sleep_undo_replaced">This sleep changed. Undo is no longer available.</string>
+    <string name="sleep_change_busy">A sleep change is in progress. Try again shortly.</string>
+    <string name="sleep_write_failed">Couldn’t save this sleep change. Refresh and try again.</string>
+    <string name="sleep_removal_done">Sleep deleted.</string>
+    <string name="sleep_deleted_window">Sleep deleted. NOOP won\'t detect sleep between %1$s and %2$s again.</string>
 </resources>
