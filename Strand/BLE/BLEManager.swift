@@ -2058,7 +2058,10 @@ public final class BLEManager: NSObject, ObservableObject {
     /// or attribute buffered frames to the replacement source.
     public func setActiveDeviceId(_ id: String) {
         guard !id.isEmpty else { return }
-        if deviceId != id { exitBackfilling(reason: "active source changed") }
+        if deviceId != id {
+            if backfilling { exitBackfilling(reason: "active source changed") }
+            else { backfillDrainGeneration &+= 1 }  // Invalidate an idle frontier read too.
+        }
         deviceId = id
         collector?.deviceId = id
         backfiller?.deviceId = id
