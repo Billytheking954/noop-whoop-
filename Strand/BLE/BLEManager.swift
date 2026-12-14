@@ -718,16 +718,37 @@ public final class BLEManager: NSObject, ObservableObject {
     private var keepAliveTimer: DispatchSourceTimer?
     static let keepAliveIntervalSeconds = 30
     private var keepAliveTick = 0
-    /// #battery: minimum gap between 5/MG 0x2A19 battery reads. `enableLiveNotifications` fires from the
-    /// 30 s keep-alive tick AND once each from the CLIENT_HELLO-ack / post-bond callers, so without a
-    /// throttle a 5/MG was READ every ~30 s — 2 880 GATT reads/day, 2× the Android twin's ~60 s cadence
-    /// (WhoopBleClient keepAliveFire polls 5/MG battery on `keepAliveTick % 2 == 0`) and 20× finer than
-    /// the BatteryEstimator's own 600 s same-% throttle can consume. The post-bond / CLIENT_HELLO-ack
-    /// reads still fire promptly (the first read of a connection has `lastBatteryReadAt == nil`); only
-    /// the repeating keep-alive ticks are spaced to this floor. Reset to nil on disconnect so the next
-    /// connect reads immediately. Parity fix — Android was already at ~60 s, this brings iOS to match.
+    /// Base retry cadence, also used for unbonded links.
     static let whoop5BatteryReadMinIntervalSeconds: TimeInterval = 60
     private var lastBatteryReadAt: Date?
+
+    /// Only a valid bonded reading since the last request earns the longer interval.
+    /// Missing responses revert to the normal retry cadence, well inside the 600 s watchdog.
+    struct GaugePoll {
+        private var percent: UInt8?
+        private(set) var reads = 0
+
+        mutating func received(_ value: UInt8) {
+            percent = value <= 100 ? value : nil
+        }
+
+        mutating func requested() {
+            reads += 1
+            percent = nil
+        }
+
+        @MainActor func due(last: Date?, now: Date, charging: Bool, threshold: Int) -> Bool {
+            guard let last else { return true }
+            let elapsed = now.timeIntervalSince(last)
+            if elapsed < 0 { return true }
+            if !charging, let percent, Int(percent) > 20, Int(percent) - 2 > threshold {
+                return elapsed >= 300
+            }
+            return BLEManager.shouldPollWhoop5Battery(lastReadAt: last, now: now, charging: charging)
+        }
+    }
+
+    private var gaugePoll = GaugePoll()
     /// If a persisted/missing strap-family preference points at the wrong service, a service-filtered
     /// BLE scan can run forever even though the strap is nearby (the common "won't reconnect after an
     /// update" report). Rotate between WHOOP families after a short miss and persist whichever family
@@ -5162,24 +5183,19 @@ public final class BLEManager: NSObject, ObservableObject {
         for c in chars where !c.isNotifying || restoreNeedsResubscribe {
             requestNotify(c, on: p, reason: reason)
         }
-        // #490: a 5/MG's 0x2A19 battery READ is refused pre-bond (it fires in didDiscoverCharacteristicsFor,
-        // before the link is encrypted) and is never retried, so `batteryPct` stays nil from connect — and
-        // the 5/MG sends NO unsolicited battery notification (so the notify subscription above never fills
-        // it on its own). Re-issue the read here: every caller is post-bond (CLIENT_HELLO-ack, post-bond,
-        // keep-alive), so the link is encrypted and the read succeeds. #battery: THROTTLED to
-        // `whoop5BatteryReadMinIntervalSeconds` (~60 s) so the 30 s keep-alive tick no longer re-reads it
-        // every cycle — matching the Android twin's `keepAliveTick % 2 == 0` ~60 s cadence and the
-        // BatteryEstimator's 600 s same-% throttle (a 30 s poll was 20× finer than the estimator uses).
-        // The first read of a connection (`lastBatteryReadAt == nil`, reset on disconnect) always fires,
-        // so the post-bond / CLIENT_HELLO-ack callers still seed the reading promptly. 4.0 is EXCLUDED —
-        // its 0x2A19 is a stub constant 100 (real value = GET_BATTERY_LEVEL; re-reading the stub would
-        // revert the true reading, #77). The 600 s same-% throttle in LiveState guards the estimator.
+        // #490: discovery may precede encryption. Keep the first bonded read and
+        // the 30 s charging path. A known healthy gauge needs fewer automatic reads.
+        // A 4.0 publishes a stub 100 here (#77), so never poll it.
         if let b = batteryCharacteristic, b.properties.contains(.read),
            selectedModel.deviceFamily != .whoop4,
-           BLEManager.shouldPollWhoop5Battery(lastReadAt: lastBatteryReadAt,
-                                              charging: state.charging == true) {
-            p.readValue(for: b)
+           gaugePoll.due(last: lastBatteryReadAt, now: Date(), charging: state.charging == true,
+                         threshold: max(lowBatteryOffloadPct, pauseCaptureBatteryPct)) {
+            gaugePoll.requested()
             lastBatteryReadAt = Date()
+            p.readValue(for: b)
+            if gaugePoll.reads == 1 || gaugePoll.reads.isMultiple(of: 12) {
+                log("5/MG bonded automatic battery reads this connection: \(gaugePoll.reads)")
+            }
         }
         // #520 DIS identity read — same post-bond reasoning as the #490 battery read above: on a 5/MG the
         // link must be encrypted first. Gated to 5/MG (a 4.0 issues NO new reads, exactly like the battery
@@ -6330,6 +6346,7 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
         // #689/#815: the backlog sample is "at connect" by definition, so it must not survive the link it
         // was taken on — a stale figure under a fresh connection would be a plain lie.
         state.pagesBehindAtConnect = nil
+        gaugePoll = GaugePoll()
         lastBatteryReadAt = nil   // #battery: next connect's first enableLiveNotifications re-seeds the 5/MG battery reading
         // #612: the display flag only, not the underlying emptySyncTracker streak (that counter
         // deliberately survives a reconnect — unchanged, existing behaviour). A fresh link re-derives
@@ -7323,6 +7340,7 @@ extension BLEManager: @preconcurrency CBPeripheralDelegate {
             // GET_BATTERY_LEVEL response, u16/10) and it's subscribed, so an unsolicited stub
             // notification was reverting the true reading back to 100% (#77).
             if selectedModel.deviceFamily != .whoop4, let pct = bytes.first {
+                if didBond { gaugePoll.received(pct) }
                 state.setBattery(Double(pct))
             }
         case BLEManager.disSerialChar:
