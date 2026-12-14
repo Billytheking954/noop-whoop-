@@ -127,7 +127,7 @@ public struct TravelAdvice: Codable, Equatable, Identifiable, Sendable {
         case .avoidLight: return "Avoid bright light"
         case .caffeine: return "Optional usual caffeine"
         case .avoidCaffeine: return "Avoid caffeine"
-        case .stayAwake: return "Stay awake"
+        case .stayAwake: return flightOpportunity ? "Stay awake if able" : "Stay awake"
         case .breakfast: return "Breakfast"
         case .lunch: return "Lunch"
         case .dinner: return "Dinner"
@@ -137,8 +137,8 @@ public struct TravelAdvice: Codable, Equatable, Identifiable, Sendable {
     }
     public var detail: String {
         switch kind {
-        case .sleep: return "Dim lights and rest in the dark if safe. Check your gate and set an alarm. Keep announcements audible. Mark skipped if you miss sleep."
-        case .rest: return "Rest if sleepy. Set an alarm and keep announcements audible. Skip this if you feel alert or need to travel to the gate."
+        case .sleep: return "Dim lights and rest in the dark if safe. Set your own alarm. At airports, check your gate and keep announcements audible. Mark skipped if you miss sleep."
+        case .rest: return "Rest if sleepy. Eat if hungry when you wake. Set an alarm and keep announcements audible. Skip this if you feel alert or need to travel to the gate."
         case .seekLight: return "If daylight is available, spend comfortable time outside. This is an approximate sleep-based window, not a light-therapy dose. Never look at the sun."
         case .avoidLight: return "Dim unnecessary light or use an eye mask when safe. Keep enough light for walking, driving and other safety needs."
         case .caffeine: return "Only if you already use it and it is suitable for you. No dose is prescribed. Skip it with sensitivity, pregnancy, medication concerns or clinician advice."

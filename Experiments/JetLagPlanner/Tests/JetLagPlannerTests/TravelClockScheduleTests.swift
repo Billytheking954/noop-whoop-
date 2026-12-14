@@ -292,6 +292,11 @@ extension TravelClockScheduleTests {
             XCTAssertEqual(widget.primaryAdvice(at: cabin.start), cabin)
             return item?.kind == .rest ? item : nil
         }
+        let missed = try AdaptiveSchedule.make(timeline: journey, settings: settings, sleeps: [],
+            now: cabin.end, previous: plan, feedback: [.init(advice: cabin, outcome: .skipped, at: cabin.end)])
+        let nap = try XCTUnwrap(missed.advice.first { $0.kind == .rest && $0.start > times[5] })
+        XCTAssertEqual(nap.end.timeIntervalSince(nap.start), 1200)
+        XCTAssertEqual(missed.active(at: nap.start).map(\.kind), [.rest])
         XCTAssertNil(try recovery([]))
         XCTAssertNotNil(try recovery([], skipped: true))
         XCTAssertNotNil(try recovery([(0, 2), (1, 3)]))
