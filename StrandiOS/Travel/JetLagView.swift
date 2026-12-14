@@ -93,7 +93,7 @@ struct JetLagView: View {
                 var flights = current?.itinerary.flights ?? []
                 if let editingIndex { flights[editingIndex] = flight } else { flights.append(flight) }
                 let timeline = try JourneyTimeline(itinerary: Itinerary(flights: flights), rests: current?.rests ?? [])
-                travel.save(timeline: timeline, settings: travel.document?.settings ?? TravelSettings(homeZone: flight.departure.place.zone.identifier))
+                travel.save(timeline: timeline, settings: travel.document?.settings ?? TravelSettings(homeZone: flight.departure.place.zone.identifier, wakeMinutes: 390, sleepHours: 9))
             }
         }
         .sheet(isPresented: $preferences) {
@@ -337,7 +337,8 @@ struct JetLagView: View {
                 guard text.prefix(10) == JetLagEntry.text(selected, zone: calendar.timeZone.identifier).prefix(10) else { continue }
                 let verb = departing ? "Depart " : "Arrive "
                 result.append(Entry(id: verb + String(index), instant: point.instant, action: nil,
-                    label: verb + point.place.name + " · " + String(text.suffix(5)),
+                    label: verb + point.place.name + " · " + String(text.suffix(5)) + " · " +
+                        TravelTimelineClock.zoneLabel(point.place.zone, at: point.instant),
                     icon: departing ? "airplane.departure" : "airplane.arrival"))
             }
         }

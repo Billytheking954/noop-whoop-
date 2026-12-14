@@ -297,6 +297,20 @@ extension TravelClockScheduleTests {
         let nap = try XCTUnwrap(missed.advice.first { $0.kind == .rest && $0.start > times[5] })
         XCTAssertEqual(nap.end.timeIntervalSince(nap.start), 1200)
         XCTAssertEqual(missed.active(at: nap.start).map(\.kind), [.rest])
+        let first = try XCTUnwrap(stop.first)
+        let skippedFirst = TravelFeedback(advice: first, outcome: .skipped, at: first.end)
+        for hours in [0, 4, 8] {
+            let records = hours == 0 ? [] : [TravelSleep(start: night.start,
+                end: night.start.addingTimeInterval(Double(hours) * 3600))]
+            let result = try AdaptiveSchedule.make(timeline: journey, settings: settings, sleeps: records,
+                now: night.end, previous: plan, feedback: [skippedFirst])
+            let widget = TravelWidgetSnapshot(plan: result, destination: "BNE", destinationZone: ports[3].zone.identifier)
+            XCTAssertEqual(widget.primaryAdvice(at: times[2].addingTimeInterval(3600))?.kind == .rest, hours == 4)
+        }
+        let partial = try AdaptiveSchedule.make(timeline: journey, settings: settings,
+            sleeps: [TravelSleep(start: cabin.start, end: cabin.start.addingTimeInterval(7200))],
+            now: cabin.end, previous: plan)
+        XCTAssertEqual(partial.active(at: nap.start).map(\.kind), [.rest])
         XCTAssertNil(try recovery([]))
         XCTAssertNotNil(try recovery([], skipped: true))
         XCTAssertNotNil(try recovery([(0, 2), (1, 3)]))

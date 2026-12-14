@@ -26,7 +26,7 @@ public enum AdaptiveSchedule {
         let configurationKey = TravelFingerprint.of(keyData)
         let previous = previous?.configurationKey == configurationKey ? previous : nil
         // Rebuild cached advice on upgrade while retaining the same wake trajectory.
-        keyData.append(Data("schedule-transfer-v3".utf8))
+        keyData.append(Data("schedule-transfer-v4".utf8))
         keyData.append(try encoder.encode(settings.usesCaffeine))
         keyData.append(try encoder.encode(recent))
         // Short transfer sleeps can affect recovery without counting as habitual nights.
@@ -242,17 +242,31 @@ public enum AdaptiveSchedule {
             advice.append(TravelAdvice(kind: .rest, start: optionalNap.start, end: optionalNap.end,
                                        zoneIdentifier: origin.zone.identifier))
         }
+        // Missing data remains unknown. Clip fragmented observations to the actual
+        // opportunity and count overlapping manual and synced records only once.
+        func recordedSeconds(in window: Span) -> TimeInterval? {
+            let records = sleeps.filter {
+                $0.end <= now && $0.end > window.start && $0.start < window.end
+            }
+            guard !records.isEmpty else { return nil }
+            let gaps = subtract(window, blocked: records.map { Span(start: $0.start, end: $0.end) })
+            return window.end.timeIntervalSince(window.start) - gaps.reduce(0.0) {
+                $0 + $1.end.timeIntervalSince($1.start)
+            }
+        }
+        func skipped(_ item: TravelAdvice) -> Bool {
+            feedback.last { $0.adviceID == item.id && $0.at <= now }?.outcome == .skipped
+        }
         if let transfer, let stopSleep = advice.first(where: { $0.kind == .sleep && $0.start == transfer.start }) {
-            let response = feedback.last { $0.adviceID == stopSleep.id && $0.at <= now }
-            let records = sleeps.filter { $0.start >= flights[0].departure.instant &&
-                $0.end <= min(now, flights[1].departure.instant) && $0.end > transfer.start && $0.start < transfer.end }
-            // Sum the union of fragmented sleeps. Missing data is not a missed night.
-            let uncovered = subtract(transfer, blocked: records.map { Span(start: $0.start, end: $0.end) })
-                .reduce(0.0) { $0 + $1.end.timeIntervalSince($1.start) }
-            let observed = transfer.end.timeIntervalSince(transfer.start) - (records.isEmpty ? 0 : uncovered)
-            // Planning threshold for optional rest, not an adequate night's sleep.
-            let short = observed < 4 * 3600
-            if response?.outcome == .skipped || short {
+            let missedFirst = advice.contains {
+                $0.kind == .sleep && $0.start >= flights[0].arrival.instant &&
+                    $0.end <= transfer.start && skipped($0)
+            }
+            // Optional recovery, not an estimate of physiological sleep need.
+            let short = recordedSeconds(in: transfer).map {
+                $0 < (missedFirst ? settings.ageGroup.minimumSleepHours : 4) * 3600
+            } ?? false
+            if skipped(stopSleep) || short {
                 let cabin = flights[1]
                 let early = cabin.departure.instant.addingTimeInterval(3600)
                 let late = min(early.addingTimeInterval(3 * 3600), cabin.arrival.instant.addingTimeInterval(-4 * 3600))
@@ -268,7 +282,8 @@ public enum AdaptiveSchedule {
         }
         if transfer != nil, let last = flights.last,
            let sleep = advice.first(where: { $0.kind == .sleep && $0.start >= last.departure.instant && $0.end <= last.arrival.instant }),
-           feedback.last(where: { $0.adviceID == sleep.id && $0.at <= now })?.outcome == .skipped {
+           skipped(sleep) || (now >= sleep.end && (recordedSeconds(in: Span(start: sleep.start, end: sleep.end))
+                .map { $0 < 4 * 3600 } ?? false)) {
             let nap = last.arrival.instant.addingTimeInterval(6 * 3600)
             let end = nap.addingTimeInterval(1200)
             if end < finish && !sleepSpans.contains(where: { $0.start < end && nap < $0.end }) {
