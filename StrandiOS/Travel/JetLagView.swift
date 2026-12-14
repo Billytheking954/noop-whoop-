@@ -338,7 +338,7 @@ struct JetLagView: View {
                 let verb = departing ? "Depart " : "Arrive "
                 result.append(Entry(id: verb + String(index), instant: point.instant, action: nil,
                     label: verb + point.place.name + " · " + String(text.suffix(5)) + " · " +
-                        TravelTimelineClock.zoneLabel(point.place.zone, at: point.instant),
+                        JetLagEntry.offset(point.instant, zone: point.place.zone),
                     icon: departing ? "airplane.departure" : "airplane.arrival"))
             }
         }
@@ -667,6 +667,13 @@ enum JetLagEntry {
     static func place(_ zone: String, preserving original: Place? = nil) throws -> Place {
         if let original, original.zone.identifier == zone { return original }
         return try Place(id: zone, name: String(zone.split(separator: "/").last ?? Substring(zone)).replacingOccurrences(of: "_", with: " "), zoneIdentifier: zone)
+    }
+    static func offset(_ date: Date, zone: TimeZone) -> String {
+        let minutes = zone.secondsFromGMT(for: date) / 60
+        if minutes == 0 { return "UTC" }
+        let sign = minutes < 0 ? "−" : "+"
+        let fraction = abs(minutes) % 60
+        return "UTC" + sign + String(abs(minutes) / 60) + (fraction == 0 ? "" : String(format: ":%02d", fraction))
     }
     static func text(_ date: Date, zone: String) -> String {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX")

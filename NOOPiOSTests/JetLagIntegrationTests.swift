@@ -4,6 +4,18 @@ import JetLagPlanner
 
 @MainActor
 final class JetLagIntegrationTests: XCTestCase {
+    func testTicketOffsetUsesLocalRulesAtTheInstant() throws {
+        let formatter = ISO8601DateFormatter()
+        let winter = try XCTUnwrap(formatter.date(from: "2026-12-15T20:00:00Z"))
+        for (id, expected) in [("Europe/London", "UTC"), ("Europe/Istanbul", "UTC+3"),
+                               ("Asia/Kuala_Lumpur", "UTC+8"), ("Australia/Brisbane", "UTC+10"),
+                               ("America/St_Johns", "UTC−3:30")] {
+            XCTAssertEqual(JetLagEntry.offset(winter, zone: try XCTUnwrap(TimeZone(identifier: id))), expected)
+        }
+        let summer = try XCTUnwrap(formatter.date(from: "2026-07-15T20:00:00Z"))
+        XCTAssertEqual(JetLagEntry.offset(summer, zone: try XCTUnwrap(TimeZone(identifier: "Europe/London"))), "UTC+1")
+    }
+
     func testRecommendationDurationUsesElapsedTimeAcrossClockChanges() throws {
         let formatter = ISO8601DateFormatter()
         let start = try XCTUnwrap(formatter.date(from: "2027-10-31T00:15:00Z"))
