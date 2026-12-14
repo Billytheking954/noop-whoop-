@@ -26,7 +26,7 @@ struct TravelWidgetView: View {
                         recommendation(advice, snapshot: snapshot)
                         if family == .systemMedium, let next = snapshot.followingAdvice(at: entry.date) {
                             Divider()
-                            recommendation(next, snapshot: snapshot)
+                            recommendation(next, snapshot: snapshot, showNext: advice.start <= entry.date)
                         }
                     }
 
@@ -40,9 +40,9 @@ struct TravelWidgetView: View {
         .containerBackground(StrandPalette.surfaceBase, for: .widget)
         .widgetURL(URL(string: "noop://jetlag"))
     }
-    private func recommendation(_ advice: TravelAdvice, snapshot: TravelWidgetSnapshot) -> some View {
+    private func recommendation(_ advice: TravelAdvice, snapshot: TravelWidgetSnapshot, showNext: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: NoopMetrics.space1) {
-            Text(verbatim: (advice.start > entry.date ? travelText("Next", table: "JetLag") + " · " : "") + travelActionTitle(advice))
+            Text(verbatim: (showNext && advice.start > entry.date ? travelText("Next", table: "JetLag") + " · " : "") + travelActionTitle(advice))
                 .font(StrandFont.caption.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
             Text(verbatim: TravelTimelineClock.range(advice))
                 .font(StrandFont.caption).monospacedDigit()

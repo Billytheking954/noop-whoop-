@@ -17,16 +17,12 @@ struct JetLagView: View {
     @State private var localError: String?
     @State private var selectedGuidanceDay: DateComponents?
     @State private var calendarPresented = false
+    @State private var showingSettings = false
+    @State private var showingSafety = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScreenScaffold(title: LocalizedStringKey(travelText("Jet Lag", table: "JetLag")), subtitle: LocalizedStringKey(travelText("Experimental travel guidance", table: "JetLag"))) {
-            NoopCard {
-                VStack(alignment: .leading, spacing: NoopMetrics.space2) {
-                    Text(travelText("Protect sleep. Treat timing as approximate.", table: "JetLag")).font(StrandFont.headline)
-                    Text(travelText("Sleep-based estimates, not measured body-clock phase. Rest when tired; never drive drowsy. Cabin instructions and safety take priority. No medication or light-therapy dose is prescribed.", table: "JetLag"))
-                        .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
-                }
-            }
             if let error = localError ?? travel.error {
                 NoopCard { Text(verbatim: error).font(StrandFont.caption).foregroundStyle(StrandPalette.textPrimary) }
             }
@@ -34,24 +30,13 @@ struct JetLagView: View {
                 if document.settings.ageGroup == .unknown || document.settings.ageGroup == .child {
                     Text(travelText("Automatic sleep guidance requires a confirmed age of 13 or older. Children need an individual plan with a parent and clinician.", table: "JetLag"))
                         .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+                    Button { preferences = true } label: {
+                        Label(travelText("Age group", table: "JetLag"), systemImage: "person.crop.circle")
+                            .frame(minHeight: 44)
+                    }
                 }
                 if let plan = document.plan {
                     advice(plan, timeline: timeline, document: document)
-                }
-                NavigationLink {
-                    ScreenScaffold(title: LocalizedStringKey(travelText("Journey & settings", table: "JetLag"))) {
-                        itinerary(timeline)
-                        controls(document)
-                    }
-                } label: {
-                    Label(travelText("Journey & settings", table: "JetLag"), systemImage: "slider.horizontal.3")
-                }
-                NavigationLink {
-                    ScreenScaffold(title: LocalizedStringKey(travelText("Guidance & safety", table: "JetLag"))) {
-                        safety(document)
-                    }
-                } label: {
-                    Label(travelText("Guidance & safety", table: "JetLag"), systemImage: "info.circle")
                 }
             } else {
                 NoopCard {
@@ -64,6 +49,42 @@ struct JetLagView: View {
                 }
             }
             if travel.busy { ProgressView().accessibilityLabel(travelText("Saving travel plan", table: "JetLag")) }
+        }
+        .toolbar {
+            if travel.timeline != nil, travel.document != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button { sleepEditor = true } label: {
+                            Label(travelText("Log or correct travel sleep", table: "JetLag"), systemImage: "bed.double")
+                        }
+                        Button { showingSettings = true } label: {
+                            Label(travelText("Journey & settings", table: "JetLag"), systemImage: "slider.horizontal.3")
+                        }
+                        Button { showingSafety = true } label: {
+                            Label(travelText("Guidance & safety", table: "JetLag"), systemImage: "info.circle")
+                        }
+                    } label: {
+                        Label(travelText("Journey & settings", table: "JetLag"), systemImage: "ellipsis.circle")
+                            .labelStyle(.iconOnly)
+                    }
+                }
+            }
+        }
+        .navigationDestination(isPresented: $showingSettings) {
+            ScreenScaffold(title: LocalizedStringKey(travelText("Journey & settings", table: "JetLag"))) {
+                if let timeline = travel.timeline, let document = travel.document {
+                    if let error = localError ?? travel.error {
+                        Text(verbatim: error).font(StrandFont.caption)
+                    }
+                    itinerary(timeline)
+                    controls(document)
+                }
+            }
+        }
+        .navigationDestination(isPresented: $showingSafety) {
+            ScreenScaffold(title: LocalizedStringKey(travelText("Guidance & safety", table: "JetLag"))) {
+                if let document = travel.document { safety(document) }
+            }
         }
         .sheet(isPresented: $flightEditor) {
             JetLagFlightEditor(existing: editingIndex.flatMap { travel.timeline?.itinerary.flights[$0] },
@@ -188,6 +209,7 @@ struct JetLagView: View {
     private func safety(_ document: TravelDocument) -> some View {
         NoopCard {
             VStack(alignment: .leading, spacing: NoopMetrics.space3) {
+                Text(travelText("Sleep-based estimates, not measured body-clock phase. Rest when tired; never drive drowsy. Cabin instructions and safety take priority. No medication or light-therapy dose is prescribed.", table: "JetLag"))
                 if let plan = document.plan {
                     Text(verbatim: String(format: travelText("%lld recent main sleep records · %lld previous recommendations retained", table: "JetLag"), Int64(plan.recordedNights), Int64(document.history.count)))
                     ForEach(plan.notes, id: \.self) { Text(verbatim: travelText($0)) }
@@ -220,6 +242,10 @@ struct JetLagView: View {
                         dateButtons
                     }
                 }
+                Button { showingSafety = true } label: {
+                    Label(travelText("Protect sleep. Treat timing as approximate.", table: "JetLag"), systemImage: "info.circle")
+                        .multilineTextAlignment(.leading)
+                }.font(StrandFont.caption)
                 Text(travelText("Recommendations use local dates at each journey stage. Flights use destination time.", table: "JetLag"))
                     .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
                 ScrollViewReader { proxy in
@@ -232,31 +258,45 @@ struct JetLagView: View {
                                         Text(date, format: Date.FormatStyle(timeZone: days.calendar.timeZone).day().month(.abbreviated))
                                     }
                                     .font(StrandFont.caption)
-                                    .padding(NoopMetrics.space3)
+                                    .padding(NoopMetrics.space2)
+                                    .frame(minWidth: 56, minHeight: 48)
                                     .background(date == selected ? StrandPalette.accent.opacity(0.18) : StrandPalette.surfaceRaised)
                                     .clipShape(RoundedRectangle(cornerRadius: NoopMetrics.space2))
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel(Text(date, format: Date.FormatStyle(timeZone: days.calendar.timeZone).weekday(.wide).day().month(.wide).year()))
                                 .accessibilityAddTraits(date == selected ? .isSelected : [])
                                 .id(date)
                             }
                         }
                     }
                     .onAppear { proxy.scrollTo(selected, anchor: .center) }
-                    .onChange(of: selected) { _, date in proxy.scrollTo(date, anchor: .center) }
+                    .onChange(of: selected) { _, date in
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                            proxy.scrollTo(date, anchor: .center)
+                        }
+                    }
                 }
                 if now >= plan.validUntil {
                     Text(travelText("This plan needs an update. Reopen NOOP to refresh recorded sleep and advice.", table: "JetLag")).font(StrandFont.caption)
                     Button(travelText("Refresh travel plan", table: "JetLag")) { travel.forceRefresh() }
                 }
                 let items = days.recommendations(on: selected)
-                if items.isEmpty {
+                let events = ticketEvents(timeline, selected: selected, calendar: days.calendar)
+                if items.isEmpty && events.isEmpty {
                     Text(travelText("No recommendations for this day.", table: "JetLag")).font(StrandFont.body)
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(items) { item in
+                    ForEach(merged(items, events: events)) { entry in
+                            if let item = entry.action {
                         adviceRow(item, now: now, plan: plan, timeline: timeline, document: document,
                                   selected: selected, calendar: days.calendar, continuing: days.continuesFromPreviousDay(item, on: selected))
+                        } else {
+                            Label(entry.label, systemImage: entry.icon)
+                                .font(StrandFont.subhead).monospacedDigit()
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.vertical, NoopMetrics.space3)
+                        }
                         Divider()
                     }
                 }
@@ -275,16 +315,48 @@ struct JetLagView: View {
                         .toolbar { ToolbarItem(placement: .confirmationAction) {
                             Button(travelText("Done", table: "JetLag")) { calendarPresented = false }
                         } }
-                }.presentationDetents([.medium, .large])
+                }.presentationDetents([.large])
             }
         }
     }
 
+    private struct Entry: Identifiable {
+        let id: String
+        let instant: Date
+        let action: TravelAdvice?
+        let label: String
+        let icon: String
+    }
+
+    private func ticketEvents(_ timeline: JourneyTimeline, selected: Date, calendar: Calendar) -> [Entry] {
+        var result: [Entry] = []
+        for (index, flight) in timeline.itinerary.flights.enumerated() {
+            for (point, departing) in [(flight.departure, true), (flight.arrival, false)] {
+                let zone = point.place.zone.identifier
+                let text = JetLagEntry.text(point.instant, zone: zone)
+                guard text.prefix(10) == JetLagEntry.text(selected, zone: calendar.timeZone.identifier).prefix(10) else { continue }
+                let verb = departing ? "Depart " : "Arrive "
+                result.append(Entry(id: verb + String(index), instant: point.instant, action: nil,
+                    label: verb + point.place.name + " · " + String(text.suffix(5)),
+                    icon: departing ? "airplane.departure" : "airplane.arrival"))
+            }
+        }
+        return result
+    }
+
+    private func merged(_ items: [TravelAdvice], events: [Entry]) -> [Entry] {
+        let actions = items.map { Entry(id: $0.id, instant: $0.start, action: $0, label: "", icon: "") }
+        return (events + actions).sorted { $0.instant < $1.instant }
+    }
+
     private var dateButtons: some View {
         HStack(spacing: NoopMetrics.space3) {
-            Button(travelText("Today", table: "JetLag")) { selectedGuidanceDay = nil }
+            Button { selectedGuidanceDay = nil } label: {
+                Text(travelText("Today", table: "JetLag")).frame(minWidth: 44, minHeight: 44)
+            }
             Button { calendarPresented = true } label: {
                 Label(travelText("Calendar", table: "JetLag"), systemImage: "calendar")
+                    .frame(minHeight: 44)
             }
         }.font(StrandFont.caption)
     }
@@ -293,15 +365,31 @@ struct JetLagView: View {
                            document: TravelDocument, selected: Date, calendar: Calendar, continuing: Bool) -> some View {
         let state = TravelRecommendationState.resolve(item, at: now, validUntil: plan.validUntil, feedback: document.feedback,
                                                        historical: !plan.advice.contains { $0.id == item.id })
+        // A carryover belongs to last night's sleep. Lead with its endpoint on the
+        // waking day, but keep live sleep and missed opportunities unambiguous.
+        let wake = continuing && item.kind == .sleep && !item.flightOpportunity
+            && (state == .upcoming || state == .elapsed || state == .completed)
+            && endsOnDay(item, selected: selected, calendar: calendar)
+        let range = TravelTimelineClock.range(item, timeline: timeline, browsingDay: selected, calendar: calendar)
         return HStack(alignment: .top, spacing: NoopMetrics.space2) {
             Image(systemName: state == .completed ? "checkmark.circle.fill" : state == .current ? "circle.inset.filled" : "circle")
                 .foregroundStyle(state == .current ? StrandPalette.accent : StrandPalette.textSecondary)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: NoopMetrics.space1) {
-                Text(verbatim: travelActionTitle(item)).font(StrandFont.headline)
-                Text(verbatim: TravelTimelineClock.range(item, timeline: timeline, browsingDay: selected, calendar: calendar))
-                    .font(StrandFont.caption).monospacedDigit()
-                if state != .upcoming || continuing {
+                if wake, let zone = TimeZone(identifier: item.zoneIdentifier) {
+                    Text("Wake").font(StrandFont.headline)
+                    Text(verbatim: String(JetLagEntry.text(item.end, zone: item.zoneIdentifier).suffix(5)) + " · " +
+                         TravelTimelineClock.zoneLabel(zone, at: item.end))
+                        .font(StrandFont.subhead).monospacedDigit()
+                } else {
+                    Text(verbatim: travelActionTitle(item)).font(StrandFont.headline)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: range).font(StrandFont.subhead).monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if wake && state != .upcoming {
+                    Text(verbatim: travelText(state.rawValue)).strandOverline()
+                } else if !wake && (state != .upcoming || continuing) {
                     Text(verbatim: travelText(state.rawValue) + (continuing ? " · " + travelText("Continues from previous day", table: "JetLag") : ""))
                         .strandOverline()
                 }
@@ -311,17 +399,33 @@ struct JetLagView: View {
                         .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
                 }
                 DisclosureGroup(travelText("Details", table: "JetLag")) {
-                    Text(verbatim: travelText(item.detail)).font(StrandFont.caption)
+                    if wake {
+                        Text(verbatim: travelText(item.title) + " · " + range).font(StrandFont.caption).monospacedDigit()
+                    }
+                    Text(verbatim: travelText(item.detail)).font(StrandFont.subhead)
+                        .fixedSize(horizontal: false, vertical: true)
                     if state == .current || state == .elapsed {
                         HStack(spacing: NoopMetrics.space3) {
-                            Button(travelText("Done", table: "JetLag")) { travel.feedback(item, outcome: .completed) }
-                            Button(travelText("Skipped", table: "JetLag")) { travel.feedback(item, outcome: .skipped) }
+                            Button { travel.feedback(item, outcome: .completed) } label: {
+                                Text(travelText("Done", table: "JetLag")).frame(minWidth: 44, minHeight: 44)
+                            }
+                            Button { travel.feedback(item, outcome: .skipped) } label: {
+                                Text(travelText("Skipped", table: "JetLag")).frame(minWidth: 44, minHeight: 44)
+                            }
                         }.font(StrandFont.caption)
                     }
                 }.font(StrandFont.caption)
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, NoopMetrics.space2)
+        .padding(.vertical, NoopMetrics.space3)
+    }
+
+    private func endsOnDay(_ item: TravelAdvice, selected: Date, calendar: Calendar) -> Bool {
+        guard let zone = TimeZone(identifier: item.zoneIdentifier) else { return false }
+        var local = calendar
+        local.timeZone = zone
+        let units: Set<Calendar.Component> = [.year, .month, .day]
+        return local.dateComponents(units, from: item.end) == calendar.dateComponents(units, from: selected)
     }
 }
 

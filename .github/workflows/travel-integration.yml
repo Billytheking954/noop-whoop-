@@ -10,7 +10,7 @@ on:
       - 'fix/travel-462-sleep-owner-20261212'
       - 'integration/travel-463-20261212'
       - 'integration/travel-464-20261212'
-      - 'integration/travel-468-20261214'
+      - 'integration/travel-469-20261214'
   workflow_dispatch:
 
 permissions:
@@ -329,7 +329,7 @@ jobs:
           settings = json.loads(pathlib.Path('build/ios-release-settings.json').read_text())
           app_settings, = (item['buildSettings'] for item in settings if item['target'] == 'NOOPiOS')
           assert info['CFBundleShortVersionString'] == widget['CFBundleShortVersionString'] == app_settings['MARKETING_VERSION'] == '12.0.0'
-          assert info['CFBundleVersion'] == widget['CFBundleVersion'] == app_settings['CURRENT_PROJECT_VERSION'] == '468'
+          assert info['CFBundleVersion'] == widget['CFBundleVersion'] == app_settings['CURRENT_PROJECT_VERSION'] == '469'
           assert info['AppGroupIdentifier'] == widget['AppGroupIdentifier'] == app_settings['APP_GROUP_ID'] == 'group.' + os.environ['NOOP_BUNDLE_PREFIX'] + '.noop.staging'
           assert info['CFBundleIdentifier'] == os.environ['NOOP_BUNDLE_PREFIX'] + '.noop'
           assert widget['CFBundleIdentifier'] == info['CFBundleIdentifier'] + '.widgets'
@@ -358,13 +358,13 @@ jobs:
               'marketing_version':info['CFBundleShortVersionString'],
               'build_number':info['CFBundleVersion'],
               'toolchain':toolchain,
-              'edition':'Travel integration build 468; physical acceptance pending',
+              'edition':'Travel integration build 469; physical acceptance pending',
               'staging_identity':False,
               'installed_signed_identity_verified':False,
               'spo2_summary_decoder':'unverified research; NOT production scoring',
               'physical_device_validated':False,
               'experimental_jet_lag':True,
-              'previous_build_sha':'eff5b838a671a7d862d607e34802c78bb5636aaa',
+              'previous_build_sha':'b860f4c64d9b0a7d772e0e145c28ff63f3d1a05c',
               'physical_fallback_sha':'2826926b9bc65e1f07c3525efb27d96f62b9c75f',
               'stability_checkpoint':'a1969937639a79115bae3eee25ed4506c797e569'
           }, sort_keys=True, indent=2)+'\n')
@@ -379,7 +379,7 @@ jobs:
           # Package the freshly validated archive without changing bundle identity.
           cp -R "$APP" "Payload/NOOP.app"
           SHORT=$(printf '%s' "$GITHUB_SHA" | cut -c 1-12)
-          IPA="NOOP-Travel-integration-468-$SHORT-unsigned.ipa"
+          IPA="NOOP-Travel-integration-469-$SHORT-unsigned.ipa"
           zip -qry "release-out/$IPA" Payload
           python3 - "$IPA" <<'PY'
           import hashlib, json, os, pathlib, plistlib, sys, zipfile
@@ -408,7 +408,7 @@ jobs:
               assert widget['CFBundleIdentifier']==app['CFBundleIdentifier']+'.widgets'
               assert app['UIDeviceFamily']==widget['UIDeviceFamily']==[1]
               assert app['CFBundleShortVersionString']==widget['CFBundleShortVersionString']=='12.0.0'
-              assert app['CFBundleVersion']==widget['CFBundleVersion']=='468'
+              assert app['CFBundleVersion']==widget['CFBundleVersion']=='469'
               assert root+app['CFBundleExecutable'] in names
               assert widgetRoot+widget['CFBundleExecutable'] in names
               assert app['AppGroupIdentifier']==widget['AppGroupIdentifier']=='group.'+os.environ['NOOP_BUNDLE_PREFIX']+'.noop.staging'
@@ -434,7 +434,7 @@ jobs:
               'safe_for_in_place_data_migration':False,
               'physical_device_validated':False,
               'experimental_jet_lag':True,
-              'previous_build_sha':'eff5b838a671a7d862d607e34802c78bb5636aaa',
+              'previous_build_sha':'b860f4c64d9b0a7d772e0e145c28ff63f3d1a05c',
               'physical_fallback_sha':'2826926b9bc65e1f07c3525efb27d96f62b9c75f',
               'stability_checkpoint':'a1969937639a79115bae3eee25ed4506c797e569'
           },sort_keys=True,indent=2)+'\n')
@@ -451,7 +451,7 @@ jobs:
       - name: Upload unsigned IPA and manifest
         uses: actions/upload-artifact@v4
         with:
-          name: travel-integration-468-unsigned-iphone
+          name: travel-integration-469-unsigned-iphone
           path: release-out/*
           if-no-files-found: error
           retention-days: 90

@@ -253,3 +253,50 @@ extension TravelClockScheduleTests {
         XCTAssertEqual(reopened.active(at: morning), plan.active(at: morning))
     }
 }
+
+extension TravelClockScheduleTests {
+    func testExtendedStopAndMissedDestinationNight() throws {
+        // Synthetic airports and dates. All ticket instants below are UTC.
+        let ports = try ["Europe/Dublin", "Asia/Qatar", "Asia/Singapore", "Australia/Brisbane"].map {
+            try Place(id: $0, name: $0, zoneIdentifier: $0)
+        }
+        let times = ["01T22", "02T02", "02T23", "03T09", "03T13", "03T21"].map {
+            date("2027-02-" + $0 + ":00:00Z")
+        }
+        let legs = try (0..<3).map { i in
+            try Flight(departure: .init(instant: times[2*i], place: ports[i]),
+                       arrival: .init(instant: times[2*i+1], place: ports[i+1]))
+        }
+        let journey = try JourneyTimeline(itinerary: Itinerary(flights: legs))
+        let settings = TravelSettings(homeZone: ports[0].zone.identifier, wakeMinutes: 390,
+                                      sleepHours: 8.5, ageGroup: .teen)
+        let now = date("2027-01-31T20:00:00Z")
+        let plan = try AdaptiveSchedule.make(timeline: journey, settings: settings, sleeps: [], now: now)
+        XCTAssertFalse(plan.timedLightAvailable)
+        XCTAssertTrue(plan.advice.contains { $0.kind == .sleep && $0.end == date("2027-02-01T06:30:00Z") })
+        let stop = plan.advice.filter { $0.kind == .sleep && $0.start >= times[1] && $0.end <= times[2] }
+        XCTAssertEqual(stop.count, 2)
+        let night = try XCTUnwrap(stop.last)
+        XCTAssertEqual(night.end, date("2027-02-02T20:30:00Z"))
+        let cabin = try XCTUnwrap(plan.advice.first { $0.kind == .sleep && $0.flightOpportunity })
+        XCTAssertEqual(cabin.start, times[4].addingTimeInterval(3600))
+        XCTAssertEqual(cabin.end, times[5].addingTimeInterval(-3600))
+        func recovery(_ intervals: [(Double, Double)], skipped: Bool = false) throws -> TravelAdvice? {
+            let records = intervals.map { a, b in
+                TravelSleep(start: night.start.addingTimeInterval(a*3600), end: night.start.addingTimeInterval(b*3600))
+            }
+            let updated = try AdaptiveSchedule.make(timeline: journey, settings: settings, sleeps: records,
+                now: night.end, previous: plan, feedback: skipped ? [.init(advice: night, outcome: .skipped, at: night.end)] : [])
+            let widget = TravelWidgetSnapshot(plan: updated, destination: "BNE", destinationZone: ports[3].zone.identifier)
+            let item = widget.primaryAdvice(at: times[2].addingTimeInterval(3600))
+            XCTAssertEqual(widget.primaryAdvice(at: cabin.start), cabin)
+            return item?.kind == .rest ? item : nil
+        }
+        XCTAssertNil(try recovery([]))
+        XCTAssertNotNil(try recovery([], skipped: true))
+        XCTAssertNotNil(try recovery([(0, 2), (1, 3)]))
+        XCTAssertNil(try recovery([(0, 2), (3, 5)]))
+        let unknown = try AdaptiveSchedule.make(timeline: journey, settings: TravelSettings(), sleeps: [], now: now)
+        XCTAssertTrue(unknown.advice.isEmpty)
+    }
+}

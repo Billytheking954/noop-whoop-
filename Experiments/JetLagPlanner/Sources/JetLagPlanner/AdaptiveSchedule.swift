@@ -26,9 +26,13 @@ public enum AdaptiveSchedule {
         let configurationKey = TravelFingerprint.of(keyData)
         let previous = previous?.configurationKey == configurationKey ? previous : nil
         // Rebuild cached advice on upgrade while retaining the same wake trajectory.
-        keyData.append(Data("schedule-overnight-arrival-v2".utf8))
+        keyData.append(Data("schedule-transfer-v3".utf8))
         keyData.append(try encoder.encode(settings.usesCaffeine))
         keyData.append(try encoder.encode(recent))
+        // Short transfer sleeps can affect recovery without counting as habitual nights.
+        keyData.append(try encoder.encode(sleeps.filter {
+            $0.start >= flights[0].departure.instant && $0.end <= min(now, flights.last!.arrival.instant)
+        }))
         keyData.append(try encoder.encode(feedback))
         // Reopening on the same UTC day does not apply another daily step. All event times are absolute.
         keyData.append(Data(String(Int(now.timeIntervalSince1970 / day)).utf8))
@@ -138,7 +142,9 @@ public enum AdaptiveSchedule {
         // destination night and schedule meals locally. Never use this as light evidence.
         var practicalDays = days
         var firstBreakfast: Date?
-        if settings.ageGroup.supportsTimedLight, let leg = flights.last {
+        var transfer: Span?
+        var optionalNap: Span?
+        if settings.ageGroup.supportsTimedLight || settings.ageGroup == .teen, let leg = flights.last {
             let arrival = leg.arrival.instant
             let zone = leg.arrival.place.zone
             let offset = zone.secondsFromGMT(for: arrival) - origin.zone.secondsFromGMT(for: arrival)
@@ -150,6 +156,51 @@ public enum AdaptiveSchedule {
                abs(localWake.timeIntervalSince(arrival)) <= 3 * 3600,
                usableEnd.timeIntervalSince(usableStart) >= 3 * 3600, bedtime < finish {
                 practicalDays = days.filter { $0.wake <= bedtime.addingTimeInterval(-6 * 3600) }
+                // A short evening leg, overnight stop and long daytime leg. Use the
+                // requested home wake on departure day. A connection is usable only
+                // after clearing the airport buffers, never for the full ticket gap.
+                if flights.count == 3, flights[0].elapsed <= 6 * 3600, flights[1].elapsed >= 7 * 3600 {
+                    let departure = flights[0].departure.instant
+                    var home = Calendar(identifier: .gregorian)
+                    home.timeZone = origin.zone
+                    let morning = home.date(bySettingHour: settings.wakeMinutes / 60,
+                        minute: settings.wakeMinutes % 60, second: 0, of: departure)!
+                    let stop = timeline.itinerary.connections[0]
+                    let startRest = stop.arrival.instant.addingTimeInterval(5400)
+                    let boarding = stop.departure.instant.addingTimeInterval(-5400)
+                    let destinationMorning = localWake.addingTimeInterval(-day)
+                    let splitEnd = min(boarding, destinationMorning)
+                    let splitStart = max(startRest.addingTimeInterval(9 * 3600),
+                                         splitEnd.addingTimeInterval(-settings.sleepHours * 3600))
+                    let split = splitEnd.timeIntervalSince(splitStart) >= 4 * 3600
+                    let endRest = split ? splitEnd : min(boarding, startRest.addingTimeInterval(settings.sleepHours * 3600))
+                    let mainStart = split ? splitStart : startRest
+                    let homeNight = morning.addingTimeInterval((24 - duration) * 3600)
+                    if departure.timeIntervalSince(morning) >= 9 * 3600,
+                       startRest >= homeNight.addingTimeInterval(-3 * 3600),
+                       startRest <= morning.addingTimeInterval(24 * 3600),
+                       endRest.timeIntervalSince(startRest) >= 1800,
+                       (6 * 3600...22 * 3600).contains(bedtime.timeIntervalSince(endRest)),
+                       morning >= start.addingTimeInterval(-2 * day) {
+                        practicalDays.removeAll { $0.wake > morning.addingTimeInterval(-(duration + 6) * 3600) }
+                        practicalDays.append(TravelScheduleDay(wake: morning, sleepHours: duration,
+                            zoneIdentifier: origin.zone.identifier, shiftMinutes: 0))
+                        if split {
+                            // Recovery after an overnight arrival, then a separate quiet
+                            // opportunity during destination night. Neither implies sleep.
+                            practicalDays.append(TravelScheduleDay(wake: startRest.addingTimeInterval(3 * 3600),
+                                sleepHours: 3, zoneIdentifier: stop.arrival.place.zone.identifier, shiftMinutes: 0))
+                        }
+                        transfer = Span(start: mainStart, end: endRest)
+                        practicalDays.append(TravelScheduleDay(wake: endRest,
+                            sleepHours: endRest.timeIntervalSince(mainStart) / 3600,
+                            zoneIdentifier: stop.arrival.place.zone.identifier, shiftMinutes: 0))
+                        let nap = morning.addingTimeInterval(9 * 3600)
+                        if departure.timeIntervalSince(nap) >= 4 * 3600 {
+                            optionalNap = Span(start: nap, end: nap.addingTimeInterval(1200))
+                        }
+                    }
+                }
                 var local = Calendar(identifier: .gregorian)
                 local.timeZone = zone
                 var target = localWake
@@ -186,9 +237,48 @@ public enum AdaptiveSchedule {
                                            flightOpportunity: inFlight))
             }
         }
+        if let optionalNap {
+            sleepSpans.append(optionalNap)
+            advice.append(TravelAdvice(kind: .rest, start: optionalNap.start, end: optionalNap.end,
+                                       zoneIdentifier: origin.zone.identifier))
+        }
+        if let transfer, let stopSleep = advice.first(where: { $0.kind == .sleep && $0.start == transfer.start }) {
+            let response = feedback.last { $0.adviceID == stopSleep.id && $0.at <= now }
+            let records = sleeps.filter { $0.start >= flights[0].departure.instant &&
+                $0.end <= min(now, flights[1].departure.instant) && $0.end > transfer.start && $0.start < transfer.end }
+            // Sum the union of fragmented sleeps. Missing data is not a missed night.
+            let uncovered = subtract(transfer, blocked: records.map { Span(start: $0.start, end: $0.end) })
+                .reduce(0.0) { $0 + $1.end.timeIntervalSince($1.start) }
+            let observed = transfer.end.timeIntervalSince(transfer.start) - (records.isEmpty ? 0 : uncovered)
+            // Planning threshold for optional rest, not an adequate night's sleep.
+            let short = observed < 4 * 3600
+            if response?.outcome == .skipped || short {
+                let cabin = flights[1]
+                let early = cabin.departure.instant.addingTimeInterval(3600)
+                let late = min(early.addingTimeInterval(3 * 3600), cabin.arrival.instant.addingTimeInterval(-4 * 3600))
+                let manual = timeline.rests.map { Span(start: $0.window.starts.instant, end: $0.window.ends.instant) }
+                for part in subtract(Span(start: early, end: late), blocked: sleepSpans + blocked + manual)
+                    where part.end.timeIntervalSince(part.start) >= 1800 {
+                    sleepSpans.append(part)
+                    advice.append(TravelAdvice(kind: .rest, start: part.start, end: part.end,
+                        zoneIdentifier: cabin.arrival.place.zone.identifier, flightOpportunity: true))
+                    break
+                }
+            }
+        }
+        if transfer != nil, let last = flights.last,
+           let sleep = advice.first(where: { $0.kind == .sleep && $0.start >= last.departure.instant && $0.end <= last.arrival.instant }),
+           feedback.last(where: { $0.adviceID == sleep.id && $0.at <= now })?.outcome == .skipped {
+            let nap = last.arrival.instant.addingTimeInterval(6 * 3600)
+            let end = nap.addingTimeInterval(1200)
+            if end < finish && !sleepSpans.contains(where: { $0.start < end && nap < $0.end }) {
+                sleepSpans.append(Span(start: nap, end: end))
+                advice.append(TravelAdvice(kind: .rest, start: nap, end: end, zoneIdentifier: last.arrival.place.zone.identifier))
+            }
+        }
         for rest in timeline.rests {
             let span = Span(start: rest.window.starts.instant, end: rest.window.ends.instant)
-            for part in subtract(span, blocked: blocked + sleepSpans) where part.end.timeIntervalSince(part.start) >= 1800 {
+            for part in subtract(span, blocked: blocked + sleepSpans) where part.end.timeIntervalSince(part.start) >= 1200 {
                 sleepSpans.append(part)
                 advice.append(TravelAdvice(kind: .rest, start: part.start, end: part.end,
                                            zoneIdentifier: rest.window.starts.place.zone.identifier,
@@ -200,7 +290,7 @@ public enum AdaptiveSchedule {
         // Keep meals and light seeking out of the window for dimming screens and cabin lights.
         let unavailable = sleepSpans + blocked
         var preparationSpans: [Span] = []
-        for sleep in advice where sleep.kind == .sleep || sleep.kind == .rest {
+        for sleep in advice where sleep.kind == .sleep || (sleep.kind == .rest && sleep.end.timeIntervalSince(sleep.start) > 1800) {
             let window = Span(start: sleep.start.addingTimeInterval(-1800), end: sleep.start)
             for part in subtract(window, blocked: unavailable) where part.end.timeIntervalSince(part.start) >= 300 {
                 preparationSpans.append(part)
@@ -220,10 +310,22 @@ public enum AdaptiveSchedule {
                     advice.append(TravelAdvice(kind: kind, start: part.start, end: part.end, zoneIdentifier: d.zoneIdentifier))
                 }
             }
-            let mealCutoff = bedtime.addingTimeInterval(-1800)
+            let mealCutoff = transfer?.end == d.wake ? flights[2].departure.instant : bedtime.addingTimeInterval(-1800)
             // Meal windows follow the proposed waking day. They never interrupt a planned sleep.
             for (kind, hours) in [(TravelAdvice.Kind.breakfast, 0.5), (.lunch, 5.0), (.dinner, 10.0)] {
                 var mealStart = d.wake.addingTimeInterval(hours * 3600)
+                if let transfer, d.wake == transfer.end {
+                    let flight = flights[1]
+                    if kind == .breakfast { mealStart = flight.departure.instant.addingTimeInterval(3600) }
+                    if kind == .lunch { mealStart = flight.departure.instant.addingTimeInterval(5 * 3600) }
+                    if kind == .dinner {
+                        let connection = flight.arrival.instant.addingTimeInterval(5400)
+                        mealStart = flights[2].departure.instant.timeIntervalSince(connection) >= 7200
+                            ? connection : flight.arrival.instant.addingTimeInterval(-2 * 3600)
+                    }
+                } else if transfer != nil && kind == .dinner {
+                    mealStart = d.wake.addingTimeInterval(11.5 * 3600)
+                }
                 if kind == .breakfast, let firstBreakfast,
                    abs(firstBreakfast.timeIntervalSince(d.wake)) < 5 * 3600 {
                     mealStart = max(mealStart, firstBreakfast)
