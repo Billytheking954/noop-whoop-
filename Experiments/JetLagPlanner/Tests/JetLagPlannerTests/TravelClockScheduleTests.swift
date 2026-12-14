@@ -307,9 +307,14 @@ extension TravelClockScheduleTests {
             let widget = TravelWidgetSnapshot(plan: result, destination: "BNE", destinationZone: ports[3].zone.identifier)
             XCTAssertEqual(widget.primaryAdvice(at: times[2].addingTimeInterval(3600))?.kind == .rest, hours == 4)
         }
+        let short = TravelSleep(start: cabin.start, end: cabin.start.addingTimeInterval(7200))
+        let early = try AdaptiveSchedule.make(timeline: journey, settings: settings,
+            sleeps: [short], now: short.end, previous: plan)
         let partial = try AdaptiveSchedule.make(timeline: journey, settings: settings,
-            sleeps: [TravelSleep(start: cabin.start, end: cabin.start.addingTimeInterval(7200))],
-            now: cabin.end, previous: plan)
+            sleeps: [short], now: cabin.end, previous: early)
+        let caughtUp = try AdaptiveSchedule.make(timeline: journey, settings: settings,
+            sleeps: [short, TravelSleep(start: short.end, end: cabin.end)], now: cabin.end, previous: partial)
+        XCTAssertFalse(caughtUp.active(at: nap.start).contains { $0.kind == .rest })
         XCTAssertEqual(partial.active(at: nap.start).map(\.kind), [.rest])
         XCTAssertNil(try recovery([]))
         XCTAssertNotNil(try recovery([], skipped: true))

@@ -31,7 +31,7 @@ public enum AdaptiveSchedule {
         keyData.append(try encoder.encode(recent))
         // Short transfer sleeps can affect recovery without counting as habitual nights.
         keyData.append(try encoder.encode(sleeps.filter {
-            $0.start >= flights[0].departure.instant && $0.end <= min(now, flights.last!.arrival.instant)
+            $0.end <= now && $0.end > flights[0].departure.instant && $0.start < flights.last!.arrival.instant
         }))
         keyData.append(try encoder.encode(feedback))
         // Reopening on the same UTC day does not apply another daily step. All event times are absolute.
@@ -280,10 +280,12 @@ public enum AdaptiveSchedule {
                 }
             }
         }
+        // Offer a future nap on partial evidence. A later sleep update can remove
+        // it without waiting for a clock boundary or adding a background timer.
         if transfer != nil, let last = flights.last,
            let sleep = advice.first(where: { $0.kind == .sleep && $0.start >= last.departure.instant && $0.end <= last.arrival.instant }),
-           skipped(sleep) || (now >= sleep.end && (recordedSeconds(in: Span(start: sleep.start, end: sleep.end))
-                .map { $0 < 4 * 3600 } ?? false)) {
+           skipped(sleep) || (recordedSeconds(in: Span(start: sleep.start, end: sleep.end))
+                .map { $0 < 4 * 3600 } ?? false) {
             let nap = last.arrival.instant.addingTimeInterval(6 * 3600)
             let end = nap.addingTimeInterval(1200)
             if end < finish && !sleepSpans.contains(where: { $0.start < end && nap < $0.end }) {
