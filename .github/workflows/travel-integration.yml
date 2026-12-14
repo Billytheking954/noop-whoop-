@@ -91,9 +91,9 @@ jobs:
         run: |
           set -euo pipefail
           python3 Tools/doc_comment_lint.py
-          # Pin the reviewed BLE continuation, sleep deletion, backup and store changes with their regression tests.
+          # Pin the reviewed BLE gauge cadence and continuation, sleep deletion, backup and store changes with their regression tests.
           # Keep the entire protected path list; no path exceptions.
-          git diff --exit-code 288267f6220326922a8375b9719f278099f05f68 -- \
+          git diff --exit-code 639eec76af25c54d0a53f732d441871f2a7e19da -- \
             Strand/BLE Strand/Collect Strand/Data Packages/WhoopStore Packages/WhoopProtocol \
             Config
           # The scoring orchestrator exception permits only reviewed cache-key invalidation.
