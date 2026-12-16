@@ -2630,7 +2630,9 @@ object IntelligenceEngine {
     ): DailyMetric {
         val editsByStart = edits.associate { it.startTs to it.stagesJSON }
         val onsetByStart = edits.associate { it.startTs to it.effectiveStartTs }
-        val edited = sleepEditedDaily(
+        val edited = SleepEvidenceSummary.editedDaily(
+            result.daily, result.sleepSessions, edits, tzOffsetSeconds, habitualMidsleepSec,
+        ) ?: sleepEditedDaily(
             result.daily, result.sleepSessions, editsByStart, onsetByStart,
             tzOffsetSeconds, habitualMidsleepSec,
         )

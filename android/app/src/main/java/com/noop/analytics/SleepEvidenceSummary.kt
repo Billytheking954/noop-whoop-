@@ -1,5 +1,8 @@
 package com.noop.analytics
 
+import com.noop.data.DailyMetric
+import com.noop.data.SleepSession
+
 /** Timed stages only. Mirrors Swift SleepEvidenceSummary and SleepRecordAccounting.nightStart.
  * Count duplicates once, leave conflicts and uncovered time unknown. Never fill a timeline gap. */
 internal class SleepEvidenceSummary private constructor(
@@ -10,6 +13,36 @@ internal class SleepEvidenceSummary private constructor(
     val efficiency = if (span > 0 && classified == span) asleep.toDouble() / span else null
 
     companion object {
+        /** Apply timed edits by stable detection ID but use the actual edited bounds for selection.
+         * Return null for a totals-only edit so the importer can retain its untimed minute totals. */
+        fun editedDaily(daily: DailyMetric, detected: List<DetectedSleep>, edits: List<SleepSession>,
+                        offset: Long, habitual: Long?): DailyMetric? {
+            if (edits.none { it.stagesJSON != null }) return daily
+            val sessions = detected.associateBy { it.start }.toMutableMap()
+            val untimed = mutableSetOf<Long>()
+            for (edit in edits) {
+                val json = edit.stagesJSON ?: continue
+                val stages = AnalyticsEngine.decodeStages(json)
+                if (stages.isEmpty() && SleepStageTotals.minutes(json) != null) untimed.add(edit.startTs)
+                sessions[edit.startTs] = DetectedSleep(edit.effectiveStartTs, edit.endTs, 0.0, stages, null, null)
+            }
+            val rows = sessions.entries.toList()
+            val indices = SleepStageTotals.mainNightGroupIndices(rows.map {
+                SleepStageTotals.NightBlock(it.value.start, it.value.end)
+            }, offset, habitual) ?: return daily
+            if (indices.any { rows[it].key in untimed }) return null
+            val result = night(indices.map { rows[it].value })
+            val observed = result.classified > 0
+            return daily.copy(
+                totalSleepMin = if (observed) result.asleep / 60.0 else null,
+                efficiency = result.efficiency,
+                deepMin = if (observed) result.deep / 60.0 else null,
+                remMin = if (observed) result.rem / 60.0 else null,
+                lightMin = if (observed) result.light / 60.0 else null,
+                disturbances = if (observed) result.bouts else null,
+            )
+        }
+
         fun night(group: List<DetectedSleep>): SleepEvidenceSummary {
             val ordered = group.sortedBy { it.start }
             val parts = ordered.map { summarize(it.start, it.end, it.stages) }

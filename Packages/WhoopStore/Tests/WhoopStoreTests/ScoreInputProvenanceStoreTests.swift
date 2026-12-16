@@ -127,6 +127,22 @@ final class ScoreInputProvenanceStoreTests: XCTestCase {
         XCTAssertEqual(estimator, Vo2MaxEstimator.nes.rawValue)
     }
 
+    func testRescoreWithdrawsOnlyMissingRestForThatOwnerAndDay() async throws {
+        let store = try await WhoopStore.inMemory()
+        let day = "2026-07-24", other = "2026-07-25", key = "sleep_performance"
+        for owner in ["active-noop", "old-noop"] {
+            _ = try await store.upsertMetricSeries([.init(day: day, key: key, value: 82),
+                                                   .init(day: other, key: key, value: 91)], deviceId: owner)
+        }
+        try await store.persistComputedScores(
+            dailyMetrics: [makeDaily(day: day, recovery: nil, strain: nil)], metricPoints: [], provenance: [],
+            deviceId: "active-noop", from: day, to: other, replaceMetricSourceIds: ["old-noop"])
+        let active = try await store.metricSeries(deviceId: "active-noop", key: key, from: day, to: other)
+        let sibling = try await store.metricSeries(deviceId: "old-noop", key: key, from: day, to: other)
+        XCTAssertEqual(active.map(\.day), [other])
+        XCTAssertEqual(sibling.count, 2)
+    }
+
     func testMarkerRewriteSpansComputedOwnerNamespaces() async throws {
         let store = try await WhoopStore.inMemory()
         let day = "2026-07-24"

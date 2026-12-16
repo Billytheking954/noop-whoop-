@@ -199,7 +199,6 @@ import WhoopStore
                 if !$0.contains($1) { $0.append($1) }
             }
             let restingHR = nights.first(where: { $0.daily.day == day })?.daily.restingHr.map(Double.init)
-                ?? StrainScorer.defaultRestingHR
             let effectiveMaxHR = maxHROverride ?? (profile.age > 0 ? StrainScorer.tanakaHRmax(age: profile.age) : nil)
             // Every pass re-read each cycle's full day of 1 Hz heart rate from every owner and re-scored it,
             // for all 21 cycles, although only the open one gains samples between syncs. On a replayed
@@ -214,7 +213,7 @@ import WhoopStore
                 }
             }
             let loadKey = "\(window.onset)-\(window.endExclusive)|\(hrWitness.joined(separator: ","))"
-                + "|rhr=\(restingHR)|max=\(effectiveMaxHR.map { "\($0)" } ?? "nil")|\(effortMethod)|\(profile.cacheKey)"
+                + "|rhr=\(restingHR.map { "\($0)" } ?? "nil")|max=\(effectiveMaxHR.map { "\($0)" } ?? "nil")|\(effortMethod)|\(profile.cacheKey)"
             let load: CachedLoad
             if let hit = cache.loads[window.sleepId], hit.key == loadKey, !hrWitness.contains(where: { $0.hasSuffix("=unread") }) {
                 load = hit
@@ -230,7 +229,7 @@ import WhoopStore
                 let cycleHR = hrByTimestamp.values.sorted { $0.ts < $1.ts }
                 load = CachedLoad(
                     key: loadKey,
-                    strain: StrainScorer.strain(cycleHR, maxHR: effectiveMaxHR, restingHR: restingHR,
+                    strain: StrainScorer.strain(cycleHR, maxHR: effectiveMaxHR, restingHR: restingHR ?? StrainScorer.defaultRestingHR,
                                                 method: effortMethod, sex: profile.sex),
                     calories: cycleHR.isEmpty ? nil : Calories.estimateDayCalories(
                         cycleHR, profile: profile, hrmax: effectiveMaxHR, restingHR: restingHR))

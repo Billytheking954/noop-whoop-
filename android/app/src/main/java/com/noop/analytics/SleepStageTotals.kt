@@ -60,12 +60,13 @@ object SleepStageTotals {
             // sessions). Mirrors Swift minutes(fromStagesJSON:)'s dict branch so imported sleep decodes
             // on Android too, not just the segment-array shapes.
             val dict = try { JSONObject(json) } catch (_: Throwable) { return null }
-            val md = Minutes()
-            md.awake = dict.optDouble("awake", 0.0)
-            md.light = dict.optDouble("light", 0.0)
-            md.deep = dict.optDouble("deep", 0.0)
-            md.rem = dict.optDouble("rem", 0.0)
-            return if (md.inBed > 0.0) md else null
+            fun value(key: String): Double? {
+                if (!dict.has(key)) return 0.0
+                return (dict.opt(key) as? Number)?.toDouble()?.takeIf { it.isFinite() && it >= 0 }
+            }
+            val md = Minutes(value("awake") ?: return null, value("light") ?: return null,
+                value("deep") ?: return null, value("rem") ?: return null)
+            return md.takeIf { it.inBed.isFinite() && it.inBed > 0 }
         }
         val m = Minutes()
         for (i in 0 until arr.length()) {

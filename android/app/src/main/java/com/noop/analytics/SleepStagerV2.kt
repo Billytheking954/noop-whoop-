@@ -194,7 +194,7 @@ object SleepStagerV2 {
      * Internal so the predicate test can call it, matching the Swift `motionQuiescent` visibility.
      */
     internal fun motionQuiescent(f: Epoch): Boolean =
-        f.moveFrac <= 0.0 && f.jerkMax <= f.jerkScale * jerkFloorGateMult
+        f.hasMotionEvidence && f.moveFrac <= 0.0 && f.jerkMax <= f.jerkScale * jerkFloorGateMult
 
     /** Weight of the RSA respiration-regularity term (regular → deep, irregular → REM). */
     private const val respWeight = 0.6
@@ -247,6 +247,7 @@ object SleepStagerV2 {
          *  back to this window-relative value when a night never sustains sleep. Only the REM-latency guard
          *  reads it — the deep term and the REM ramp stay fractions of the session, which is what they are. */
         val minutesSinceOnset: Double,
+        val hasMotionEvidence: Boolean = true,
     )
 
     // ── Feature extraction ───────────────────────────────────────────────────────────────────────────
@@ -382,11 +383,12 @@ object SleepStagerV2 {
             beats.sortWith(compareBy({ it.first }, { it.second }))
             val respReg = respRegularity(beats, respDft)
 
+            val elapsed = ((maxOf(start, e) - start) + (minOf(end, e + 30) - start)) / 2.0
             raws.add(Raw(
                 start = e, hr = hrMean, hrVar = hrVar, hrFlat11 = hrFlat11,
                 jerks = jerks, gapSec = maxOf(1, jerks.size), jerkMax = jerkMax,
-                respReg = respReg, clock = (e + 15 - start).toDouble() / span,
-                minutes = (e + 15 - start).toDouble() / 60.0))
+                respReg = respReg, clock = elapsed / span,
+                minutes = elapsed / 60.0))
             e += 30
         }
 
@@ -407,7 +409,7 @@ object SleepStagerV2 {
             feats.add(Epoch(
                 start = r.start, hr = r.hr, hrVar = r.hrVar, hrFlat11 = r.hrFlat11,
                 moveFrac = moves.toDouble() / r.gapSec, jerkMax = r.jerkMax, respReg = r.respReg,
-                clock = r.clock, jerkScale = jerkScale, minutesSinceOnset = r.minutes))
+                clock = r.clock, jerkScale = jerkScale, minutesSinceOnset = r.minutes, hasMotionEvidence = r.jerks.isNotEmpty()))
         }
         return feats
     }
@@ -536,9 +538,11 @@ object SleepStagerV2 {
      *  or null when the hypnogram never sustains sleep that long (a nap shorter than the rule, or an all-wake
      *  window). Runs are counted in epochs, not wall clock, so a coverage gap that drops an epoch cannot
      *  silently satisfy the rule with less evidence. */
-    internal fun sustainedSleepOnset(labels: List<String>): Int? {
+    internal fun sustainedSleepOnset(labels: List<String>, starts: List<Long>? = null): Int? {
+        if (starts != null && starts.size != labels.size) return null
         var run = 0
         for (i in labels.indices) {
+            if (i > 0 && starts != null && starts[i] - starts[i - 1] != 30L) run = 0
             if (labels[i] == "awake") { run = 0; continue }
             run++
             if (run >= onsetSustainedEpochs) return i - onsetSustainedEpochs + 1
@@ -605,7 +609,7 @@ object SleepStagerV2 {
         }
         val zhr = zfun(feats.map { it.hr })
         val zhv = zfun(feats.map { it.hrVar })
-        val zmv = zfun(feats.map { it.moveFrac })  // moveFrac is non-null; widened to Double? by zfun's param
+        val zmv = zfun(feats.map { if (it.hasMotionEvidence) it.moveFrac else null })
         val zrg = zfun(feats.map { it.respReg })
 
         // HR-flatness percentile rank within the night (bisect_right / n), neutral 0.5 when missing.
@@ -621,7 +625,7 @@ object SleepStagerV2 {
         // in place; `viterbi` still takes `List<Map<…>>`, which this satisfies by List's covariance.
         val seq = ArrayList<HashMap<String, Double>>(feats.size)
         for (f in feats) {
-            val zhrv = zhr(f.hr); val zhvv = zhv(f.hrVar); val zmvv = zmv(f.moveFrac)
+            val zhrv = zhr(f.hr); val zhvv = zhv(f.hrVar); val zmvv = zmv(if (f.hasMotionEvidence) f.moveFrac else null)
             val gate = deepGateSlope * maxOf(0.0, fpct(f.hrFlat11) - deepGateThresh)
             // Cardiac contribution to the AWAKE emission. On a motion-quiescent epoch the wrist did not move,
             // so a raised HR / HR-variability alone must NOT promote wake — clamp the cardiac term to ≤ 0,
@@ -629,7 +633,7 @@ object SleepStagerV2 {
             // the same cardiac coefficients verbatim, so a night with any motion stages byte-identical; the
             // correction only ever holds a still, elevated-HR epoch. Mirrors Swift `awakeCardiac`.
             val awakeCardiac0 = 0.8 * zhvv + 0.4 * zhrv
-            val awakeCardiac = if (motionQuiescent(f)) minOf(0.0, awakeCardiac0) else awakeCardiac0
+            val awakeCardiac = if (!f.hasMotionEvidence || motionQuiescent(f)) minOf(0.0, awakeCardiac0) else awakeCardiac0
             val em = HashMap<String, Double>()
             em["deep"] = -1.1 * zhvv - 0.5 * zmvv - gate + baseLogPrior["deep"]!!
             em["rem"] = 0.6 * zhvv - 0.6 * zmvv + 0.4 * zhrv + baseLogPrior["rem"]!!
@@ -644,15 +648,28 @@ object SleepStagerV2 {
         }
 
         // PASS 1 — stage without the REM-latency guard purely to locate sleep onset.
-        val provisional = viterbi(seq)
+        val starts = feats.map { it.start }
+        // A 30-second transition cannot connect observations across an unmeasured gap.
+        fun decodeRuns(): List<String> {
+            val result = ArrayList<String>(seq.size)
+            var first = 0
+            for (i in 1 until starts.size) {
+                if (starts[i] - starts[i - 1] == 30L) continue
+                result.addAll(viterbi(seq.subList(first, i)))
+                first = i
+            }
+            result.addAll(viterbi(seq.subList(first, seq.size)))
+            return result
+        }
+        val provisional = decodeRuns()
         // Origin for the guard: the centre of the first sustained-sleep epoch, in the same window-relative
         // minutes [features] stamped on every epoch. No sustained run → 0.0, i.e. the window start.
-        val originMin = sustainedSleepOnset(provisional)?.let { feats[it].minutesSinceOnset } ?: 0.0
+        val originMin = sustainedSleepOnset(provisional, starts)?.let { feats[it].minutesSinceOnset } ?: 0.0
 
         // PASS 2 — apply the guard against minutes since THAT onset and re-run the lattice.
         for (i in feats.indices) {
             seq[i]["rem"] = seq[i]["rem"]!! - remLatencyGuard(feats[i].minutesSinceOnset - originMin)
         }
-        return viterbi(seq)
+        return decodeRuns()
     }
 }

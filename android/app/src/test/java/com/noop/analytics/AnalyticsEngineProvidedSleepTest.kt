@@ -19,6 +19,25 @@ import java.time.ZoneOffset
  */
 class AnalyticsEngineProvidedSleepTest {
 
+    @Test fun timedEditDoesNotRestoreMissingEfficiencyOrExtendBeyondWake() {
+        val s = dayStart
+        val stages = listOf(StageSegment(s, s + 21600, "light"), StageSegment(s + 25200, s + 32400, "wake"))
+        val edit = com.noop.data.SleepSession("t", s, s + 28800, stagesJSON = AnalyticsEngine.encodeStages(stages))
+        val daily = com.noop.data.DailyMetric("t", day, efficiency = 1.0, restingHr = 55)
+        val updated = SleepEvidenceSummary.editedDaily(daily, emptyList(), listOf(edit), 0, null)!!
+        assertEquals(360.0, updated.totalSleepMin!!, 1e-9)
+        assertNull(updated.efficiency)
+        assertEquals(1, updated.disturbances)
+        assertEquals(55, updated.restingHr)
+        assertNull(RestScorer.restFromDaily(updated))
+    }
+
+    @Test fun invalidTotalsAreNotStageEvidence() {
+        for (bad in listOf("true", "-1", "null", "\"1\"")) {
+            assertNull(SleepStageTotals.minutes("""{"light":59,"awake":$bad}"""))
+        }
+    }
+
     @Test fun partialNightWithConflictCannotEarnRest() {
         val s = dayStart
         val light = StageSegment(s - 60, s + 420 * 60, "light")

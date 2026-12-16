@@ -27,12 +27,13 @@ while let k = it.next() {
     case "--seed": a.seed = UInt64(it.next() ?? "") ?? a.seed
     case "-h", "--help":
         print("""
-        usage: sleeppsg --dataset <sleep-accel root> [--section all|port|baseline|strata|rem|variants|priors]
+        usage: sleeppsg --dataset <sleep-accel root> [--section all|port|baseline|strata|rem|variants|priors|predictions]
                         [--subjects N] [--csv <path>] [--seed <n>]
 
           --dataset   PhysioNet sleep-accel v1.0.0, extracted. See README.md for the download step and the
                       attribution its licence requires. Never committed; read-only here.
           --section   which report to print. `port` needs no dataset.
+          --section predictions   emit only shipped stage intervals in dataset seconds (CSV on stdout).
           --subjects  score only the first N subject ids (a fast smoke run; full cohort is the default).
         """)
         exit(0)
@@ -107,6 +108,17 @@ loaded.withUnsafeMutableBufferPointer { buf in
 let subjects: [PSGSubject] = loaded.compactMap { $0 }
 guard !subjects.isEmpty else {
     FileHandle.standardError.write(Data("no scorable subjects under \(root)\n".utf8)); exit(1)
+}
+
+// Export intervals, without truth labels or gap filling, for an independent scoring implementation.
+if a.section == "predictions" {
+    print("subject,start,end,stage")
+    for subject in subjects {
+        for segment in stageShipped(subject) {
+            print("\(subject.id),\(segment.start - SleepAccel.timeBase),\(segment.end - SleepAccel.timeBase),\(segment.stage)")
+        }
+    }
+    exit(0)
 }
 
 let totalScored = subjects.reduce(0) { $0 + $1.scoredEpochs }

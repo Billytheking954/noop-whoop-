@@ -5,6 +5,12 @@ import WhoopProtocol
 @testable import StrandAnalytics
 
 final class SleepStageTotalsTests: XCTestCase {
+    func testInvalidTotalsAreNotStageEvidence() {
+        for bad in ["true", "-1", "null", "\"1\""] {
+            XCTAssertNil(SleepStageTotals.minutes(fromStagesJSON: "{\"light\":59,\"awake\":\(bad)}"))
+        }
+    }
+
 
     func testMinutesFromSegmentArray() throws {
         let json = """

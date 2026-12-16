@@ -26,6 +26,12 @@ import kotlin.math.roundToInt
  */
 class SleepStagerV2Test {
 
+    @Test fun missingEpochBreaksSustainedOnset() {
+        val labels = List(10) { "light" }
+        assertEquals(0, SleepStagerV2.sustainedSleepOnset(labels, List(10) { it * 30L }))
+        assertTrue(SleepStagerV2.sustainedSleepOnset(labels, List(10) { it * 30L + if (it >= 5) 30L else 0L }) == null)
+    }
+
     @Test fun missingEpochsRemainUnclassified() {
         val s = refMidnight
         fun staged(vararg offsets: Long) = SleepStagerV2.stageSession(s, s + 125, emptyList(),

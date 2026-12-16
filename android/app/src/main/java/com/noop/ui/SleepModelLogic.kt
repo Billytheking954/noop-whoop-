@@ -167,14 +167,10 @@ internal fun buildSleepModel(
     // stage segments). Dropped for parity (#1/#7); a sleep edit now reaches the tiles via the
     // re-score path, not a display-time in-bed swap.
     val asleep = latest.totalSleepMin ?: (deep + rem + light)
-    // Awake estimate: prefer (time-in-bed − asleep) implied by efficiency; else from
-    // disturbances; matches the macOS "awake minutes" carried in the stagesJSON.
+    // A bout count supplies no duration. Only add recorded or efficiency-derived wake time.
     val effFrac = latest.efficiency?.let { if (it > 1.0) it / 100.0 else it }
-    val awake = when {
-        effFrac != null && effFrac in 0.01..0.999 -> max(0.0, asleep / effFrac - asleep)
-        latest.disturbances != null -> latest.disturbances * 6.0
-        else -> 0.0
-    }
+        ?.takeIf { it > 0.0 && it <= 1.0 }
+    val awake = heroStages?.awake ?: sessionStageMins?.awake ?: effFrac?.let { asleep / it - asleep } ?: 0.0
     val stages = Stages(awake = awake, light = light, deep = deep, rem = rem)
     if (stages.total <= 0.0) return null
 
@@ -284,7 +280,7 @@ internal fun buildSleepModel(
     return SleepModel(
         stages = stages,
         clockLabel = clockLabel(latest, session, is24h),
-        efficiencyText = efficiency.latest?.let { "${it.roundToInt()}%" } ?: "—",
+        efficiencyText = effFrac?.let { "${(it * 100).roundToInt()}%" } ?: "—",
         performance = performance,
         efficiency = efficiency,
         consistency = consistency,

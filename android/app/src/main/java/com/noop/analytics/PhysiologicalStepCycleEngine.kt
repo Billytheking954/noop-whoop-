@@ -45,7 +45,7 @@ internal object PhysiologicalStepCycleEngine {
      * the Swift `DayCycleIntelligenceIntegration` load cache.
      */
     internal fun loadCacheKey(
-        onset: Long, endExclusive: Long, hrWitness: String, restingHr: Double, maxHr: Double?,
+        onset: Long, endExclusive: Long, hrWitness: String, restingHr: Double?, maxHr: Double?,
         effortMethod: StrainScorer.Method, profile: UserProfile,
     ): String = "$onset-$endExclusive|$hrWitness|rhr=$restingHr|max=${maxHr ?: "nil"}|$effortMethod|${profile.cacheKey}"
 
@@ -214,7 +214,6 @@ internal object PhysiologicalStepCycleEngine {
             val fallbackOwner = ownerBySleepId[window.sleepId] ?: continue
             // DAO ranges are inclusive. Keep adjacent physiological cycles disjoint.
             val restingHr = scoredNights.firstOrNull { it.daily.day == wakeDay }?.daily?.restingHr?.toDouble()
-                ?: StrainScorer.defaultRestingHR
             val effectiveMaxHr = maxHROverride
                 ?: profile.age.takeIf { it > 0 }?.let { StrainScorer.tanakaHRmax(it.toDouble()) }
             val loadKey = loadCacheKey(
@@ -228,7 +227,7 @@ internal object PhysiologicalStepCycleEngine {
                 )
                 CachedLoad(
                     key = loadKey,
-                    strain = StrainScorer.strain(cycleHr, effectiveMaxHr, restingHr, effortMethod, profile.sex),
+                    strain = StrainScorer.strain(cycleHr, effectiveMaxHr, restingHr ?: StrainScorer.defaultRestingHR, effortMethod, profile.sex),
                     calories = if (cycleHr.isNotEmpty()) {
                         Calories.estimateDayCalories(cycleHr, profile, effectiveMaxHr, restingHr)
                     } else null,

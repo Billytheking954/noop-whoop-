@@ -22,8 +22,9 @@ class RescoreUnchangedInputsTest {
     @Test
     fun theCycleLoadKeyMovesOnlyWithItsInputs() {
         val profile = UserProfile()
-        fun key(witness: String, rhr: Double = 55.0) = PhysiologicalStepCycleEngine.loadCacheKey(
+        fun key(witness: String, rhr: Double? = 55.0) = PhysiologicalStepCycleEngine.loadCacheKey(
             1_000L, 87_400L, witness, rhr, 192.6, StrainScorer.Method.EDWARDS, profile)
+        assertNotEquals(key("same", null), key("same", 60.0))
         assertEquals(key("my-whoop=86000:87399"), key("my-whoop=86000:87399"))
         assertNotEquals(key("my-whoop=86000:87399"), key("my-whoop=86001:87399"))
         assertNotEquals(key("my-whoop=86000:87399"), key("my-whoop=86000:87399", rhr = 56.0))

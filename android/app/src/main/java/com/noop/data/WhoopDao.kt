@@ -527,6 +527,13 @@ interface WhoopDao : DeviceRegistryDao {
         if (dailyMetrics.isEmpty()) return
         deleteDailyMetricsInRange(deviceId, from, to)
         deleteScoreInputProvenanceInRange(deviceId, from, to)
+        // Clear withdrawn Rest points only on rescored days of this computed owner.
+        val scored = metricPoints.filter { it.deviceId == deviceId && it.key == "sleep_performance" }.map { it.day }.toSet()
+        for (daily in dailyMetrics) {
+            if (daily.deviceId == deviceId && daily.day in from..to && daily.day !in scored) {
+                deleteMetricSeriesKeyInRange(deviceId, daily.day, daily.day, "sleep_performance")
+            }
+        }
         for (sourceId in replaceMetricSourceIds) {
             for (key in replaceMetricKeys) deleteMetricSeriesKeyInRange(sourceId, from, to, key)
         }
