@@ -73,7 +73,7 @@ public enum ChargeBaselines {
     /// Days are filtered with pure civil-day arithmetic (no time zone), keeping only days on or before the
     /// anchor and fewer than `windowDays` days before it. An unparseable key is dropped; an unparseable
     /// anchor yields an empty history, so a caller can only ever under-state a baseline, never read one
-    /// from nights it cannot place. While seeding, an imported value wins a day both sources cover; an own
+    /// from nights it cannot place. While seeding, a valid imported value wins a day both sources cover; an own
     /// night fills a day the import does not cover or covers without a value (the precedence of the
     /// dashboard's `mergeDaily` and of the engine merge before #2525, so a blank imported row can never
     /// shadow a night the strap measured). Kotlin twin: `ChargeBaselines.history`.
@@ -113,7 +113,8 @@ public enum ChargeBaselines {
         // the day (a missing night), exactly as it would with no import.
         var merged = importedByDay
         for (day, value) in ownByDay {
-            if let existing = merged[day], existing != nil { continue }   // an imported value wins
+            // Apply the same hard bounds as foldHistory before giving an import priority.
+            if let existing = merged[day] ?? nil, cfg.minVal <= existing && existing <= cfg.maxVal { continue }
             merged[day] = value
         }
         let keys = merged.keys.sorted()

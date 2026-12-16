@@ -2880,7 +2880,7 @@ public enum SleepStager {
         var ungated: Double?
         var gated: Double?
         for (start, end) in sessions {
-            let seg = hr.filter { $0.ts >= start && $0.ts <= end }
+            let seg = hr.filter { $0.ts >= start && $0.ts <= end && PrimarySessionRestingHR.defaultValidBpm.contains($0.bpm) }
             if seg.isEmpty { continue }
             var t = start
             repeat {
@@ -2912,7 +2912,7 @@ public enum SleepStager {
     }
 
     static func sessionRestingHR(start: Int, end: Int, hr: [HRSample]) -> Int? {
-        let seg = hr.filter { $0.ts >= start && $0.ts <= end }
+        let seg = hr.filter { $0.ts >= start && $0.ts <= end && PrimarySessionRestingHR.defaultValidBpm.contains($0.bpm) }
         guard !seg.isEmpty else { return nil }
         let windowS = 5 * 60
         // #1943: a bin qualifies to WIN the floor only when it is well-populated (≥ rhrMinBinSamples)

@@ -4,6 +4,18 @@ import WhoopProtocol
 
 final class DaytimeStressTests: XCTestCase {
 
+    func testMotionCacheResolvesThresholdCrossing() {
+        let hr = hourHR(8, bpm: 90, n: 300)
+        func masked(_ amplitude: Double, timeline: Bool) -> Int {
+            let gravity = hr.map { GravitySample(ts: $0.ts, x: $0.ts % 2 == 0 ? 0 : amplitude, y: 0, z: 1) }
+            return DaytimeStress.analyze(hr: hr, rr: [], gravity: gravity, includeTimeline: timeline).activityMaskedHours
+        }
+        XCTAssertEqual(masked(0.1999, timeline: false), 0)
+        XCTAssertEqual(masked(0.2001, timeline: false), 1)
+        XCTAssertEqual(masked(0.2001, timeline: true), 1)
+    }
+
+
     /// Fill one local hour-of-day with `n` 1 Hz HR samples at `bpm` (UTC, tz offset 0).
     private func hourHR(_ hour: Int, bpm: Int, n: Int = DaytimeStress.minHourHRSamples) -> [HRSample] {
         let base = hour * 3_600

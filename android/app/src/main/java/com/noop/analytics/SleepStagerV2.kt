@@ -47,7 +47,7 @@ import kotlin.math.sqrt
 object SleepStagerV2 {
 
     /**
-     * Build a 30 s hypnogram for [start, end] with this recipe and return [StageSegment]s tiling the span.
+     * Build a 30 s hypnogram for [start, end] with this recipe and return [StageSegment]s for observed epochs.
      * DROP-IN: same signature + return type as [SleepStager.stageSession], so a caller can switch V1↔V2 on a
      * flag with no other change. [resp] (raw resp ADC) is accepted for signature-parity but not consumed —
      * respiration regularity is recovered from the R-R stream (RSA), the path available on both WHOOP 4 and
@@ -137,18 +137,17 @@ object SleepStagerV2 {
         val rrS = rr.sortedBy { it.ts }
 
         val feats = features(start, end, gravS, hrS, rrS)
-        if (feats.isEmpty()) return listOf(StageSegment(start = start, end = end, stage = "light"))
+        if (feats.isEmpty()) return emptyList()
         val labels = stageEpochs(feats)
 
-        // Tile [start, end] with one segment per staged epoch. The first segment back-fills [start, firstEpoch)
-        // and the last extends to `end`. "awake" is renamed to the canonical "wake" used by V1 / StageSegment.
+        // Only adjoining, observed epochs may coalesce. Never extend a label over a hole.
         val segments = ArrayList<StageSegment>()
         for ((i, f) in feats.withIndex()) {
             val stage = if (labels[i] == "awake") "wake" else labels[i]
-            val segStart = if (i == 0) start else f.start
-            val segEnd = if (i == feats.size - 1) end else feats[i + 1].start
+            val segStart = maxOf(start, f.start)
+            val segEnd = minOf(end, f.start + 30)
             val last = segments.lastOrNull()
-            if (last != null && last.stage == stage) {
+            if (last != null && last.stage == stage && last.end == segStart) {
                 segments[segments.size - 1].end = segEnd
             } else {
                 segments.add(StageSegment(start = segStart, end = segEnd, stage = stage))
@@ -345,24 +344,27 @@ object SleepStagerV2 {
         val allJerks = ArrayList<Double>()
         // The RSA transform's twiddle factors, per grid length, for this night only (see [RespDft]).
         val respDft = HashMap<Int, RespDft>()
-        val firstE = ((start + 29) / 30) * 30
+        val firstE = (start / 30) * 30
         var e = firstE
         while (e < end) {
             val hrs = ArrayList<Double>()
-            val gseq = ArrayList<Triple<Double, Double, Double>>()
-            var s = e
-            while (s < e + 30) { secHR[s]?.let { hrs.add(it) }; secG[s]?.let { gseq.add(it) }; s++ }
-            if (hrs.isEmpty() && gseq.isEmpty()) { e += 30; continue }   // no coverage → skip the epoch
-
-            // Movement: consecutive per-second gravity jerks within the epoch.
             val jerks = ArrayList<Double>()
-            var i = 1
-            while (i < maxOf(1, gseq.size)) {
-                val a = gseq[i - 1]; val b = gseq[i]
-                val dx = a.first - b.first; val dy = a.second - b.second; val dz = a.third - b.third
-                jerks.add(sqrt(dx * dx + dy * dy + dz * dz))
-                i++
+            var previous: Triple<Double, Double, Double>? = null
+            var hasGravity = false
+            var s = maxOf(start, e)
+            while (s < minOf(end, e + 30)) {
+                secHR[s]?.let { hrs.add(it) }
+                val a = previous
+                val b = secG[s]
+                if (b != null) hasGravity = true
+                if (a != null && b != null) {
+                    val dx = a.first - b.first; val dy = a.second - b.second; val dz = a.third - b.third
+                    jerks.add(sqrt(dx * dx + dy * dy + dz * dz))
+                }
+                previous = b // Missing seconds break adjacency.
+                s++
             }
+            if (hrs.isEmpty() && !hasGravity) { e += 30; continue }
             allJerks.addAll(jerks)
             val jerkMax = jerks.maxOrNull() ?: 0.0
 
@@ -382,7 +384,7 @@ object SleepStagerV2 {
 
             raws.add(Raw(
                 start = e, hr = hrMean, hrVar = hrVar, hrFlat11 = hrFlat11,
-                jerks = jerks, gapSec = maxOf(1, gseq.size - 1), jerkMax = jerkMax,
+                jerks = jerks, gapSec = maxOf(1, jerks.size), jerkMax = jerkMax,
                 respReg = respReg, clock = (e + 15 - start).toDouble() / span,
                 minutes = (e + 15 - start).toDouble() / 60.0))
             e += 30

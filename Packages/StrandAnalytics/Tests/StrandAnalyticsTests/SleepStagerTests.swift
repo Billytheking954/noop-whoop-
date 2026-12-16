@@ -4,6 +4,14 @@ import WhoopProtocol
 
 final class SleepStagerTests: XCTestCase {
 
+    func testInvalidSamplesCannotSetRestingFloor() {
+        let bad = (0..<5).map { HRSample(ts: $0, bpm: 0) }
+        let good = (5..<10).map { HRSample(ts: $0, bpm: 60) }
+        XCTAssertNil(SleepStager.sessionRestingHR(start: 0, end: 300, hr: bad))
+        XCTAssertEqual(SleepStager.sessionRestingHR(start: 0, end: 300, hr: bad + good + [HRSample(ts: 300, bpm: 255)]), 60)
+    }
+
+
     // MARK: - Cole–Kripke
 
     func testColeKripkeAllStillIsSleep() {

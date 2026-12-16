@@ -15,6 +15,11 @@ class ManualWorkoutRescoreTest {
     private val profile = UserProfile(weightKg = 80.0, heightCm = 180.0, age = 30.0, sex = "male")
     private fun window(n: Int, bpm: Int) = (0 until n).map { HrSample("my-whoop", 1_000L + it, bpm) }
 
+    @Test fun fractionalAverageRoundsAsOnApple() {
+        val samples = listOf(HrSample("t", 0, 135), HrSample("t", 1, 136))
+        assertEquals(136, ManualWorkoutRescore.scored(samples, profile, 190.0)?.avgHr)
+    }
+
     @Test fun scoresDenseWindow() {
         val s = ManualWorkoutRescore.scored(window(1200, 140), profile, hrMax = 190.0)
         assertNotNull(s); s!!

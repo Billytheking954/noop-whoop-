@@ -84,13 +84,15 @@ object AutoWorkoutDetectorTrace {
         for (sample in seg) {
             if (previousSampleTs != null && sample.ts - previousSampleTs > AutoWorkoutDetector.maxSampleGapS) closeSpan()
             previousSampleTs = sample.ts
+            // The first elevated sample can also be the first observation after expiry.
+            val d = dipStart
+            if (d != null && sample.ts - d > AutoWorkoutDetector.maxDipS) closeSpan()
             if (sample.bpm >= floor) {
                 if (spanStart == null) spanStart = sample.ts
                 spanEnd = sample.ts
                 dipStart = null
             } else if (spanStart != null) {
-                val d = dipStart ?: sample.ts.also { dipStart = it }
-                if ((sample.ts - d) > AutoWorkoutDetector.maxDipS) closeSpan()
+                if (dipStart == null) dipStart = sample.ts
             }
         }
         closeSpan()

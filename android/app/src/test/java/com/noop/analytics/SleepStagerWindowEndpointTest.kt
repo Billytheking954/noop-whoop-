@@ -21,6 +21,14 @@ import org.junit.Test
  */
 class SleepStagerWindowEndpointTest {
 
+    @Test fun invalidSamplesCannotSetRestingFloor() {
+        val bad = (0L..4L).map { HrSample("t", it, 0) }
+        val good = (5L..9L).map { HrSample("t", it, 60) }
+        assertNull(SleepStager.sessionRestingHR(0, 300, bad))
+        assertEquals(60, SleepStager.sessionRestingHR(0, 300, bad + good + HrSample("t", 300, 255)))
+    }
+
+
     private val dev = "test"
 
     private fun hr(ts: Long, bpm: Int) = HrSample(deviceId = dev, ts = ts, bpm = bpm)

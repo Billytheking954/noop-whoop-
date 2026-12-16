@@ -26,6 +26,21 @@ import kotlin.math.roundToInt
  */
 class SleepStagerV2Test {
 
+    @Test fun missingEpochsRemainUnclassified() {
+        val s = refMidnight
+        fun staged(vararg offsets: Long) = SleepStagerV2.stageSession(s, s + 125, emptyList(),
+            offsets.map { HrSample(dev, s + it, 60) }, emptyList(), emptyList())
+        val partial = SleepStagerV2.stageSession(s + 17, s + 31, emptyList(),
+            listOf(HrSample(dev, s + 17, 60)), emptyList(), emptyList())
+        assertEquals(s + 17 to s + 30, partial.single().let { it.start to it.end })
+        assertTrue(staged().isEmpty())
+        assertTrue(staged(125).isEmpty())
+        val segments = staged(30, 120)
+        assertEquals(listOf(s + 30 to s + 60, s + 120 to s + 125), segments.map { it.start to it.end })
+        assertEquals(35.0 / 125, SleepStager.efficiency(s, s + 125, segments), 1e-9)
+    }
+
+
     private val dev = "test"
 
     /** 2025-06-10 00:00:00 UTC — fixed midnight, as in the other stager tests. */
@@ -106,12 +121,14 @@ class SleepStagerV2Test {
                 .map { "${it.start - start}:${it.end - start}:${it.stage}" }
         }
         val base = refMidnight + 3_000_000L
+        // Keep the 30-second epoch phase constant across independent cache keys, as in Swift.
+        val shift = 10_000_020L
         val cancelledOracle = listOf("0:5400:light")
         val retainedOracle = listOf("0:5400:wake")
         assertEquals(cancelledOracle, stagedShape(base, signalLast = false, shuffled = false))
-        assertEquals(cancelledOracle, stagedShape(base + 10_000_000L, signalLast = false, shuffled = true))
-        assertEquals(retainedOracle, stagedShape(base + 20_000_000L, signalLast = true, shuffled = false))
-        assertEquals(retainedOracle, stagedShape(base + 30_000_000L, signalLast = true, shuffled = true))
+        assertEquals(cancelledOracle, stagedShape(base + 1 * shift, signalLast = false, shuffled = true))
+        assertEquals(retainedOracle, stagedShape(base + 2 * shift, signalLast = true, shuffled = false))
+        assertEquals(retainedOracle, stagedShape(base + 3 * shift, signalLast = true, shuffled = true))
     }
 
     @Test
@@ -146,7 +163,7 @@ class SleepStagerV2Test {
     }
 
     @Test
-    fun degenerateInputFallsBackToSingleLightBlock() {
+    fun singleSampleOnlyCoversOneEpoch() {
         val start = refMidnight
         val end = start + 3_600L
         val segs = SleepStagerV2.stageSession(
@@ -156,7 +173,7 @@ class SleepStagerV2Test {
         assertEquals(1, segs.size)
         assertEquals("light", segs.first().stage)
         assertEquals(start, segs.first().start)
-        assertEquals(end, segs.first().end)
+        assertEquals(start + 30, segs.first().end)
     }
 
     // ── the SleepStageHealer V1/V2 switch ──────────────────────────────────────────────────────────────

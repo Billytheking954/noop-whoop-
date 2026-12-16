@@ -161,6 +161,9 @@ object AutoWorkoutDetector {
         for (sample in seg) {
             if (previousSampleTs != null && sample.ts - previousSampleTs > maxSampleGapS) closeSpan()
             previousSampleTs = sample.ts
+            // The first elevated sample can also be the first observation after expiry.
+            val d = dipStart
+            if (d != null && sample.ts - d > maxDipS) closeSpan()
             val elevated = sample.bpm >= floor
             if (elevated) {
                 if (spanStart == null) spanStart = sample.ts
@@ -168,8 +171,7 @@ object AutoWorkoutDetector {
                 dipStart = null // the dip (if any) is bridged
             } else if (spanStart != null) {
                 // In a span: tolerate the dip until it runs longer than maxDipS.
-                val d = dipStart ?: sample.ts.also { dipStart = it }
-                if ((sample.ts - d) > maxDipS) closeSpan()
+                if (dipStart == null) dipStart = sample.ts
             }
         }
         closeSpan()

@@ -20,6 +20,16 @@ import java.time.ZoneOffset
  * Byte-parity twin of Swift `AnalyticsEngineRefusedMainNightHrvTests`: same fixtures, same expected values.
  */
 class AnalyticsEngineRefusedMainNightHrvTest {
+
+    @Test fun deepWindowsAlsoRejectOvercountAndNapSubstitution() {
+        val deep = sessions().map { it.copy(stages = listOf(StageSegment(it.start, it.end, "deep")), avgHRV = 55.0) }
+        fun score(night: List<RrInterval>) = AnalyticsEngine.analyzeDay(day = day, hr = hr(nightStart, nightEnd),
+            rr = night + cleanRR(napStart, napEnd, 30), profile = profile,
+            providedSleep = deep, deepHrvWindow = true).daily.avgHrv
+        assertNull(score(overCountedRR(nightStart, nightEnd)))
+        assertEquals(41.25, score(cleanRR(nightStart, nightEnd, 20))!!, 1e-9)
+    }
+
     private val profile = UserProfile(weightKg = 75.0, heightCm = 178.0, age = 30.0, sex = "male")
     private val day = "2026-07-27"
     private val dayStart = LocalDate.parse(day).atStartOfDay(ZoneOffset.UTC).toEpochSecond()

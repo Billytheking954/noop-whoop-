@@ -10,6 +10,21 @@ import WhoopProtocol
 /// from the other sessions is unchanged; clean ⇒ pooled as before.
 /// Byte-parity twin of Kotlin `AnalyticsEngineRefusedMainNightHrvTest`: same fixtures, same expected values.
 final class AnalyticsEngineRefusedMainNightHrvTests: XCTestCase {
+
+    func testDeepWindowsAlsoRejectOvercountAndNapSubstitution() {
+        let deep = sessions().map { s in
+            SleepSession(start: s.start, end: s.end, efficiency: 1,
+                stages: [StageSegment(start: s.start, end: s.end, stage: "deep")], restingHR: nil, avgHRV: 55)
+        }
+        func score(_ night: [RRInterval]) -> Double? {
+            AnalyticsEngine.analyzeDay(day: day, hr: hr(nightStart, nightEnd),
+                rr: night + cleanRR(napStart, napEnd, swing: 30), profile: profile,
+                providedSleep: deep, deepHrvWindow: true).daily.avgHrv
+        }
+        XCTAssertNil(score(overCountedRR(nightStart, nightEnd)))
+        XCTAssertEqual(score(cleanRR(nightStart, nightEnd, swing: 20)) ?? -1, 41.25, accuracy: 1e-9)
+    }
+
     private let profile = UserProfile(weightKg: 75, heightCm: 178, age: 30, sex: "male")
     private let day = "2026-07-27"
 

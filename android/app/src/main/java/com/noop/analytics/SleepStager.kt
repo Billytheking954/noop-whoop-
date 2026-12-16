@@ -1822,11 +1822,8 @@ object SleepStager {
 
     /** asleep / in-bed in [0, 1]; asleep = in-bed − wake. */
     internal fun efficiency(start: Long, end: Long, stages: List<StageSegment>): Double {
-        val inBed = (end - start).toDouble()
-        if (inBed <= 0) return 0.0
-        val wake = stages.filter { SleepStageVocabulary.isWake(it.stage) }.sumOf { (it.end - it.start).toDouble() }
-        val asleep = maxOf(0.0, inBed - wake)
-        return minOf(1.0, asleep / inBed)
+        if (end <= start) return 0.0
+        return SleepEvidenceSummary.summarize(start, end, stages).asleep.toDouble() / (end - start)
     }
 
     // ── Stage 1–3: staging over a 30 s epoch grid ────────────────────────────
@@ -3197,7 +3194,7 @@ object SleepStager {
         var ungatedN = 0
         var gated: Double? = null        // the current rule: min over qualifying bins only
         for ((start, end) in sessions) {
-            val seg = hr.filter { it.ts in start..end }
+            val seg = hr.filter { it.ts in start..end && it.bpm in PrimarySessionRestingHR.DEFAULT_VALID_BPM }
             if (seg.isEmpty()) continue
             var t = start
             do {
@@ -3240,7 +3237,7 @@ object SleepStager {
      * silently ignored. A zero-length window (`start == end`) is that single closed bin.
      */
     internal fun sessionRestingHR(start: Long, end: Long, hr: List<HrSample>): Int? {
-        val seg = hr.filter { it.ts in start..end }
+        val seg = hr.filter { it.ts in start..end && it.bpm in PrimarySessionRestingHR.DEFAULT_VALID_BPM }
         if (seg.isEmpty()) return null
         val windowS = 5 * 60L
         // #1943: a bin qualifies to WIN the floor only when it is well-populated (≥ rhrMinBinSamples)

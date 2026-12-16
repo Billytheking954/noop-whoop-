@@ -18,6 +18,34 @@ import java.time.ZoneOffset
  * the byte-identical default path (empty `providedSleep`) must be unchanged.
  */
 class AnalyticsEngineProvidedSleepTest {
+
+    @Test fun partialNightWithConflictCannotEarnRest() {
+        val s = dayStart
+        val light = StageSegment(s - 60, s + 420 * 60, "light")
+        val session = DetectedSleep(s, s + 480 * 60, 0.99, listOf(light, light,
+            StageSegment(s + 360 * 60, s + 420 * 60, "deep"),
+            StageSegment(s + 420 * 60, s + 480 * 60, "awake")), null, null)
+        val res = AnalyticsEngine.analyzeDay(day = day, hr = emptyList(), rr = emptyList(), profile = profile,
+            providedSleep = listOf(session))
+        assertEquals(360.0, res.daily.totalSleepMin!!, 1e-9)
+        assertEquals(1, res.daily.disturbances)
+        assertNull(res.daily.efficiency)
+        assertNull(res.rest)
+    }
+
+
+    @Test fun unclassifiedNightIsUnavailable() {
+        val end = dayStart + 3600
+        val session = DetectedSleep(dayStart, end, 1.0, listOf(StageSegment(dayStart, end, "unknown")), null, null)
+        val res = AnalyticsEngine.analyzeDay(day = day, hr = emptyList(), rr = emptyList(), profile = profile,
+            providedSleep = listOf(session))
+        assertNull(res.daily.totalSleepMin)
+        assertNull(res.daily.deepMin)
+        assertNull(res.daily.disturbances)
+        assertNull(res.daily.efficiency)
+        assertNull(res.rest)
+    }
+
     private val profile = UserProfile(weightKg = 75.0, heightCm = 178.0, age = 30.0, sex = "male")
     private val dayStart = LocalDate.parse("2026-07-27").atStartOfDay(ZoneOffset.UTC).toEpochSecond()
     private val day = "2026-07-27"
@@ -59,7 +87,7 @@ class AnalyticsEngineProvidedSleepTest {
         assertEquals(560.0, res.daily.totalSleepMin!!, 1.0)   // light 320 + deep 120 + rem 120
         assertEquals(120.0, res.daily.deepMin!!, 1.0)
         assertEquals(120.0, res.daily.remMin!!, 1.0)
-        assertEquals(0.75, res.daily.efficiency!!, 0.001)
+        assertEquals(560.0 / 600, res.daily.efficiency!!, 0.001)
         assertFalse(res.sleepSessions.isEmpty())
         // HRV & resting HR re-derived from THIS day's rr/hr over the provided window (the ring row carried
         // neither) — the crux of #804 (avgHrv was nil despite 36 k rr present).

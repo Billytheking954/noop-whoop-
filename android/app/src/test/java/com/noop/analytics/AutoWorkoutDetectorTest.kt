@@ -16,6 +16,16 @@ import org.junit.Test
  */
 class AutoWorkoutDetectorTest {
 
+    @Test fun dipExpiresEvenWhenNextSampleIsElevated() {
+        for (dip in listOf(90L, 91L, 120L, 121L)) {
+            val samples = (0L..300L step 30).map { hr(it, 120) } +
+                (330L until 330L + dip step 30).map { hr(it, 60) } +
+                (330L + dip..630L + dip step 30).map { hr(it, 120) }
+            assertEquals(if (dip == 90L) 1 else 0, AutoWorkoutDetector.detect(samples, restingHR = 60).size)
+        }
+    }
+
+
     private val dev = "test-device"
     private fun hr(ts: Long, bpm: Int) = HrSample(deviceId = dev, ts = ts, bpm = bpm)
     private fun grav(ts: Long, x: Double) =

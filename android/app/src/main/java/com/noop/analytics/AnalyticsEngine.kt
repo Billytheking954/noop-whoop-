@@ -464,9 +464,10 @@ object AnalyticsEngine {
                 // session reports what it measured, that clause is not merely redundant — an HR-only night
                 // that measured a resting HR but no HRV (no R-R banked) would take the short-circuit and
                 // skip the fill every other session gets. The rule is uniform: fill what is missing.
-                if (s.restingHR != null && s.avgHRV != null) s
+                val validRHR = s.restingHR?.takeIf { it in PrimarySessionRestingHR.DEFAULT_VALID_BPM }
+                if (validRHR != null && s.avgHRV != null) s
                 else s.copy(
-                    restingHR = s.restingHR ?: SleepStager.sessionRestingHR(s.start, s.end, hr),
+                    restingHR = validRHR ?: SleepStager.sessionRestingHR(s.start, s.end, hr),
                     avgHRV = s.avgHRV ?: SleepStager.sessionAvgHRV(s.start, s.end, rrSorted),
                 )
             }
@@ -495,69 +496,22 @@ object AnalyticsEngine {
         // detector left split because the wake gap was longer than its sparse-gravity bridge, or a true
         // biphasic night) is scored as ONE night via [SleepStageTotals.mainNightGroupIndices]: it bridges
         // adjacent blocks whose gap is < `gapBridgeMaxMin`, scores the bridged span, and returns ALL the
-        // fragments in the winning group. The AASM aggregate below then SUMS the group's stages — in-bed is
-        // the SUM of each fragment's own in-bed span (the inter-fragment wake gap is NOT part of any fragment,
-        // so it is excluded and we do NOT invent WASO for it). A day with no bridgeable gap collapses to the
-        // single block the bare [mainNightIndex] would pick. Intelligence and the Sleep headline read this
-        // SAME group; the debt ledger starts with it and separately credits naps, so #525 does not regress.
-        // Mirrors Swift. (#525 / #561)
+        // fragments in the winning group. Unobserved gaps remain unknown.
         val mainGroupIdx = SleepStageTotals.mainNightGroupIndices(
             matched.map { SleepStageTotals.NightBlock(it.start, it.end) },
             tzOffsetSeconds, habitualMidsleepSec,
         ) ?: emptyList()
         val mainGroup: List<DetectedSleep> = mainGroupIdx.map { matched[it] }
 
-        // ── Daily sleep aggregates (AASM) SUMMED over the main-night GROUP (#525 / #561) ──
-        var deepS = 0.0
-        var remS = 0.0
-        var lightS = 0.0
-        var tstS = 0.0
-        var inBedS = 0.0
-        var effWeighted = 0.0
-        var disturbances = 0
-        // Hypnogram COVERAGE across the group: how much of the fragments' own spans the stage segments
-        // actually account for. Accumulated separately from `inBedS` because that one later absorbs the
-        // inter-fragment gap (#777/#705), which is a different quantity — a bridged out-of-bed gap is
-        // known-awake time between two fragments, whereas a hole INSIDE a fragment is time we never
-        // observed at all. Summed straight off `s.stages` (no JSON re-parse: the segments are already
-        // decoded here), then handed to HypnogramCoverage so the ratio/clamp/null rules have ONE
-        // definition shared with the merge-side guard. Mirrors Swift.
-        // NOTE on scope at THIS call site: coverage here is summed off the DECODED segments, not off
-        // `stagesJSON`, so the timestamp-free shapes are not screened out by the payload-shape rule the
-        // merge side uses. A minute-dict session decodes to zero segments and contributes span with no
-        // cover, and what keeps it from reading as a holed night is `fraction`'s `coveredSeconds > 0`
-        // returning nil for a group with no timestamped stages at all. Same outcome, different
-        // mechanism — and it holds only while a group is single-sourced, which the day merge ensures by
-        // choosing one side. A group mixing a timestamped fragment with a minute-dict one would read as
-        // holed; `HypnogramCoverageTest.mixedSourceGroupReadsAsHoled` pins both halves.
-        var coveredS = 0.0
-        var spanS = 0.0
-        for (s in mainGroup) {
-            val m = SleepStager.hypnogramMetrics(s)
-            val inBed = (s.end - s.start).toDouble()
-            inBedS += inBed                       // each fragment's own in-bed span (the gap is added below)
-            effWeighted += s.efficiency * inBed   // in-bed-weighted efficiency across the group
-            spanS += inBed
-            for (seg in s.stages) if (seg.end > seg.start) coveredS += (seg.end - seg.start).toDouble()
-            deepS += m.deepMin * 60.0
-            remS += m.remMin * 60.0
-            lightS += m.lightMin * 60.0
-            tstS += m.tstS
-            disturbances += m.disturbances
-        }
-        // OUT-OF-BED time BETWEEN bridged fragments is AWAKE (#777/#705): a main night bridged from two
-        // fragments split by a 20-min wake gap was reporting that gap as nowhere (it is in no fragment's
-        // [start,end) span), so 20+ min of real awake read as ~4 min - a v7.1 regression, multi-reporter.
-        // Fold the gap into AWAKE by extending the in-bed denominator (in-bed = asleep + awake; tstS is
-        // unchanged), so efficiency and the Rest composite both reflect it. ONE shared definition with the
-        // edit/recompute seam ([SleepStageTotals.interFragmentAwakeSeconds]), so the two paths agree and the
-        // denominator is never double-counted. A bridged gap also counts as one disturbance. Mirrors Swift.
-        val gapAwakeS = SleepStageTotals.interFragmentAwakeSeconds(mainGroup.map { it.start to it.end })
-        if (gapAwakeS > 0.0) {
-            inBedS += gapAwakeS                   // the gap is fully awake: extends in-bed, adds 0 to effWeighted
-            disturbances += 1
-        }
-        val efficiency = if (inBedS > 0) effWeighted / inBedS else 0.0
+        val evidence = SleepEvidenceSummary.night(mainGroup)
+        val deepS = evidence.deep.toDouble()
+        val remS = evidence.rem.toDouble()
+        val lightS = evidence.light.toDouble()
+        val tstS = evidence.asleep.toDouble()
+        val inBedS = evidence.span.toDouble()
+        val disturbances = evidence.bouts
+        // The numeric fallback is only for diagnostics/confidence.
+        val efficiency = evidence.efficiency ?: 0.0
 
         // #525 NOTE: the sleep-DURATION figures above are main-night-only (the headline "your night"),
         // but the physiological aggregates below (resting HR, HRV, respiration) intentionally stay over
@@ -589,18 +543,22 @@ object AnalyticsEngine {
         // mean. Choosing the session first preserves #2358's nap protection; a shorter nap must not
         // supply the daily RHR when the main night has no HR. #804's device-provided value still wins.
         val primarySession = physiologySessions.maxByOrNull { it.end - it.start }
-        val providedPrimaryRHR = primarySession
-            ?.let { p -> providedSleep.firstOrNull { it.start == p.start && it.end == p.end }?.restingHR }
-        val restingHRDaily: Int? = providedPrimaryRHR ?: primarySession?.restingHR
-        // Daily avg HRV = in-bed-weighted mean of per-session avg HRV.
+        val restingHRDaily = primarySession?.restingHR
+        // Deep mode derives new values from raw beats even when the provider supplied an average.
+        // Apply #1118 to those beats before pooling. Never replace a refused night with a nap.
+        val deepRefused = if (deepHrvWindow) physiologySessions.filter {
+            SleepStager.sessionHrvOverCounted(it.start, it.end, rr)
+        } else emptyList()
         val avgHRVDaily: Double? = if (deepHrvWindow) {
-            // #141: WHOOP-style HRV — pool RMSSD over DEEP-stage 5-min windows only (slow-wave sleep),
-            // instead of the whole-night mean below. Reuses the SAME sessionHrvWindows the HRV trace is
-            // built from, so the displayed value equals the `deepOnly` figure the trace logs. rr is sorted
-            // (RMSSD = successive diffs). null when the night has no detected deep sleep (WHOOP-4.0 staging
-            // can be sparse) — the caller then shows calibrating, never a fabricated number.
+            val mainRefused = mainGroup.any {
+                it in deepRefused || (it !in physiologySessions &&
+                    SleepStager.sessionHrvOverCounted(it.start, it.end, rr))
+            }
+            val eligible = physiologySessions.filter {
+                it !in deepRefused && (!mainRefused || it in mainGroup)
+            }
             val rrSorted = rr.sortedBy { it.ts }
-            val deep = physiologySessions.flatMap { s ->
+            val deep = eligible.flatMap { s ->
                 SleepStager.sessionHrvWindows(s.start, s.end, rrSorted, s.stages)
                     .filter { it.stage == "deep" }.mapNotNull { it.rmssd }
             }
@@ -692,10 +650,11 @@ object AnalyticsEngine {
             // function pins every over-count to CROSS_SECOND internally to avoid a sort, so the specific
             // label would be a distinction it does not actually make.
             //
-            // NOT in deep-window mode. That branch re-derives from `sessionHrvWindows` and never reads
-            // `s.avgHRV`, so the gate plays no part in its nil and naming it would be a diagnostic
-            // asserting a cause it did not verify. `nDeep` on this same line already explains that case.
-            val refused = !deepHrvWindow && avgHRVDaily == null && withR.isNotEmpty() &&
+            // Only name a deep refusal when a measurable deep window was excluded.
+            val refused = if (deepHrvWindow) avgHRVDaily == null && deepRefused.any { s ->
+                SleepStager.sessionHrvWindows(s.start, s.end, rrSorted, s.stages)
+                    .any { it.stage == "deep" && it.rmssd != null }
+            } else avgHRVDaily == null && withR.isNotEmpty() &&
                 physiologySessions.any { s ->
                     SleepStager.sessionHrvWindows(s.start, s.end, rrSorted, emptyList())
                         .any { it.rmssd != null } &&
@@ -759,7 +718,7 @@ object AnalyticsEngine {
         // Replaces the bare efficiency proxy: duration-vs-personal-need 0.50 + efficiency 0.20 +
         // restorative (deep+REM)/asleep 0.20 + consistency 0.10. Stored under the sleep_performance
         // key. null when there is no asleep time. (Charge/Effort/Rest)
-        val rest: Double? = if (matched.isEmpty()) null else RestScorer.rest(
+        val rest: Double? = if (tstS <= 0 || evidence.efficiency == null) null else RestScorer.rest(
             asleepSeconds = tstS,
             efficiency = efficiency,
             deepSeconds = deepS,
@@ -962,12 +921,12 @@ object AnalyticsEngine {
         val daily = DailyMetric(
             deviceId = "",
             day = day,
-            totalSleepMin = if (matched.isEmpty()) null else tstS / 60.0,
-            efficiency = if (matched.isEmpty()) null else efficiency,
-            deepMin = if (matched.isEmpty()) null else deepS / 60.0,
-            remMin = if (matched.isEmpty()) null else remS / 60.0,
-            lightMin = if (matched.isEmpty()) null else lightS / 60.0,
-            disturbances = if (matched.isEmpty()) null else disturbances,
+            totalSleepMin = if (evidence.classified == 0L) null else tstS / 60.0,
+            efficiency = evidence.efficiency,
+            deepMin = if (evidence.classified == 0L) null else deepS / 60.0,
+            remMin = if (evidence.classified == 0L) null else remS / 60.0,
+            lightMin = if (evidence.classified == 0L) null else lightS / 60.0,
+            disturbances = if (evidence.classified == 0L) null else disturbances,
             restingHr = restingHRDaily,
             avgHrv = avgHRVDaily,
             // "Every session this day was staged from heart rate alone."
@@ -1014,7 +973,7 @@ object AnalyticsEngine {
             restorativeSeconds = deepS + remS,
             efficiency = efficiency,
             gravitySparse = gravitySparse,
-            stageCoverage = HypnogramCoverage.fraction(coveredS, spanS),
+            stageCoverage = HypnogramCoverage.fraction(evidence.classified.toDouble(), inBedS),
         )
 
         // ── Per-session per-epoch motion (H8) ─────────────────────────────────

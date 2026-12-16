@@ -66,7 +66,7 @@ object ChargeBaselines {
      * Days are filtered with pure civil-day arithmetic (no time zone), keeping only days on or before the
      * anchor and fewer than [windowDays] days before it. An unparseable key is dropped; an unparseable anchor
      * yields an empty history, so a caller can only ever under-state a baseline, never read one from nights it
-     * cannot place. While seeding, an imported value wins a day both sources cover; an own night fills a day
+     * cannot place. While seeding, a valid imported value wins a day both sources cover; an own night fills a day
      * the import does not cover or covers without a value (the precedence of the dashboard's `mergeDaily` and
      * of the engine merge before #2525, so a blank imported row can never shadow a night the strap measured).
      * Swift twin: `ChargeBaselines.history`.
@@ -108,7 +108,9 @@ object ChargeBaselines {
         // the day (a missing night), exactly as it would with no import. Mirrors Swift.
         val merged = HashMap<String, Double?>(importedByDay)
         for ((day, value) in ownByDay) {
-            if (merged[day] != null) continue // an imported value wins
+            // Apply the same hard bounds as foldHistory before giving an import priority.
+            val existing = merged[day]
+            if (existing != null && existing in cfg.minVal..cfg.maxVal) continue
             merged[day] = value
         }
         val keys = merged.keys.sorted()

@@ -121,6 +121,8 @@ final class AppModel: ObservableObject {
         /// Defaults to the catalogue default ("Other") when started without a pick. (#519)
         var sport: String = WorkoutCatalog.defaultSportName
         var samples: [HRSample] = []
+        // In-memory only. Read once at start or restore, never on each heart beat.
+        var restingHR: Double?
         var liveStrain: Double = 0
         var avgHr: Int = 0
         var peakHr: Int = 0
@@ -832,7 +834,7 @@ final class AppModel: ObservableObject {
         let name = sport.trimmingCharacters(in: .whitespaces)
         let resolved = name.isEmpty ? WorkoutCatalog.defaultSportName : name
         let started = Date()
-        activeWorkout = ActiveWorkout(start: started, sport: resolved)
+        activeWorkout = ActiveWorkout(start: started, sport: resolved, restingHR: repo.today?.restingHr.map(Double.init))
         // #524: arm GPS route recording for a distance-type sport (run / ride / walk / hike), mirroring
         // Android, which defaults GPS on for `isDistanceSport`. Manual-first / opt-in: only these sports
         // record a route, and the recorder still captures nothing unless the user grants When-In-Use
@@ -921,6 +923,7 @@ final class AppModel: ObservableObject {
         }
         var w = ActiveWorkout(start: Date(timeIntervalSince1970: TimeInterval(snap.startSec)),
                               sport: snap.sport)
+        w.restingHR = repo.today?.restingHr.map(Double.init)
         w.samples = snap.samples
         w.avgHr = snap.avgHr
         w.peakHr = snap.peakHr
@@ -1026,37 +1029,18 @@ final class AppModel: ObservableObject {
             discardWorkout()
             return
         }
-        let avg = samples.isEmpty ? nil
-            : Int((Double(samples.map(\.bpm).reduce(0, +)) / Double(samples.count)).rounded())
-        let peak = w.savedPeak
-        // #983: score the SAVED workout with the wearer's measured resting HR, not the hardcoded
-        // default of 60. %HRR is (bpm - resting) / (max - resting), so the default moves every zone
-        // boundary — at 136 bpm with maxHR 190 it is the difference between zone 1 and zone 2. Today's
-        // Effort and the manual rescore (#972) already thread this, so the stored number used to
-        // disagree with its own re-score. Read once here, at save time; the live readout during the
-        // session is a transient running estimate and deliberately left alone.
-        let restingHR = repo.today?.restingHr.map(Double.init) ?? StrainScorer.defaultRestingHR
-        let strain = samples.count >= 2
-            ? StrainScorer.strain(samples, maxHR: Double(profile.hrMax),
-                                  restingHR: restingHR,
-                                  method: PuffinExperiment.effortMethod, sex: profile.sex) : nil
-        // Estimate calories from the captured HR window (same Keytel/Harris–Benedict model the
-        // auto-detector uses) so a manual session shows energy too, not just duration/strain. (#117)
+        // Use the rescore path so the strain fallback cannot become a measured RHR for Uth.
         let up = UserProfile(weightKg: profile.weightKg, heightCm: profile.heightCm,
                              age: Double(profile.age), sex: profile.sex)
-        let kcal = samples.count >= 2
-            // #983: same measured resting HR as the strain above, not nil. The calories model's
-            // active-vs-resting threshold sits at resting + 30% HRR, so the default silently shifts what
-            // counts as active — and #972 already threads it in the rescore path, so leaving it nil here
-            // meant a saved workout's kcal disagreed with its own re-score just as its Effort did.
-            ? Calories.estimateBoutCalories(samples, profile: up, hrmax: Double(profile.hrMax),
-                                            restingHR: restingHR).0
-            : 0
+        let scored = ManualWorkoutRescore.scored(windowSamples: samples, profile: up, hrMax: Double(profile.hrMax),
+            restingHR: w.restingHR ?? repo.today?.restingHr.map(Double.init), effortMethod: PuffinExperiment.effortMethod)
+        let avg = scored?.avgHr ?? samples.first?.bpm
+        let peak = w.savedPeak
         let startTs = Int(w.start.timeIntervalSince1970)
         let row = WorkoutRow(
             startTs: startTs, endTs: Int(end.timeIntervalSince1970),
             sport: w.sport, source: "manual", durationS: w.elapsed(at: end),
-            energyKcal: kcal > 0 ? kcal : nil, avgHr: avg, maxHr: peak, strain: strain,
+            energyKcal: scored?.kcal, avgHr: avg, maxHr: peak, strain: scored?.strain,
             // GPS distance rides the shared row so the Workouts list / detail show it like any other
             // distance workout; the polyline itself is persisted alongside in RouteStore (the shared
             // WorkoutRow has no route column on Apple). Only a real route sets distance , honest ",".
@@ -1123,6 +1107,7 @@ final class AppModel: ObservableObject {
         w.peakHr = max(w.peakHr, hr)
         w.avgHr = Int((Double(w.samples.map(\.bpm).reduce(0, +)) / Double(w.samples.count)).rounded())
         w.liveStrain = StrainScorer.strain(w.samples, maxHR: Double(profile.hrMax),
+                                              restingHR: w.restingHR ?? StrainScorer.defaultRestingHR,
                                               method: PuffinExperiment.effortMethod, sex: profile.sex) ?? 0
         activeWorkout = w
         // Re-snapshot the durable session so a kill keeps the latest accumulated HR window (#529).

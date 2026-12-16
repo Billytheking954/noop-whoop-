@@ -16,6 +16,14 @@ import org.junit.Test
  */
 class ChargeBaselinesTest {
 
+    @Test fun invalidImportCannotHideLocalNight() {
+        for (value in listOf(0.0, Double.NaN, 251.0, 5.0, 250.0)) {
+            val h = history(listOf(anchor to value), listOf(anchor to 45.0))
+            assertEquals(listOf(if (value == 5.0 || value == 250.0) value else 45.0), h.values)
+        }
+    }
+
+
     private val hrvCfg = Baselines.hrvCfg
     private val rhrCfg = Baselines.restingHRCfg
 
