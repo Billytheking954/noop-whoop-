@@ -7,7 +7,7 @@ enum BackfillTrigger {
     case connect       // a (re)connect / bond confirmation
     case foreground    // the app became active (scenePhase .active)
     case manual        // the user tapped "Sync now"
-    case strap         // an incoming strap EVENT packet (WHOOP's HighFreqSyncPrompt analog)
+    case strap         // a live event selected by shouldRequestSync(forLiveEvent:)
     case autoContinue  // #364: an immediate back-to-back continuation of a deep oldest-first backlog,
                        // fired right after a 60s idle-cap exit while still connected. Like .manual it
                        // bypasses the floor — the whole point is to NOT wait the 15-min periodic floor —
@@ -22,6 +22,19 @@ enum BackfillPolicy {
     static let eventFloorSeconds: TimeInterval = 90       // absorbs reconnect-flaps / event bursts
     static let emptyBackoffThreshold = 3                  // empties before the floor starts stretching
     static let maxEmptyBackoff: Double = 4                // cap → ~6-min event / 1-hr periodic floor
+
+    /// Only a sync prompt, a physical interaction or an alarm firing warrants an early pull.
+    /// Status reports (including uncatalogued pack updates) wait for the scheduled sync.
+    /// Match the complete schema name before the "(number)" suffix for both strap families.
+    static func shouldRequestSync(forLiveEvent event: String) -> Bool {
+        switch event.prefix(while: { $0 != "(" }) {
+        case "HIGH_FREQ_SYNC_PROMPT", "WRIST_ON", "WRIST_OFF", "DOUBLE_TAP",
+             "STRAP_DRIVEN_ALARM_EXECUTED", "APP_DRIVEN_ALARM_EXECUTED":
+            return true
+        default:
+            return false
+        }
+    }
 
     /// `emptyStreak` = consecutive COMPLETED offloads that banked no sensor records (EmptySyncTracker).
     /// Past the threshold the AUTOMATIC triggers (.periodic/.strap) stretch their floor — each further

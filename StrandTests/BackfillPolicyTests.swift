@@ -1,4 +1,5 @@
 import XCTest
+import WhoopProtocol
 #if os(iOS)
 @testable import NOOPiOS
 #else
@@ -10,6 +11,61 @@ import XCTest
 final class BackfillPolicyTests: XCTestCase {
     private let fe = BackfillPolicy.eventFloorSeconds      // 90
     private let fp = BackfillPolicy.periodicFloorSeconds   // 900
+
+    func testOnlyPromptsGesturesAndAlarmFiringsCanExpediteHistory() {
+        let schema = loadSchema()
+        // Both wrist edges, double tap, both alarm firings and HIGH_FREQ_SYNC_PROMPT.
+        let expedited: Set<Int> = [9, 10, 14, 57, 58, 96]
+        for number in 0...255 {
+            let event = schema.enumName("EventNumber", number)
+            XCTAssertEqual(BackfillPolicy.shouldRequestSync(forLiveEvent: event),
+                           expedited.contains(number), event)
+        }
+    }
+
+    @MainActor
+    func testLiveStatusUpdatesDoNotRequestHistoryOrConsumeTheNextPrompt() async {
+        for family in DeviceFamily.allCases {
+            let live = LiveState()
+            let router = FrameRouter(state: live)
+            router.family = family
+            var requests = 0
+            router.onSyncTrigger = { requests += 1 }
+
+            func event(_ number: UInt8) -> [UInt8] {
+                var payload = [UInt8](repeating: 0, count: 20)
+                if number == 3 {
+                    // BATTERY_LEVEL: 499 tenths of a percent, 3833 mV.
+                    payload[10...11] = [0xf3, 0x01]
+                    payload[14...15] = [0xf9, 0x0e]
+                }
+                switch family {
+                case .whoop4: return frameFromPayload(payload, type: 48, cmd: number)
+                case .whoop5: return puffinCommandFrame(cmd: number, seq: 0, payload: payload, type: 48)
+                }
+            }
+
+            router.handle(frame: event(3))
+            XCTAssertEqual(live.batteryPct, 49.9)
+            XCTAssertEqual(live.batteryMv, 3833)
+            router.handle(frame: event(63))
+            XCTAssertEqual(live.lastEvent, "EXTENDED_BATTERY_INFORMATION(63)")
+            router.handle(frame: event(7))
+            XCTAssertEqual(live.charging, true)
+            router.handle(frame: event(8))
+            XCTAssertEqual(live.charging, false)
+            router.handle(frame: event(23))
+            XCTAssertTrue(live.bonded)
+            XCTAssertEqual(requests, 0, "\(family) status events requested history")
+
+            var damaged = event(96)
+            damaged[damaged.count - 1] ^= 1
+            router.handle(frame: damaged)
+            XCTAssertEqual(requests, 0, "Rejected frames cannot request history")
+            router.handle(frame: event(96))
+            XCTAssertEqual(requests, 1, "\(family) sync prompt must still reach the rate limiter")
+        }
+    }
 
     func testFirstSyncAlwaysRuns() {
         XCTAssertTrue(BackfillPolicy.shouldRun(trigger: .periodic, now: 1000, lastBackfillAt: nil))

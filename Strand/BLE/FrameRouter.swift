@@ -8,14 +8,14 @@ import StrandAnalytics
 @MainActor
 public final class FrameRouter {
     private let state: LiveState
-    /// Called when the strap pushes an EVENT packet (WHOOP's strap-as-clock catch-up signal). The
-    /// BLEManager wires this to a rate-limited requestSync(.strap). nil in pure/unit contexts.
     /// #1193: the WHOOP 4.0 strap serial, decoded from the `GET_HELLO_HARVARD` (35) response. A 4.0 has
     /// no DIS serial, so this is its only stable identity — see `Whoop4HelloSerial`. Fires on every hello;
     /// the manager decides whether it is confirmed enough to adopt.
     var onStrapSerial: ((String) -> Void)?
 
+    /// BLEManager rate-limits eligible live events through requestSync(.strap).
     var onSyncTrigger: (() -> Void)?
+
     /// #1706: which strap this connection is talking to, so an alarm readback can be attributed to a
     /// device. Set per connection by BLEManager immediately AFTER `family`, whose didSet clears this —
     /// a path that sets the family and forgets the id then attributes nothing rather than carrying the
@@ -461,8 +461,10 @@ public final class FrameRouter {
                 if ev.hasPrefix("DOUBLE_TAP") {
                     dispatchDoubleTapOnce(eventTimestamp: parsed.parsed["event_timestamp"]?.intValue)
                 }
-                // Strap-pushed event = "I may have new data" → kick a (rate-limited) sync.
-                onSyncTrigger?()
+                // Filter only the history request. Status events still update live state below.
+                if BackfillPolicy.shouldRequestSync(forLiveEvent: ev) {
+                    onSyncTrigger?()
+                }
                 // Belt-and-suspenders: a BLE_BONDED event confirms the link is bonded.
                 // (BLEManager also sets bonded=true when the confirmed write succeeds.)
                 if ev.hasPrefix("BLE_BONDED") {

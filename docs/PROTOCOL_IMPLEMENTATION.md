@@ -336,9 +336,15 @@ identify every live sensor or ECG packet. See [sensor records](PROTOCOL_SENSORS.
 
 WHOOP 4 `EVENT` frames carry an `EventNumber` at `[6]` and a `u32` `event_timestamp` at `[8]`.
 For WHOOP 5/MG format 1 the corresponding offsets are `[10]` and `[12]`; other event
-types need their own layouts. See [sensor/event records](PROTOCOL_SENSORS.md). A
-strap-pushed event is WHOOP's "strap-as-clock" signal: NOOP treats any event as "I may have new
-data" and kicks a rate-limited sync (`FrameRouter.onSyncTrigger` → `requestSync(.strap)`).
+types need their own layouts. See [sensor/event records](PROTOCOL_SENSORS.md).
+
+On Apple platforms, `FrameRouter` requests a rate-limited history sync only for a live
+`HIGH_FREQ_SYNC_PROMPT`, wrist on/off, double tap or alarm execution. Battery, charging,
+connection and other status events still update live state where applicable. They do not
+start a transfer or postpone the periodic sync. Unknown events also wait for routine sync.
+The app log records the trigger on each started backfill session. A strap event timestamp
+alone cannot establish when the app received it or whether a transfer ran.
+
 Selected, frequently-used values (full table in `whoop_protocol.json`):
 
 | Value | Name | | Value | Name |
