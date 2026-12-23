@@ -95,4 +95,15 @@ final class AnalyticsEngineRefusedMainNightHrvTests: XCTestCase {
                            SleepStager.sessionAvgHRV(start: nightStart, end: nightEnd, rr: rr) == nil)
         }
     }
+
+    func testStreamingGateMatchesCoverageForUnsortedAndSparseWindows() {
+        let beats = [12, 9, 11, 12, 13, 10].map { RRInterval(ts: $0, rrMs: 900) }
+        for end in 9...13 {
+            let window = beats.filter { $0.ts >= 10 && $0.ts <= end }
+            let ratio = HRVAnalyzer.rrCoverage(tsSec: window.map { $0.ts }, rrMs: window.map { Double($0.rrMs) })
+            let verdict = HRVAnalyzer.classifyCoverage(coverage: ratio, collapsed: ratio)
+            XCTAssertEqual(SleepStager.sessionHrvOverCounted(start: 10, end: end, rr: beats),
+                           !HRVAnalyzer.successiveDiffIsTrustworthy(verdict))
+        }
+    }
 }

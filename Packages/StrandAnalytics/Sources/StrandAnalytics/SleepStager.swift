@@ -2978,10 +2978,16 @@ public enum SleepStager {
     /// night's missing HRV was refused rather than never measured, so the two cannot disagree about which
     /// nights were refused. Byte-parity twin of Kotlin `SleepStager.sessionHrvOverCounted`.
     static func sessionHrvOverCounted(start: Int, end: Int, rr: [RRInterval]) -> Bool {
-        let seg = rr.filter { $0.ts >= start && $0.ts <= end }
-        let segTs = seg.map { $0.ts }
-        let segMs = seg.map { Double($0.rrMs) }
-        let coverage = HRVAnalyzer.rrCoverage(tsSec: segTs, rrMs: segMs)
+        // A full night can contain 70k beats. Accumulate in input order without
+        // materializing a filtered night and two parallel arrays on each check.
+        var first = Int.max, last = Int.min
+        var totalMs = 0.0
+        for beat in rr where beat.ts >= start && beat.ts <= end {
+            first = min(first, beat.ts)
+            last = max(last, beat.ts)
+            totalMs += Double(beat.rrMs)
+        }
+        let coverage = HRVAnalyzer.rrCoverage(first: first, last: last, totalMs: totalMs)
         // `collapsed` is deliberately the SAME figure as `coverage`, which pins every over-count here to
         // crossSecondOverCount. That is not a claim about which kind it is. The collapsed figure exists only
         // to choose BETWEEN the two over-count verdicts, and this gate refuses both, so the real one would

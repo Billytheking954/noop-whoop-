@@ -600,9 +600,12 @@ public enum HRVAnalyzer {
     /// < 2 beats or a zero span. Byte-parity twin of Kotlin `HrvAnalyzer.rrCoverage`.
     public static func rrCoverage(tsSec: [Int], rrMs: [Double]) -> Double {
         guard tsSec.count >= 2, !rrMs.isEmpty, let lo = tsSec.min(), let hi = tsSec.max() else { return 0 }
-        let spanMs = Double(hi - lo) * 1000
-        guard spanMs > 0 else { return 0 }
-        return rrMs.reduce(0, +) / spanMs
+        return rrCoverage(first: lo, last: hi, totalMs: rrMs.reduce(0, +))
+    }
+
+    static func rrCoverage(first: Int, last: Int, totalMs: Double) -> Double {
+        guard last > first else { return 0 }
+        return totalMs / ((Double(last) - Double(first)) * 1000)
     }
 
     /// How many R-R rows are EXACT duplicates of another — same (ts, rrMs). Extra copies of one beat;
