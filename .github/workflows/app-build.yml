@@ -4,7 +4,7 @@ name: App build (iPhone)
 
 on:
   push:
-    branches: ['chat/travel-jetlag-compact-20261212']
+    branches: ['chat/travel-jetlag-compact-20261212', 'fix/strap-event-sync-filter']
   pull_request:
     branches: [main, work/sleep-consolidation]
     paths:
