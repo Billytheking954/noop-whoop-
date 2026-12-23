@@ -9,6 +9,15 @@ import WhoopStore
 /// been worn. Byte-identical twin: Kotlin `ChargeBaselinesTest` (same cases, same oracle literal).
 final class ChargeBaselinesTests: XCTestCase {
 
+    func testInvalidImportCannotHideLocalNight() {
+        for value in [0, Double.nan, 251, 5, 250] {
+            let history = ChargeBaselines.history(imported: [(Self.anchor, value)], own: [(Self.anchor, 45)],
+                anchorDay: Self.anchor, cfg: hrvCfg, baselineEpoch: 0)
+            XCTAssertEqual(history.values, [value == 5 || value == 250 ? value : 45])
+        }
+    }
+
+
     private let hrvCfg = Baselines.hrvCfg
     private let rhrCfg = Baselines.restingHRCfg
 

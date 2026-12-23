@@ -56,6 +56,13 @@ extension WhoopStore {
         guard !dailyMetrics.isEmpty else { return }
         try syncWrite { db in
             _ = try Self.upsertDailyMetrics(dailyMetrics, deviceId: deviceId, in: db)
+            // Rest is optional. A rescore that withholds it must also withdraw the old graph
+            // point, only for that computed owner and days actually replaced in this transaction.
+            let scored = Set(metricPoints.filter { $0.key == "sleep_performance" }.map(\.day))
+            for daily in dailyMetrics where !scored.contains(daily.day) && daily.day >= from && daily.day <= to {
+                try db.execute(sql: "DELETE FROM metricSeries WHERE deviceId = ? AND key = 'sleep_performance' AND day = ?",
+                               arguments: [deviceId, daily.day])
+            }
             for source in Set(replaceMetricSourceIds + [deviceId]) {
                 for key in replaceMetricKeys {
                     try db.execute(sql: "DELETE FROM metricSeries WHERE deviceId = ? AND key = ? AND day >= ? AND day <= ?",

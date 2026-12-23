@@ -90,13 +90,14 @@ extension AutoWorkoutDetector {
                 closeSpan()
             }
             previousSampleTs = sample.ts
+            // The first elevated sample can also be the first observation after expiry.
+            if let d = dipStart, sample.ts - d > maxDipS { closeSpan() }
             if sample.bpm >= floor {
                 if spanStart == nil { spanStart = sample.ts }
                 spanEnd = sample.ts
                 dipStart = nil
             } else if spanStart != nil {
                 if dipStart == nil { dipStart = sample.ts }
-                if let d = dipStart, sample.ts - d > maxDipS { closeSpan() }
             }
         }
         closeSpan()

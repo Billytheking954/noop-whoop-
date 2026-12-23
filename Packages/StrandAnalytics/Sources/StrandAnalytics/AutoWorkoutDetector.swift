@@ -184,6 +184,8 @@ public enum AutoWorkoutDetector {
                 closeSpan()
             }
             previousSampleTs = sample.ts
+            // The first elevated sample can also be the first observation after expiry.
+            if let d = dipStart, sample.ts - d > maxDipS { closeSpan() }
             if sample.bpm >= floor {
                 if spanStart == nil { spanStart = sample.ts }
                 spanEnd = sample.ts
@@ -192,7 +194,6 @@ public enum AutoWorkoutDetector {
                 // In a span: tolerate the dip until it runs longer than maxDipS. `dipStart` is the
                 // first sub-threshold sample of the current dip (set once, cleared on the next elevated).
                 if dipStart == nil { dipStart = sample.ts }
-                if let d = dipStart, sample.ts - d > maxDipS { closeSpan() }
             }
         }
         closeSpan()

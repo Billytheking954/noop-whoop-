@@ -533,8 +533,9 @@ public enum AnalyticsEngine {
                 // session reports what it measured, that clause is not merely redundant — an HR-only night
                 // that measured a resting HR but no HRV (no R-R banked) would take the short-circuit and
                 // skip the fill every other session gets. The rule is uniform: fill what is missing.
-                guard s.restingHR == nil || s.avgHRV == nil else { return s }
-                let rhr = s.restingHR ?? SleepStager.sessionRestingHR(start: s.start, end: s.end, hr: hr)
+                let validRHR = s.restingHR.flatMap { PrimarySessionRestingHR.defaultValidBpm.contains($0) ? $0 : nil }
+                guard validRHR == nil || s.avgHRV == nil else { return s }
+                let rhr = validRHR ?? SleepStager.sessionRestingHR(start: s.start, end: s.end, hr: hr)
                 let hrv = s.avgHRV ?? SleepStager.sessionAvgHRV(start: s.start, end: s.end, rr: rrSorted)
                 // `hrOnly` carried explicitly: unlike Kotlin's `copy`, this rebuilds the struct field by
                 // field, so a new flag is dropped by DEFAULT unless named here. #1884 removed the guard
@@ -694,19 +695,23 @@ public enum AnalyticsEngine {
         // mean. Choosing the session first preserves #2358's nap protection; a shorter nap must not
         // supply the daily RHR when the main night has no HR. #804's device-provided value still wins.
         let primarySession = physiologySessions.max(by: { ($0.end - $0.start) < ($1.end - $1.start) })
-        let providedPrimaryRHR = primarySession
-            .flatMap { p in providedSleep.first(where: { $0.start == p.start && $0.end == p.end })?.restingHR }
-        let restingHRDaily: Int? = providedPrimaryRHR ?? primarySession?.restingHR
-        // Daily avg HRV = in-bed-weighted mean of per-session avg HRV.
+        let restingHRDaily = primarySession?.restingHR
+        // Deep mode derives new values from raw beats even when the provider supplied an average.
+        // Apply #1118 to those beats before pooling. Never replace a refused night with a nap.
+        let deepRefused = deepHrvWindow ? physiologySessions.filter {
+            SleepStager.sessionHrvOverCounted(start: $0.start, end: $0.end, rr: rr)
+        } : []
         let avgHRVDaily: Double? = {
             if deepHrvWindow {
-                // #141: WHOOP-style HRV — pool RMSSD over DEEP-stage 5-min windows only (slow-wave sleep),
-                // instead of the whole-night mean. Reuses the SAME sessionHrvWindows the HRV trace is built
-                // from, so the displayed value equals the `deepOnly` figure the trace logs. rr sorted (RMSSD
-                // = successive diffs). nil when no deep sleep is detected (WHOOP-4.0 staging can be sparse) —
-                // the caller shows calibrating, never a fabricated number.
+                let mainRefused = mainGroup.contains { s in
+                    deepRefused.contains(s) || (!physiologySessions.contains(s)
+                        && SleepStager.sessionHrvOverCounted(start: s.start, end: s.end, rr: rr))
+                }
+                let eligible = physiologySessions.filter {
+                    !deepRefused.contains($0) && (!mainRefused || mainGroup.contains($0))
+                }
                 let rrSorted = rr.sortedByTsStable()
-                let deep = physiologySessions.flatMap { s in
+                let deep = eligible.flatMap { s in
                     SleepStager.sessionHrvWindows(start: s.start, end: s.end, rr: rrSorted, stages: s.stages)
                         .filter { $0.stage == "deep" }.compactMap { $0.rmssd }
                 }
@@ -797,10 +802,12 @@ public enum AnalyticsEngine {
             // every over-count to crossSecondOverCount internally to avoid a sort, so the specific label
             // would be a distinction it does not actually make.
             //
-            // NOT in deep-window mode. That branch re-derives from `sessionHrvWindows` and never reads
-            // `s.avgHRV`, so the gate plays no part in its nil and naming it would be a diagnostic
-            // asserting a cause it did not verify. `nDeep` on this same line already explains that case.
-            let refused = !deepHrvWindow && avgHRVDaily == nil && !withR.isEmpty
+            // The comparison means describe raw windows. Only attribute a deep refusal
+            // when an excluded session actually contained a measurable deep window.
+            let refused = deepHrvWindow ? avgHRVDaily == nil && deepRefused.contains { s in
+                SleepStager.sessionHrvWindows(start: s.start, end: s.end, rr: rrSorted, stages: s.stages)
+                    .contains { $0.stage == "deep" && $0.rmssd != nil }
+            } : avgHRVDaily == nil && !withR.isEmpty
                 && physiologySessions.contains { s in
                     SleepStager.sessionHrvWindows(start: s.start, end: s.end, rr: rrSorted, stages: [])
                         .contains { $0.rmssd != nil }
@@ -1002,12 +1009,12 @@ public enum AnalyticsEngine {
         // ── Assemble DailyMetric ──────────────────────────────────────────────
         let daily = DailyMetric(
             day: day,
-            totalSleepMin: matched.isEmpty ? nil : tstS / 60.0,
-            efficiency: matched.isEmpty ? nil : evidence.efficiency,
-            deepMin: matched.isEmpty ? nil : deepS / 60.0,
-            remMin: matched.isEmpty ? nil : remS / 60.0,
-            lightMin: matched.isEmpty ? nil : lightS / 60.0,
-            disturbances: matched.isEmpty ? nil : disturbances,
+            totalSleepMin: evidence.classifiedSeconds == 0 ? nil : tstS / 60.0,
+            efficiency: evidence.efficiency,
+            deepMin: evidence.classifiedSeconds == 0 ? nil : deepS / 60.0,
+            remMin: evidence.classifiedSeconds == 0 ? nil : remS / 60.0,
+            lightMin: evidence.classifiedSeconds == 0 ? nil : lightS / 60.0,
+            disturbances: evidence.classifiedSeconds == 0 ? nil : disturbances,
             restingHr: restingHRDaily,
             avgHrv: avgHRVDaily,
             recovery: recovery,

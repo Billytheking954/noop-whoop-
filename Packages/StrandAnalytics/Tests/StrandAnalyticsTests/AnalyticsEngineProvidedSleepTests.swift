@@ -8,6 +8,21 @@ import WhoopStore
 /// `analyzeDay` the ring's OWN persisted hypnogram via `providedSleep`. And the byte-identical default
 /// path (empty `providedSleep`) must be unchanged.
 final class AnalyticsEngineProvidedSleepTests: XCTestCase {
+
+    func testUnclassifiedNightIsUnavailable() {
+        let day = "2025-06-10"
+        let start = AnalyticsEngine.dayStartUtcSeconds(day) + 3600
+        let session = SleepSession(start: start, end: start + 3600, efficiency: 1,
+            stages: [StageSegment(start: start, end: start + 3600, stage: "unknown")],
+            restingHR: nil, avgHRV: nil)
+        let result = analyzeProvided(day: day, provided: [session])
+        XCTAssertNil(result.daily.totalSleepMin)
+        XCTAssertNil(result.daily.deepMin)
+        XCTAssertNil(result.daily.disturbances)
+        XCTAssertNil(result.daily.efficiency)
+        XCTAssertNil(result.restScore)
+    }
+
     private let profile = UserProfile(weightKg: 75, heightCm: 178, age: 30, sex: "male")
 
     /// Build a night [start, end) of hr (30 s) + rr (2 s, varied so RMSSD is computable) with NO gravity.

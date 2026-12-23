@@ -3428,7 +3428,7 @@ final class IntelligenceEngine: ObservableObject {
               r.editApplied else { return daily }
         let agg = r.sleep
         return daily.with(totalSleepMin: agg.totalSleepMin, efficiency: agg.efficiency,
-                          deepMin: agg.deepMin, remMin: agg.remMin, lightMin: agg.lightMin)
+                          deepMin: agg.deepMin, remMin: agg.remMin, lightMin: agg.lightMin, disturbances: agg.disturbances)
     }
 
     /// Re-derive the skin-temperature deviation (°C) for a night against the freshly-seeded personal
@@ -3597,7 +3597,7 @@ extension DailyMetric {
     /// Rebuild with substituted sleep-derived fields (a user-corrected wake window), leaving every
     /// non-sleep field untouched. Used by `sleepEditedDaily` so Rest/recovery score the edited sleep. (#318)
     func with(totalSleepMin tsm: Double?, efficiency eff: Double?,
-              deepMin dm: Double?, remMin rm: Double?, lightMin lm: Double?) -> DailyMetric {
+              deepMin dm: Double?, remMin rm: Double?, lightMin lm: Double?, disturbances: Int?) -> DailyMetric {
         DailyMetric(day: day, totalSleepMin: tsm, efficiency: eff, deepMin: dm, remMin: rm, lightMin: lm,
                     disturbances: disturbances, restingHr: restingHr, avgHrv: avgHrv, recovery: recovery,
                     strain: strain, exerciseCount: exerciseCount, spo2Pct: spo2Pct,

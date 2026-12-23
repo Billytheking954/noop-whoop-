@@ -10,6 +10,16 @@ import WhoopProtocol
 /// kept separate; gaps and saved workouts cannot produce duplicate prompts.
 final class AutoWorkoutDetectorTests: XCTestCase {
 
+    func testDipExpiresEvenWhenNextSampleIsElevated() {
+        for dip in [90, 91, 120, 121] {
+            var samples = stride(from: 0, through: 300, by: 30).map { (ts: $0, bpm: 120) }
+            samples += stride(from: 330, to: 330 + dip, by: 30).map { (ts: $0, bpm: 60) }
+            samples += stride(from: 330 + dip, through: 630 + dip, by: 30).map { (ts: $0, bpm: 120) }
+            XCTAssertEqual(AutoWorkoutDetector.detect(hr: samples, restingBpm: 60).count, dip == 90 ? 1 : 0)
+        }
+    }
+
+
     /// A flat 1 Hz HR block [start, start+durS) at `bpm`.
     private func block(_ start: Int, _ durS: Int, _ bpm: Int) -> [(ts: Int, bpm: Int)] {
         (0..<durS).map { (ts: start + $0, bpm: bpm) }

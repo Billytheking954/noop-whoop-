@@ -36,9 +36,14 @@ public enum SleepStageTotals {
             return m.inBed > 0 ? m : nil
         }
         if let dict = obj as? [String: Any] {                  // minute dict (imported)
-            func v(_ k: String) -> Double { (dict[k] as? NSNumber)?.doubleValue ?? 0 }
+            // NSNumber bridges JSON true to 1. Reject malformed present stage keys instead.
+            func v(_ k: String) -> Double {
+                guard let value = dict[k] else { return 0 }
+                guard let n = value as? NSNumber, String(cString: n.objCType) != "c" else { return .nan }
+                return n.doubleValue
+            }
             let m = Minutes(awake: v("awake"), light: v("light"), deep: v("deep"), rem: v("rem"))
-            return m.inBed > 0 && [m.awake, m.light, m.deep, m.rem].allSatisfy { $0.isFinite && $0 >= 0 } ? m : nil
+            return m.inBed.isFinite && m.inBed > 0 && [m.awake, m.light, m.deep, m.rem].allSatisfy { $0.isFinite && $0 >= 0 } ? m : nil
         }
         return nil
     }
@@ -77,6 +82,7 @@ public enum SleepStageTotals {
         public let totalSleepMin: Double
         public let efficiency: Double?
         public let deepMin: Double, remMin: Double, lightMin: Double
+        public let disturbances: Int?
     }
 
     public static func accountedDaily(start: Int, end: Int,
@@ -84,7 +90,8 @@ public enum SleepStageTotals {
         let accounting = SleepRecordAccounting(start: start, end: end, blocks: blocks)
         guard let m = accounting.minutes else { return nil }
         return DailySleep(totalSleepMin: m.asleep, efficiency: accounting.efficiency,
-                          deepMin: m.deep, remMin: m.rem, lightMin: m.light)
+                          deepMin: m.deep, remMin: m.rem, lightMin: m.light,
+                          disturbances: accounting.hasUntimedStages ? nil : accounting.evidence?.wakeBouts.count)
     }
 
     public static func dailyAggregate(_ stagesJSONs: [String?]) -> DailySleep? {
@@ -118,7 +125,7 @@ public enum SleepStageTotals {
         }
         guard any, total.inBed > 0 else { return nil }
         return DailySleep(totalSleepMin: total.asleep, efficiency: interFragmentAwakeSeconds > 0 ? nil : total.asleep / total.inBed,
-                          deepMin: total.deep, remMin: total.rem, lightMin: total.light)
+                          deepMin: total.deep, remMin: total.rem, lightMin: total.light, disturbances: nil)
     }
 
     /// Legacy name for elapsed gaps between fragments. This duration alone is not evidence of wake.

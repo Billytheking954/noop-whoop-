@@ -375,8 +375,7 @@ public enum DaytimeStress {
             // Fold all three axes into one quant so two different gravity streams cannot share a key
             // (same hr/rr with different motion must NOT reuse a cached result).
             gravity: StreamFingerprint.of(gravity, ts: { $0.ts }, quant: {
-                Int(($0.x * 128).rounded()) &+ Int(($0.y * 128).rounded()) &* 257
-                    &+ Int(($0.z * 128).rounded()) &* 66_049
+                StreamFingerprint.gravityQuant(x: $0.x, y: $0.y, z: $0.z)
             }),
             // The flag is part of the KEY, not just the call. Without it a screen read (false)
             // would seed the cache with a hourly-only result and the next widget read (true) would be
