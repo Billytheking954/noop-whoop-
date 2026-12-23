@@ -1,4 +1,7 @@
 import XCTest
+#if os(iOS)
+@testable import NOOPiOS
+#endif
 
 /// Swift twin of the Kotlin `HrTraceTest` (#1957).
 ///
@@ -143,6 +146,25 @@ final class HrTraceTests: XCTestCase {
 
     /// Twin of the Kotlin `HrDisplay`. Without it the card contradicted itself once the trace began
     /// pruning: an empty chart under a confident number, from a reading hours old.
+    func testPruningCannotReviveAnExpiredHeadline() {
+        let now = Date(timeIntervalSince1970: 100_000)
+        let old = HrPoint(ts: 100_000 - HrTrace.windowSec - 60, bpm: 80)
+        let snap = WidgetSnapshot(recovery: nil, bpm: 80, batteryPct: nil, bonded: true,
+                                  updated: now, hrSeries: [old])
+        XCTAssertTrue(HrTrace.prune([old], nowSec: 100_000).isEmpty)
+        XCTAssertNil(snap.displayedHeartRate(at: now).bpm)
+    }
+
+    func testClockRollbackAcceptsReplacementReading() {
+        let now = Date(timeIntervalSince1970: 600)
+        let future = HrPoint(ts: 1200, bpm: 80)
+        let snap = WidgetSnapshot(recovery: nil, bpm: 80, batteryPct: nil, bonded: true,
+                                  updated: now, hrSeries: [future])
+        XCTAssertNil(snap.displayedHeartRate(at: now).bpm)
+        XCTAssertTrue(WidgetSnapshot.traceNeedsPoint(previous: snap, bpm: 80, now: now))
+        XCTAssertEqual(HrTrace.append([future], ts: 600, bpm: 80), [HrPoint(ts: 600, bpm: 80)])
+    }
+
     func testAFreshReadingIsShownAndNotDimmed() {
         let now = Date(timeIntervalSince1970: 1_000_000)
         let r = HrDisplay.resolve(bpm: 70, newestPointTs: Int64(now.timeIntervalSince1970) - 30, now: now)

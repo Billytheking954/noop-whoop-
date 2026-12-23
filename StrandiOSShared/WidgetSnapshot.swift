@@ -9,6 +9,14 @@ public struct WidgetSnapshot: Codable, Equatable {
     public var batteryPct: Int?
     public var bonded: Bool
     public var updated: Date
+
+    /// Measure age before chart pruning erases the last observation. Only legacy
+    /// snapshots without a trace need the publication timestamp as a fallback.
+    public func displayedHeartRate(at date: Date) -> (bpm: Int?, stale: Bool) {
+        HrDisplay.resolve(bpm: bpm, newestPointTs: hrSeries?.last?.ts ?? Int64(updated.timeIntervalSince1970),
+                          now: date)
+    }
+
     // Richer glance fields (#446). All OPTIONAL with nil defaults so a snapshot written by an OLDER app
     // build (which never encoded these keys) still decodes — Codable fills a missing optional with nil.
     public var effort: Int?      // Effort / strain on NOOP's 0–100 axis (ring fill is always this / 100)
@@ -201,7 +209,7 @@ public struct WidgetSnapshot: Codable, Equatable {
     static func traceNeedsPoint(previous: WidgetSnapshot?, bpm: Int?, now: Date) -> Bool {
         guard let bpm, bpm > 0 else { return false }
         guard let last = previous?.hrSeries?.last else { return true }
-        return Int64(now.timeIntervalSince1970) / HrTrace.bucketSec > last.ts / HrTrace.bucketSec
+        return Int64(now.timeIntervalSince1970) / HrTrace.bucketSec != last.ts / HrTrace.bucketSec
     }
 
     /// Whether publishing `next` would change anything the widget actually renders. `updated` is

@@ -56,8 +56,10 @@ enum BackfillPolicy {
     static func shouldRun(trigger: BackfillTrigger, now: TimeInterval,
                           lastBackfillAt: TimeInterval?, emptyStreak: Int = 0,
                           clockUntrusted: Bool = false) -> Bool {
-        guard let last = lastBackfillAt else { return true }
-        let elapsed = now - last
+        // A wall-clock correction can invalidate the persisted floor. A successful
+        // start records the corrected time. Keep the independent strap RTC veto.
+        let elapsed = lastBackfillAt.map { $0.isFinite && $0 <= now ? now - $0 : .infinity }
+            ?? TimeInterval.infinity
         let backoff: Double = emptyStreak >= emptyBackoffThreshold
             ? min(pow(2.0, Double(emptyStreak - emptyBackoffThreshold + 1)), maxEmptyBackoff)
             : 1.0

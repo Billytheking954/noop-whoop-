@@ -67,6 +67,17 @@ final class BackfillPolicyTests: XCTestCase {
         }
     }
 
+    func testClockCorrectionDoesNotBlockHistoryOrBypassStrapClockVeto() {
+        for trigger in [BackfillTrigger.periodic, .strap, .foreground, .connect] {
+            XCTAssertTrue(BackfillPolicy.shouldRun(trigger: trigger, now: 100, lastBackfillAt: 3600))
+            XCTAssertFalse(BackfillPolicy.shouldRun(trigger: trigger, now: 101, lastBackfillAt: 100))
+        }
+        for last in [nil, 3600, Double.nan] {
+            XCTAssertFalse(BackfillPolicy.shouldRun(trigger: .periodic, now: 100,
+                                                    lastBackfillAt: last, clockUntrusted: true))
+        }
+    }
+
     func testFirstSyncAlwaysRuns() {
         XCTAssertTrue(BackfillPolicy.shouldRun(trigger: .periodic, now: 1000, lastBackfillAt: nil))
         XCTAssertTrue(BackfillPolicy.shouldRun(trigger: .strap, now: 1000, lastBackfillAt: nil))

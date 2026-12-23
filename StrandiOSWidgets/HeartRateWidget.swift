@@ -110,7 +110,7 @@ struct HeartRateWidgetView: View {
     /// Age-checked, so an hours-old reading is not printed as current. Without this the prune above made
     /// the card incoherent: the trace emptied while the headline kept its confident number.
     private var shown: (bpm: Int?, stale: Bool) {
-        HrDisplay.resolve(bpm: entry.snap?.bpm, newestPointTs: series.last?.ts, now: entry.date)
+        entry.snap?.displayedHeartRate(at: entry.date) ?? (nil, false)
     }
     /// The palette's HR zone-5 token, which resolves to exactly the hexes the Android widget carries as
     /// a local mirror (#C84E1E / #E0662F) — so the two widgets are the same colour rather than two

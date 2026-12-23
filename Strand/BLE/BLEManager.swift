@@ -4958,7 +4958,7 @@ public final class BLEManager: NSObject, ObservableObject {
                                        // what stops the 15-min poll spinning on a caught-up strap.
                                        emptyStreak: max(emptySyncTracker.consecutiveEmptySyncs, consecutiveEmptyOffloads),
                                        clockUntrusted: clockUntrusted) else {
-            log("Backfill: \(trigger) skipped (rate-limited; last \(last.map { Int(now - $0) } ?? -1)s ago)")
+            log("Backfill: \(trigger) skipped (rate-limited; last \(last.flatMap { Int(exactly: (now - $0).rounded(.towardZero)) } ?? -1)s ago)")
             return
         }
         if beginBackfill() {

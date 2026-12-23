@@ -70,7 +70,7 @@ public enum HrTrace {
     /// Drop anything older than the window, then anything beyond the cap (oldest first).
     public static func prune(_ series: [HrPoint], nowSec: Int64) -> [HrPoint] {
         let floor = nowSec - windowSec
-        let kept = series.filter { $0.ts >= floor }.sorted { $0.ts < $1.ts }
+        let kept = series.filter { $0.ts >= floor && $0.ts <= nowSec }.sorted { $0.ts < $1.ts }
         guard kept.count > maxPoints else { return kept }
         return Array(kept.suffix(maxPoints))
     }
@@ -202,7 +202,7 @@ public enum HrDisplay {
         // empty series, and dropping the number there would blank a widget that just started working.
         guard let newestPointTs else { return (bpm, false) }
         let age = now.timeIntervalSince1970 - TimeInterval(newestPointTs)
-        if age > staleCap { return (nil, false) }
+        if age < 0 || age > staleCap { return (nil, false) }
         return (bpm, age > liveWindow)
     }
 }

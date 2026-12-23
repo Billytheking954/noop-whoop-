@@ -249,6 +249,7 @@ targets:
       - StrandTests/RepositoryRefreshFailureTests.swift
       - StrandTests/ActiveWorkoutPersistenceTests.swift
       - StrandTests/WidgetSnapshotTests.swift
+      - StrandTests/HrTraceTests.swift
       - StrandTests/SleepImportedTimelineTests.swift
       - StrandTests/SleepDeleteUndoSafetyTests.swift
       - StrandTests/SleepV3SnapshotTests.swift
