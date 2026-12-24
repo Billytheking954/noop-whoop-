@@ -537,7 +537,10 @@ object AnalyticsEngine {
             val m = SleepStager.hypnogramMetrics(s)
             val inBed = (s.end - s.start).toDouble()
             inBedS += inBed                       // each fragment's own in-bed span (the gap is added below)
-            effWeighted += s.efficiency * inBed   // in-bed-weighted efficiency across the group
+            // A malformed provider fraction would make Rest round NaN. Fall back to
+            // measured asleep seconds for that fragment, preserving valid provider data.
+            effWeighted += if (s.efficiency in 0.0..1.0) s.efficiency * inBed
+                           else m.tstS.coerceIn(0.0, maxOf(0.0, inBed))
             spanS += inBed
             for (seg in s.stages) if (seg.end > seg.start) coveredS += (seg.end - seg.start).toDouble()
             deepS += m.deepMin * 60.0

@@ -59,6 +59,7 @@ class AnalyticsEngineRefusedMainNightHrvTest {
                 rr = overCountedRR(nightStart, nightEnd), profile = profile,
                 providedSleep = listOf(night), deepHrvWindow = deep)
             assertNull(result.daily.avgHrv)
+            assertEquals(1.0, result.daily.efficiency!!, 1e-9)
         }
     }
 
