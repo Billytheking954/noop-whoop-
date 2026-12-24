@@ -464,10 +464,11 @@ object AnalyticsEngine {
                 // session reports what it measured, that clause is not merely redundant — an HR-only night
                 // that measured a resting HR but no HRV (no R-R banked) would take the short-circuit and
                 // skip the fill every other session gets. The rule is uniform: fill what is missing.
-                if (s.restingHR != null && s.avgHRV != null) s
+                val validHRV = s.avgHRV?.takeIf { it.isFinite() && it >= 0.0 }
+                if (s.restingHR != null && validHRV != null) s
                 else s.copy(
                     restingHR = s.restingHR ?: SleepStager.sessionRestingHR(s.start, s.end, hr),
-                    avgHRV = s.avgHRV ?: SleepStager.sessionAvgHRV(s.start, s.end, rrSorted),
+                    avgHRV = validHRV ?: SleepStager.sessionAvgHRV(s.start, s.end, rrSorted),
                 )
             }
             val keptDetected = refinedSessions.filter { d ->
@@ -592,15 +593,23 @@ object AnalyticsEngine {
         val providedPrimaryRHR = primarySession
             ?.let { p -> providedSleep.firstOrNull { it.start == p.start && it.end == p.end }?.restingHR }
         val restingHRDaily: Int? = providedPrimaryRHR ?: primarySession?.restingHR
-        // Daily avg HRV = in-bed-weighted mean of per-session avg HRV.
+        val deepRefused = if (deepHrvWindow) physiologySessions.filter {
+            SleepStager.sessionHrvOverCounted(it.start, it.end, rr)
+        } else emptyList()
         val avgHRVDaily: Double? = if (deepHrvWindow) {
-            // #141: WHOOP-style HRV — pool RMSSD over DEEP-stage 5-min windows only (slow-wave sleep),
-            // instead of the whole-night mean below. Reuses the SAME sessionHrvWindows the HRV trace is
-            // built from, so the displayed value equals the `deepOnly` figure the trace logs. rr is sorted
-            // (RMSSD = successive diffs). null when the night has no detected deep sleep (WHOOP-4.0 staging
-            // can be sparse) — the caller then shows calibrating, never a fabricated number.
+            // Match the Swift gate by session bounds, independent of provider metadata.
+            val includes = { sessions: List<DetectedSleep>, window: DetectedSleep ->
+                sessions.any { it.start == window.start && it.end == window.end }
+            }
+            val mainRefused = mainGroup.any { s ->
+                includes(deepRefused, s) || (!includes(physiologySessions, s) &&
+                    SleepStager.sessionHrvOverCounted(s.start, s.end, rr))
+            }
+            val eligible = physiologySessions.filter {
+                !includes(deepRefused, it) && (!mainRefused || includes(mainGroup, it))
+            }
             val rrSorted = rr.sortedBy { it.ts }
-            val deep = physiologySessions.flatMap { s ->
+            val deep = eligible.flatMap { s ->
                 SleepStager.sessionHrvWindows(s.start, s.end, rrSorted, s.stages)
                     .filter { it.stage == "deep" }.mapNotNull { it.rmssd }
             }
@@ -692,10 +701,12 @@ object AnalyticsEngine {
             // function pins every over-count to CROSS_SECOND internally to avoid a sort, so the specific
             // label would be a distinction it does not actually make.
             //
-            // NOT in deep-window mode. That branch re-derives from `sessionHrvWindows` and never reads
-            // `s.avgHRV`, so the gate plays no part in its nil and naming it would be a diagnostic
-            // asserting a cause it did not verify. `nDeep` on this same line already explains that case.
-            val refused = !deepHrvWindow && avgHRVDaily == null && withR.isNotEmpty() &&
+            val refused = if (deepHrvWindow) {
+                avgHRVDaily == null && deepRefused.any { s ->
+                    SleepStager.sessionHrvWindows(s.start, s.end, rrSorted, s.stages)
+                        .any { it.stage == "deep" && it.rmssd != null }
+                }
+            } else avgHRVDaily == null && withR.isNotEmpty() &&
                 physiologySessions.any { s ->
                     SleepStager.sessionHrvWindows(s.start, s.end, rrSorted, emptyList())
                         .any { it.rmssd != null } &&

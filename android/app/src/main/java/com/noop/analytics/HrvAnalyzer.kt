@@ -568,9 +568,13 @@ object HrvAnalyzer {
         if (tsSec.size < 2 || rrMs.isEmpty()) return 0.0
         val hi = tsSec.maxOrNull() ?: return 0.0
         val lo = tsSec.minOrNull() ?: return 0.0
-        val spanMs = (hi - lo) * 1000.0
-        if (spanMs <= 0.0) return 0.0
-        return rrMs.sum() / spanMs
+        return rrCoverageFromTotals(lo, hi, rrMs.sum())
+    }
+
+    /** Byte-parity twin of Swift `HRVAnalyzer.rrCoverageFromTotals`. */
+    internal fun rrCoverageFromTotals(first: Long, last: Long, totalMs: Double): Double {
+        if (last <= first) return 0.0
+        return totalMs / ((last.toDouble() - first.toDouble()) * 1000.0)
     }
 
     /** #257: how many R-R rows are EXACT duplicates of another — same (ts, rrMs). Extra copies of one

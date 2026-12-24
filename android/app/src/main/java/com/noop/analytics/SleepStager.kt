@@ -3308,10 +3308,16 @@ object SleepStager {
      * refused. Byte-parity twin of Swift `SleepStager.sessionHrvOverCounted`.
      */
     internal fun sessionHrvOverCounted(start: Long, end: Long, rr: List<RrInterval>): Boolean {
-        val seg = rr.filter { it.ts in start..end }
-        val segTs = seg.map { it.ts }
-        val segMs = seg.map { it.rrMs.toDouble() }
-        val coverage = HrvAnalyzer.rrCoverage(segTs, segMs)
+        var first = Long.MAX_VALUE
+        var last = Long.MIN_VALUE
+        var totalMs = 0.0
+        for (beat in rr) {
+            if (beat.ts !in start..end) continue
+            first = minOf(first, beat.ts)
+            last = maxOf(last, beat.ts)
+            totalMs += beat.rrMs
+        }
+        val coverage = HrvAnalyzer.rrCoverageFromTotals(first, last, totalMs)
         // `collapsed` is deliberately the SAME figure as `coverage`, which pins every over-count here to
         // CROSS_SECOND. That is not a claim about which kind it is. The collapsed figure exists only to
         // choose BETWEEN the two over-count verdicts, and this gate refuses both, so the real one would

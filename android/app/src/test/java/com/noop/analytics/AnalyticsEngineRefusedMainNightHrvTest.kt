@@ -51,6 +51,27 @@ class AnalyticsEngineRefusedMainNightHrvTest {
         rr = nightRR + cleanRR(napStart, napEnd, swing = 30), profile = profile, providedSleep = sessions(),
     )
 
+    @Test fun invalidProviderMetadataCannotBypassBeatRefusal() {
+        val night = DetectedSleep(nightStart, nightEnd, Double.NaN,
+            listOf(StageSegment(nightStart, nightEnd, "deep")), restingHR = 55, avgHRV = Double.NaN)
+        for (deep in listOf(false, true)) {
+            val result = AnalyticsEngine.analyzeDay(day = day, hr = emptyList(),
+                rr = overCountedRR(nightStart, nightEnd), profile = profile,
+                providedSleep = listOf(night), deepHrvWindow = deep)
+            assertNull(result.daily.avgHrv)
+        }
+    }
+
+    @Test fun deepWindowsRejectOvercountAndNapSubstitution() {
+        val deep = sessions().map { it.copy(efficiency = 1.0, avgHRV = 55.0,
+            stages = listOf(StageSegment(it.start, it.end, "deep"))) }
+        fun score(rr: List<RrInterval>) = AnalyticsEngine.analyzeDay(day = day, hr = hr(nightStart, nightEnd),
+            rr = rr + cleanRR(napStart, napEnd, 30), profile = profile,
+            providedSleep = deep, deepHrvWindow = true).daily.avgHrv
+        assertNull(score(overCountedRR(nightStart, nightEnd)))
+        assertEquals(41.25, score(cleanRR(nightStart, nightEnd, 20))!!, 1e-9)
+    }
+
     @Test fun aRefusedMainNightIsNotReplacedByTheNap() {
         val night = overCountedRR(nightStart, nightEnd)
         assertTrue("precondition: the gate refuses this night",

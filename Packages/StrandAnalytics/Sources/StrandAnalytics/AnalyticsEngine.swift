@@ -706,7 +706,7 @@ public enum AnalyticsEngine {
             if deepHrvWindow {
                 // Identify windows by bounds as in whole-night mode. NaN in unrelated
                 // provider metadata makes even a session compared with itself unequal.
-                func includes(_ sessions: [SleepSession], _ window: SleepSession) -> Bool {
+                let includes: ([SleepSession], SleepSession) -> Bool = { sessions, window in
                     sessions.contains { $0.start == window.start && $0.end == window.end }
                 }
                 let mainRefused = mainGroup.contains { s in

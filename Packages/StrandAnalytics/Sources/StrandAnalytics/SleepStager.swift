@@ -2987,7 +2987,7 @@ public enum SleepStager {
             last = max(last, beat.ts)
             totalMs += Double(beat.rrMs)
         }
-        let coverage = HRVAnalyzer.rrCoverage(first: first, last: last, totalMs: totalMs)
+        let coverage = HRVAnalyzer.rrCoverageFromTotals(first: first, last: last, totalMs: totalMs)
         // `collapsed` is deliberately the SAME figure as `coverage`, which pins every over-count here to
         // crossSecondOverCount. That is not a claim about which kind it is. The collapsed figure exists only
         // to choose BETWEEN the two over-count verdicts, and this gate refuses both, so the real one would
