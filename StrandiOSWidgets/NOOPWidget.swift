@@ -40,6 +40,7 @@ struct NOOPWidgetView: View {
     let entry: NOOPEntry
 
     private var snap: WidgetSnapshot { entry.snapshot }
+    private var shownBpm: Int? { snap.displayedHeartRate(at: entry.date).bpm }
 
     var body: some View {
         switch family {
@@ -83,7 +84,7 @@ struct NOOPWidgetView: View {
     private var inlineText: String {
         var parts: [String] = []
         if let r = snap.recovery { parts.append("Charge \(r)%") }
-        if let b = snap.bpm { parts.append("\(b) bpm") }
+        if let b = shownBpm { parts.append("\(b) bpm") }
         return parts.isEmpty ? "NOOP" : parts.joined(separator: " · ")
     }
 
@@ -106,7 +107,7 @@ struct NOOPWidgetView: View {
         // the only reason to add it — squeezed underneath. The title is gone and the heart-rate line is
         // now conditional, so with no live HR the scores get the entire area.
         VStack(spacing: 2) {
-            if let bpm = snap.bpm {
+            if let bpm = shownBpm {
                 Text("\(bpm) bpm")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -215,9 +216,9 @@ struct NOOPWidgetView: View {
                 statCell("Rest HR", value: snap.restingHr.map { "\($0)" }, unit: "bpm",
                          name: "Resting heart rate",
                          spoken: snap.restingHr.map { "\($0) beats per minute" })
-                statCell("HR", value: snap.bpm.map { "\($0)" }, unit: "bpm",
+                statCell("HR", value: shownBpm.map { "\($0)" }, unit: "bpm",
                          name: "Heart rate",
-                         spoken: snap.bpm.map { "\($0) beats per minute" })
+                         spoken: shownBpm.map { "\($0) beats per minute" })
                 statCell("Battery", value: snap.batteryPct.map { "\($0)%" },
                          name: "Strap battery",
                          spoken: snap.batteryPct.map { "\($0) percent" })
@@ -295,8 +296,8 @@ struct NOOPWidgetView: View {
     /// entire problem: nothing here carries a text label, so the glyph is the only thing naming a number.
     private func vitalsFooter(compact: Bool) -> some View {
         HStack {
-            vital(symbol: "heart.fill", text: snap.bpm.map(String.init),
-                  name: "Heart rate", spoken: snap.bpm.map { "\($0) beats per minute" })
+            vital(symbol: "heart.fill", text: shownBpm.map(String.init),
+                  name: "Heart rate", spoken: shownBpm.map { "\($0) beats per minute" })
             Spacer()
             if !compact, let hrv = snap.hrv {
                 vital(symbol: "waveform.path.ecg", text: "\(hrv)",

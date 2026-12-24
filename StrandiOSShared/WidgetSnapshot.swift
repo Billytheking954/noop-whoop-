@@ -13,8 +13,9 @@ public struct WidgetSnapshot: Codable, Equatable {
     /// Measure age before chart pruning erases the last observation. Only legacy
     /// snapshots without a trace need the publication timestamp as a fallback.
     public func displayedHeartRate(at date: Date) -> (bpm: Int?, stale: Bool) {
-        HrDisplay.resolve(bpm: bpm, newestPointTs: hrSeries?.last?.ts ?? Int64(updated.timeIntervalSince1970),
-                          now: date)
+        let timestamp = hrSeries?.last?.ts ?? Int64(exactly: updated.timeIntervalSince1970.rounded(.down))
+        guard let timestamp else { return (nil, false) }
+        return HrDisplay.resolve(bpm: bpm, newestPointTs: timestamp, now: date)
     }
 
     // Richer glance fields (#446). All OPTIONAL with nil defaults so a snapshot written by an OLDER app

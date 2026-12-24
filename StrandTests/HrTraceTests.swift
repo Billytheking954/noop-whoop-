@@ -155,6 +155,15 @@ final class HrTraceTests: XCTestCase {
         XCTAssertNil(snap.displayedHeartRate(at: now).bpm)
     }
 
+    func testLegacySnapshotUsesPublicationAgeAndRejectsInvalidDates() {
+        let now = Date(timeIntervalSince1970: 100_000)
+        var snap = WidgetSnapshot(recovery: nil, bpm: 75, batteryPct: nil, bonded: true, updated: now)
+        XCTAssertEqual(snap.displayedHeartRate(at: now).bpm, 75)
+        XCTAssertNil(snap.displayedHeartRate(at: now.addingTimeInterval(HrDisplay.staleCap + 1)).bpm)
+        snap.updated = Date(timeIntervalSince1970: 1e25)
+        XCTAssertNil(snap.displayedHeartRate(at: now).bpm)
+    }
+
     func testClockRollbackAcceptsReplacementReading() {
         let now = Date(timeIntervalSince1970: 600)
         let future = HrPoint(ts: 1200, bpm: 80)

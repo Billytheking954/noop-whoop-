@@ -121,7 +121,7 @@ final class AppModel: ObservableObject {
         /// Defaults to the catalogue default ("Other") when started without a pick. (#519)
         var sport: String = WorkoutCatalog.defaultSportName
         var samples: [HRSample] = []
-        // In-memory only. Read once at start or restore, never on each heart beat.
+        // Keep the measured baseline stable across relaunches and day changes.
         var restingHR: Double?
         var liveStrain: Double = 0
         var avgHr: Int = 0
@@ -905,7 +905,8 @@ final class AppModel: ObservableObject {
                 peakHr: w.peakHr,
                 liveStrain: w.liveStrain,
                 pausedAtSec: w.pausedAt.map { Int($0.timeIntervalSince1970) },
-                pausedDurationSec: Int(w.pausedDuration)))
+                pausedDurationSec: Int(w.pausedDuration),
+                restingHR: w.restingHR))
     }
 
     /// If a manual workout was in flight when iOS killed the app, rebuild `activeWorkout` from the durable
@@ -923,7 +924,7 @@ final class AppModel: ObservableObject {
         }
         var w = ActiveWorkout(start: Date(timeIntervalSince1970: TimeInterval(snap.startSec)),
                               sport: snap.sport)
-        w.restingHR = repo.today?.restingHr.map(Double.init)
+        w.restingHR = snap.restingHR ?? repo.today?.restingHr.map(Double.init)
         w.samples = snap.samples
         w.avgHr = snap.avgHr
         w.peakHr = snap.peakHr
@@ -1105,7 +1106,7 @@ final class AppModel: ObservableObject {
             return
         }
         w.peakHr = max(w.peakHr, hr)
-        w.avgHr = Int((Double(w.samples.map(\.bpm).reduce(0, +)) / Double(w.samples.count)).rounded())
+        w.avgHr = Int((Double(w.samples.reduce(0) { $0 + $1.bpm }) / Double(w.samples.count)).rounded())
         w.liveStrain = StrainScorer.strain(w.samples, maxHR: Double(profile.hrMax),
                                               restingHR: w.restingHR ?? StrainScorer.defaultRestingHR,
                                               method: PuffinExperiment.effortMethod, sex: profile.sex) ?? 0

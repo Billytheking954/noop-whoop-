@@ -534,9 +534,10 @@ public enum AnalyticsEngine {
                 // that measured a resting HR but no HRV (no R-R banked) would take the short-circuit and
                 // skip the fill every other session gets. The rule is uniform: fill what is missing.
                 let validRHR = s.restingHR.flatMap { PrimarySessionRestingHR.defaultValidBpm.contains($0) ? $0 : nil }
-                guard validRHR == nil || s.avgHRV == nil else { return s }
+                let validHRV = s.avgHRV.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+                guard validRHR == nil || validHRV == nil else { return s }
                 let rhr = validRHR ?? SleepStager.sessionRestingHR(start: s.start, end: s.end, hr: hr)
-                let hrv = s.avgHRV ?? SleepStager.sessionAvgHRV(start: s.start, end: s.end, rr: rrSorted)
+                let hrv = validHRV ?? SleepStager.sessionAvgHRV(start: s.start, end: s.end, rr: rrSorted)
                 // `hrOnly` carried explicitly: unlike Kotlin's `copy`, this rebuilds the struct field by
                 // field, so a new flag is dropped by DEFAULT unless named here. #1884 removed the guard
                 // that used to keep HR-only nights away from this line, so this is now the only thing
@@ -703,12 +704,17 @@ public enum AnalyticsEngine {
         } : []
         let avgHRVDaily: Double? = {
             if deepHrvWindow {
+                // Identify windows by bounds as in whole-night mode. NaN in unrelated
+                // provider metadata makes even a session compared with itself unequal.
+                func includes(_ sessions: [SleepSession], _ window: SleepSession) -> Bool {
+                    sessions.contains { $0.start == window.start && $0.end == window.end }
+                }
                 let mainRefused = mainGroup.contains { s in
-                    deepRefused.contains(s) || (!physiologySessions.contains(s)
+                    includes(deepRefused, s) || (!includes(physiologySessions, s)
                         && SleepStager.sessionHrvOverCounted(start: s.start, end: s.end, rr: rr))
                 }
                 let eligible = physiologySessions.filter {
-                    !deepRefused.contains($0) && (!mainRefused || mainGroup.contains($0))
+                    !includes(deepRefused, $0) && (!mainRefused || includes(mainGroup, $0))
                 }
                 let rrSorted = rr.sortedByTsStable()
                 let deep = eligible.flatMap { s in

@@ -45,6 +45,16 @@ final class ActiveWorkoutPersistenceTests: XCTestCase {
         XCTAssertEqual(decoded, original)
     }
 
+    func testWorkoutBaselineSurvivesRestoreAndLegacySnapshotsDecode() throws {
+        var session = snapshot()
+        for value: Double? in [nil, 48, 0, 400] {
+            session.restingHR = value
+            let restored = try XCTUnwrap(ActiveWorkoutPersistence.decode(ActiveWorkoutPersistence.encode(session)))
+            XCTAssertEqual(restored.restingHR, value == 48 ? 48 : nil)
+            XCTAssertEqual(restored.samples, session.samples)
+        }
+    }
+
     func testRoundTripWithNoSamples() {
         // A session that started but hasn't captured a sample yet (strap not streaming) must still
         // persist + rehydrate — otherwise a kill right after Start loses the start time.

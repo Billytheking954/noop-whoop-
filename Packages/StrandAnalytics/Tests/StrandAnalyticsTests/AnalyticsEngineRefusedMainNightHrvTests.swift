@@ -25,6 +25,17 @@ final class AnalyticsEngineRefusedMainNightHrvTests: XCTestCase {
         XCTAssertEqual(score(cleanRR(nightStart, nightEnd, swing: 20)) ?? -1, 41.25, accuracy: 1e-9)
     }
 
+    func testInvalidProviderMetadataCannotBypassBeatRefusal() {
+        let night = SleepSession(start: nightStart, end: nightEnd, efficiency: .nan,
+            stages: [StageSegment(start: nightStart, end: nightEnd, stage: "deep")],
+            restingHR: 55, avgHRV: .nan)
+        for deep in [false, true] {
+            let result = AnalyticsEngine.analyzeDay(day: day, hr: [], rr: overCountedRR(nightStart, nightEnd),
+                profile: profile, providedSleep: [night], deepHrvWindow: deep)
+            XCTAssertNil(result.daily.avgHrv)
+        }
+    }
+
     private let profile = UserProfile(weightKg: 75, heightCm: 178, age: 30, sex: "male")
     private let day = "2026-07-27"
 
