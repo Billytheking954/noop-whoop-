@@ -11,13 +11,14 @@ on:
       - 'integration/travel-463-20261212'
       - 'integration/travel-464-20261212'
       - 'integration/iphone-471'
+      - 'integration/iphone-472'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
-  NOOP_UPSTREAM_V12_SHA: '7acce06c3d22cb5dfe959f2c4a43902471d21332'
+  NOOP_UPSTREAM_V12_SHA: '7acce06c3d22cb5dfe959f2c4a43902472d21332'
   NOOP_BUNDLE_PREFIX: com.noopapp
 
 # Validate the isolated candidate; archive only after all required jobs pass. No release publishing.
@@ -331,7 +332,7 @@ jobs:
           settings = json.loads(pathlib.Path('build/ios-release-settings.json').read_text())
           app_settings, = (item['buildSettings'] for item in settings if item['target'] == 'NOOPiOS')
           assert info['CFBundleShortVersionString'] == widget['CFBundleShortVersionString'] == app_settings['MARKETING_VERSION'] == '12.0.0'
-          assert info['CFBundleVersion'] == widget['CFBundleVersion'] == app_settings['CURRENT_PROJECT_VERSION'] == '471'
+          assert info['CFBundleVersion'] == widget['CFBundleVersion'] == app_settings['CURRENT_PROJECT_VERSION'] == '472'
           assert info['AppGroupIdentifier'] == widget['AppGroupIdentifier'] == app_settings['APP_GROUP_ID'] == 'group.' + os.environ['NOOP_BUNDLE_PREFIX'] + '.noop.staging'
           assert info['CFBundleIdentifier'] == os.environ['NOOP_BUNDLE_PREFIX'] + '.noop'
           assert widget['CFBundleIdentifier'] == info['CFBundleIdentifier'] + '.widgets'
@@ -360,7 +361,7 @@ jobs:
               'marketing_version':info['CFBundleShortVersionString'],
               'build_number':info['CFBundleVersion'],
               'toolchain':toolchain,
-              'edition':'Travel integration build 471; physical acceptance pending',
+              'edition':'Travel integration build 472; physical acceptance pending',
               'staging_identity':False,
               'installed_signed_identity_verified':False,
               'spo2_summary_decoder':'unverified research; NOT production scoring',
@@ -381,7 +382,7 @@ jobs:
           # Package the freshly validated archive without changing bundle identity.
           cp -R "$APP" "Payload/NOOP.app"
           SHORT=$(printf '%s' "$GITHUB_SHA" | cut -c 1-12)
-          IPA="NOOP-Travel-integration-471-$SHORT-unsigned.ipa"
+          IPA="NOOP-Travel-integration-472-$SHORT-unsigned.ipa"
           zip -qry "release-out/$IPA" Payload
           python3 - "$IPA" <<'PY'
           import hashlib, json, os, pathlib, plistlib, sys, zipfile
@@ -410,7 +411,7 @@ jobs:
               assert widget['CFBundleIdentifier']==app['CFBundleIdentifier']+'.widgets'
               assert app['UIDeviceFamily']==widget['UIDeviceFamily']==[1]
               assert app['CFBundleShortVersionString']==widget['CFBundleShortVersionString']=='12.0.0'
-              assert app['CFBundleVersion']==widget['CFBundleVersion']=='471'
+              assert app['CFBundleVersion']==widget['CFBundleVersion']=='472'
               assert root+app['CFBundleExecutable'] in names
               assert widgetRoot+widget['CFBundleExecutable'] in names
               assert app['AppGroupIdentifier']==widget['AppGroupIdentifier']=='group.'+os.environ['NOOP_BUNDLE_PREFIX']+'.noop.staging'
@@ -453,7 +454,7 @@ jobs:
       - name: Upload unsigned IPA and manifest
         uses: actions/upload-artifact@v4
         with:
-          name: travel-integration-471-unsigned-iphone
+          name: travel-integration-472-unsigned-iphone
           path: release-out/*
           if-no-files-found: error
           retention-days: 90
