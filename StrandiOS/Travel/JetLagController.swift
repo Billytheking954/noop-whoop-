@@ -21,7 +21,8 @@ final class JetLagController: ObservableObject {
     private var loaded = false
     private var loadFailed = false
     private var refreshKey: String?
-    private var cachedSleeps: [CachedSleepSession] = []
+    // Travel only consumes bounds. Avoid retaining stage JSON and unrelated health history.
+    private var cachedSleeps: [TravelSleep] = []
     private var cachedSleepSnapshotAvailable = false
     private var queued = 0
 
@@ -50,16 +51,26 @@ final class JetLagController: ObservableObject {
     func waitForOperations() async { await work?.value }
     func forceRefresh() {
         refreshKey = nil
-        refresh(sleeps: cachedSleeps, updateRecordedSleep: cachedSleepSnapshotAvailable)
+        refreshCached(now: Date(), reconcileDelivery: true)
     }
 
     func refresh(sleeps: [CachedSleepSession], now: Date = Date(), reconcileDelivery: Bool = false,
                  updateRecordedSleep: Bool = true) {
-        cachedSleeps = sleeps
         cachedSleepSnapshotAvailable = updateRecordedSleep
-        let relevant = sleeps.filter { Double($0.endTs) >= now.timeIntervalSince1970 - 14 * 86400 }
-        let raw = relevant.map { "\($0.effectiveStartTs):\($0.endTs)" }.sorted().joined(separator: ",")
-        let key = raw + "|\(updateRecordedSleep)|\(Int(now.timeIntervalSince1970 / 86400))|\(TimeZone.current.identifier)"
+        cachedSleeps = updateRecordedSleep ? sleeps.compactMap { row -> TravelSleep? in
+            let end = Date(timeIntervalSince1970: Double(row.endTs))
+            guard end <= now, end >= now.addingTimeInterval(-14 * 86400) else { return nil }
+            let sleep = TravelSleep(start: Date(timeIntervalSince1970: Double(row.effectiveStartTs)), end: end)
+            // An invalid imported interval must not block all recommendations and reminders.
+            guard (try? sleep.validate()) != nil else { return nil }
+            return sleep
+        } : []
+        refreshCached(now: now, reconcileDelivery: reconcileDelivery)
+    }
+
+    private func refreshCached(now: Date, reconcileDelivery: Bool) {
+        let raw = cachedSleeps.map(\.id).sorted().joined(separator: ",")
+        let key = raw + "|\(cachedSleepSnapshotAvailable)|\(Int(now.timeIntervalSince1970 / 86400))|\(TimeZone.current.identifier)"
         // Foreground reconciliation must observe permission/capacity changes and extend the rolling
         // reminder window even when no sleep changed. The engine still reuses its unchanged plan.
         guard key != refreshKey || reconcileDelivery else { return }
@@ -187,14 +198,13 @@ final class JetLagController: ObservableObject {
         let timeline = try? candidate.timeline()
         let manual = candidate.sleeps.filter(\.manual)
         let records = cachedSleeps.filter {
-            $0.endTs <= Int(now.timeIntervalSince1970) && $0.endTs >= Int(now.timeIntervalSince1970 - 14 * 86400)
+            $0.end <= now && $0.end >= now.addingTimeInterval(-14 * 86400)
         }.map { s -> TravelSleep in
-            let start = Date(timeIntervalSince1970: Double(s.effectiveStartTs))
-            let end = Date(timeIntervalSince1970: Double(s.endTs))
+            let start = s.start, end = s.end
             // A ticket can locate a stay, not a biological phase. Pre-travel recording zones remain
             // unknown. In-flight records retain nil rather than inventing an acquisition zone.
             var zone: String?
-            if let timeline, let first = timeline.itinerary.flights.first, start > first.arrival.instant,
+            if let timeline, let first = timeline.itinerary.flights.first, start >= first.arrival.instant,
                !timeline.itinerary.flights.contains(where: { start < $0.arrival.instant && $0.departure.instant < end }) {
                 zone = AdaptiveSchedule.place(at: end, in: timeline).zone.identifier
             }

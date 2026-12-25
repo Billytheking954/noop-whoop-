@@ -1,6 +1,7 @@
 #if os(iOS)
 import Foundation
 import WidgetKit
+import WhoopStore
 
 extension WidgetSnapshot {
     // Nil is an unknown configuration: keep fresh timelines until WidgetKit answers successfully.
@@ -27,49 +28,35 @@ extension WidgetSnapshot {
         )
     }
 
-    /// Build a glance snapshot from the live app state and publish it to the shared App Group, then
-    /// ask WidgetKit to refresh. Called when the app becomes active and after a Health sync.
-    ///
-    /// `async` because the Rest score (#446) lives in a computed metric series, not a `DailyMetric`
-    /// column, so it needs an `exploreSeries` read. The sole caller already runs inside a `Task`, so it
-    /// just gains an `await`. Charge / Effort / HRV / Resting HR all read synchronously off the SAME
-    /// anchor day, so the richer fields and the headline never disagree about which day they describe.
-    ///
-    /// #911: the anchor is resolved the way Today resolves it (the current LOGICAL local day, `Date()`
-    /// read here so the day rolls live as the extension republishes), NOT "the most recent day with any
-    /// recovery score". The old anchor drifted around the day rollover: the new logical day exists but
-    /// isn't scored yet, so `days.last(where: recovery != nil)` still pointed at yesterday's scored row
-    /// and the widget showed the older day while Today had already moved on. We now anchor on today's
-    /// row and, only when today isn't scored yet, carry over the last STRICTLY-PRIOR scored day for the
-    /// recovery-derived fields (the same carry-over Today does), so the widget never blanks right after
-    /// the rollover yet always describes today.
+    /// Only Recovery follows the last scored night. Effort belongs to the current day,
+    /// and each vital can have a different latest reading, just as on Today.
+    @MainActor
+    static func dailyFields(days: [DailyMetric], logical: String, local: String)
+        -> (key: String, recovery: Double?, strain: Double?, hrv: Double?, restingHr: Int?) {
+        let current = Repository.resolveToday(days: days, logicalKey: logical, localKey: local)
+        let key = current?.day ?? logical
+        let anchor = Repository.widgetAnchor(days: days, logicalKey: logical, localKey: local)
+        let hrv = current?.avgHrv ?? Repository.lastHrvDay(days: days, todayKey: key)?.avgHrv
+        let rhr = current?.restingHr ?? Repository.lastRestingHrDay(days: days, todayKey: key)?.restingHr
+        return (key, anchor?.recovery, current?.strain, hrv, rhr)
+    }
+
+    static func roundedReading(_ value: Double?) -> Int? {
+        value.flatMap { Int(exactly: $0.rounded()) }
+    }
+
     @MainActor
     static func publish(from model: AppModel) async {
         await refreshWidgetPresence()
-        let days = model.repo.days
+        // Allow extra calendar days for the pre-04:00 key and DST. No need to read years
+        // of Rest history for Today's two-day carry window.
+        let series = await model.repo.exploreSeries(key: "sleep_performance", source: "my-whoop",
+                                                    days: TodayView.carryFreshnessDays + 2)
+        let stress = await StressDayCurve.today(repo: model.repo)
         let now = Date()
-        // The recovery-derived anchor: today's row when it's scored, else the freshest STRICTLY-PRIOR
-        // scored day carried over. Resolved through the SHARED `Repository.widgetAnchor`, the ONE selector
-        // the watch snapshot and the iOS Live Activity now also use, so all four surfaces describe the same
-        // day (the #911 fix; see `Repository.widgetAnchor` for the rollover-drift rationale, the #304
-        // pre-04:00 carve-out and the #547 future-day guard it folds in). The `$0.day < carriedKey` bound
-        // inside the helper (matching `TodayView.selectedDayKey`) means a stale scored row can never
-        // re-surface AS today.
-        let day = Repository.widgetAnchor(days: days, now: now)
-        // Rest (sleep_performance) for that same anchor day. exploreSeries merges imported + on-device,
-        // exactly like the Today Rest tile. The tail fallback (restSeries.last) is ONLY valid when the
-        // anchor day IS the local today: early in a fresh day today's Rest row may not exist yet, so we
-        // borrow the latest value. For an anchor that is NOT today, borrowing the tail would surface a
-        // DIFFERENT day's Rest as this day's (the cross-day bug), so we leave it nil. Mirrors TodayView's
-        // `restByDay[selectedDayKey] ?? (selectedDayOffset == 0 ? restSeries.last?.value : nil)` and the
-        // matching guard in WatchSessionBridge.
-        var restScore: Double?
-        if let day {
-            let restSeries = await model.repo.exploreSeries(key: "sleep_performance", source: "my-whoop")
-            let restByDay = Dictionary(restSeries.map { ($0.day, $0.value) }, uniquingKeysWith: { _, last in last })
-            let anchorIsToday = day.day == Repository.localDayKey(now)
-            restScore = restByDay[day.day] ?? (anchorIsToday ? restSeries.last?.value : nil)
-        }
+        let fields = dailyFields(days: model.repo.days, logical: Repository.logicalDayKey(now),
+                                 local: Repository.localDayKey(now))
+        let restScore = TodayView.restScoreForDay(series, day: fields.key, isToday: true)
         // #313: honour the user's Effort scale at publish time. The widget extension cannot read the
         // app's plain `@AppStorage(UnitPrefs.effortScaleKey)` (it is not in the App Group), so we
         // pre-format the display string here and keep the 0–100 int for the ring fill (the fill
@@ -77,17 +64,16 @@ extension WidgetSnapshot {
         let effortScale = UnitPrefs.resolveEffortScale(
             UserDefaults.standard.string(forKey: UnitPrefs.effortScaleKey) ?? ""
         )
-        let strain = day?.strain
+        let strain: Double? = fields.strain.flatMap { roundedReading($0) == nil ? nil : $0 }
         let effortDisplay: String? = strain.map { stored in
             if effortScale == .whoop {
                 return String(format: "%.1f", UnitFormatter.effortValue(stored, scale: .whoop))
             }
-            return "\(Int(stored.rounded()))"
+            return String(format: "%.0f", stored.rounded())
         }
         // #2040: today's stress curve. Self-gating on a cheap heart-rate fingerprint, so a publish that
         // changed nothing costs one indexed COUNT and no rows. Only the FULL path scores it; the live
         // fast path below reuses the previous snapshot and so carries the curve forward untouched.
-        let stress = await StressDayCurve.today(repo: model.repo)
         // The widget's own point type is built HERE, at the one place that needs it: `StressPoint`
         // lives in the iOS/widget shared sources, and the producer is now also read by the Today card,
         // which is compiled for macOS too.
@@ -103,16 +89,16 @@ extension WidgetSnapshot {
         // already went to the trouble of removing one such decode from the live path.
         let storedStress: WidgetSnapshot? = stress == nil ? load() : nil
         let snap = WidgetSnapshot(
-            recovery: day?.recovery.map { Int($0.rounded()) },
+            recovery: roundedReading(fields.recovery),
             bpm: model.bpm ?? model.live.heartRate,
             batteryPct: activeBatteryPct(from: model),
             bonded: model.live.bonded,
             updated: Date(),
             // Stored 0–100 axis for ring fill; display string carries the #313 scale.
-            effort: strain.map { Int($0.rounded()) },
-            rest: restScore.map { Int($0.rounded()) },
-            hrv: day?.avgHrv.map { Int($0.rounded()) },
-            restingHr: day?.restingHr,
+            effort: roundedReading(strain),
+            rest: roundedReading(restScore),
+            hrv: roundedReading(fields.hrv),
+            restingHr: fields.restingHr,
             effortDisplay: effortDisplay,
             effortWhoop: effortScale == .whoop,
             // nil when the curve could not be scored at all, which must not blank a widget that already
@@ -125,7 +111,7 @@ extension WidgetSnapshot {
 
     /// Publish fields that come directly from the live BLE state without re-reading the Rest metric
     /// series. HR is admitted once a minute and battery arrives about every eight minutes; routing those
-    /// hooks through the full `publish` path used to query up to 4,000 days of Rest history every time even
+    /// hooks through the full `publish` path used to query Rest history every time even
     /// though none of the score fields could have changed. Reusing the last full snapshot keeps every score
     /// byte-identical and changes only the three live fields. A cold start with no snapshot falls back to a
     /// full build so this fast path can never publish an incomplete first glance. The first live update

@@ -1,4 +1,5 @@
 import XCTest
+import WhoopStore
 import JetLagPlanner
 @testable import NOOPiOS
 
@@ -266,6 +267,30 @@ final class JetLagIntegrationTests: XCTestCase {
         XCTAssertEqual(controller.reminderCount, 0)
         XCTAssertEqual(controller.document?.plan, before)
         XCTAssertEqual(client.permissionRequests, 0)
+    }
+
+    func testOvernightAtArrivalUsesDestinationAndMalformedRowsDoNotBlockUpdates() async throws {
+        let file = url(); defer { try? FileManager.default.removeItem(at: file) }
+        let journey = try timeline()
+        let arrival = try XCTUnwrap(journey.itinerary.flights.first?.arrival.instant)
+        let start = Int(arrival.timeIntervalSince1970)
+        let end = start + 8 * 3600
+        let wake = arrival.addingTimeInterval(8 * 3600)
+        let controller = JetLagController(fileURL: file, client: Client(), publish: { _ in })
+        controller.save(timeline: journey, settings: TravelSettings(ageGroup: .adult), now: now())
+        await controller.waitForOperations()
+        func row(_ onset: Int) -> CachedSleepSession {
+            CachedSleepSession(startTs: onset, endTs: end, efficiency: nil, restingHr: nil,
+                               avgHrv: nil, stagesJSON: nil)
+        }
+        let rows = [row(start), row(end), row(end - 90000)]
+        controller.refresh(sleeps: rows, now: wake.addingTimeInterval(-1))
+        await controller.waitForOperations()
+        XCTAssertEqual(controller.document?.sleeps, [])
+        controller.refresh(sleeps: rows, now: wake)
+        await controller.waitForOperations()
+        XCTAssertNil(controller.error)
+        XCTAssertEqual(controller.document?.sleeps, [TravelSleep(start: arrival, end: wake, zoneIdentifier: "Europe/Paris")])
     }
 
     func testUnavailableSleepCachePreservesBankedInputsUntilAnAuthoritativeSnapshotArrives() async throws {

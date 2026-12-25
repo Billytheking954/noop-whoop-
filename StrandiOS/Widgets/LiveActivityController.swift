@@ -79,17 +79,22 @@ final class LiveActivityController {
         refreshBanner(appActive: true)
     }
 
-    /// #911: recovery and effort come from the SAME shared `Repository.widgetAnchor` the widget and the watch use, so
-    /// the banner cannot name a different day at the rollover; memoized, because this runs on every heart-rate tick
-    /// (re-deriving it once scanned the whole history, #1051).
+    private var effortMemo = WidgetAnchorMemo()
+
     private func refreshBanner(appActive: Bool? = nil) {
         guard let model else { return }
         let connected = model.live.connected
-        let day = model.repo.cachedWidgetAnchor()
+        let now = Date()
+        let day = model.repo.cachedWidgetAnchor(now: now)
+        // Keep both lookups memoized on the live HR path. Yesterday's Recovery can
+        // carry forward, but yesterday's accumulated Effort must never come with it.
+        let current = effortMemo.resolve(days: model.repo.days, seq: model.repo.refreshSeq,
+            logicalKey: Repository.logicalDayKey(now), localKey: Repository.localDayKey(now),
+            compute: Repository.resolveToday)
         update(bpm: connected ? (model.bpm ?? model.live.heartRate) : nil,
-               recovery: day?.recovery.map { Int($0.rounded()) }, connected: connected, standsAside: standsAside(),
+               recovery: WidgetSnapshot.roundedReading(day?.recovery), connected: connected, standsAside: standsAside(),
                appActive: appActive ?? (UIApplication.shared.applicationState == .active),
-               effort: day?.strain.map { Int($0.rounded()) })
+               effort: WidgetSnapshot.roundedReading(current?.strain))
     }
 
     /// Drive the activity from the latest live values (`LiveHRBannerLifecycle` decides start / push / end). Starts

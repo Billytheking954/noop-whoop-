@@ -247,6 +247,9 @@ public struct WidgetSnapshot: Codable, Equatable {
     static func liveUpdateRequiresFullBuild(previous: WidgetSnapshot?, now: Date,
                                             calendar: Calendar = .current) -> Bool {
         guard let previous else { return true }
-        return !calendar.isDate(previous.updated, inSameDayAs: now)
+        if !calendar.isDate(previous.updated, inSameDayAs: now) { return true }
+        // Midnight changes the calendar day. Today can roll again at 04:00 local time.
+        return (calendar.component(.hour, from: previous.updated) < 4)
+            != (calendar.component(.hour, from: now) < 4)
     }
 }

@@ -818,6 +818,13 @@ struct TodayView: View {
         return days > carryFreshnessDays
     }
 
+    /// Explore returns a sorted series through tomorrow. Never carry a future point backwards.
+    static func restScoreForDay(_ series: [(day: String, value: Double)], day: String, isToday: Bool) -> Double? {
+        guard let point = series.last(where: { $0.day <= day && $0.value.isFinite }) else { return nil }
+        return freshRestScore(todayValue: point.day == day ? point.value : nil, lastDay: point.day,
+                              lastValue: point.value, isTodaySelected: isToday, todayKey: day)
+    }
+
     /// #977 — HONEST Rest resolution for the selected day. Today's own scored Rest wins; otherwise, ONLY on
     /// today, tail-fall-back to the last scored night — but ONLY when that night is within the carry-freshness
     /// window (`isCarryStale == false`). A live 5.0 whose sleep never scores (no overnight gravity ⇒ no
@@ -4992,7 +4999,6 @@ struct TodayView: View {
         // composite and an importer sees the export's figure, exactly like the Rest detail screen.
         let restSeries = await restSeriesA
         let dayCycleSeries = await dayCycleSeriesA
-        let restByDay = Dictionary(restSeries.map { ($0.day, $0.value) }, uniquingKeysWith: { _, last in last })
         // The Rest TILE's sparkline (#614 follow-up). The tile's number is `restScore` (the Rest composite,
         // 0–100) but its mini-graph used to plot raw sleep MINUTES (`sparks["sleep_total_min"]`), so the
         // trend didn't track the score it sat under. Plot the SAME merged `sleep_performance` 0–100 series
@@ -5004,10 +5010,7 @@ struct TodayView: View {
         // tail night is still fresh. #977: a live 5.0 whose sleep never scores used to pin Rest to the
         // weeks-old series tail forever; gate the tail-fallback on freshness so a stale tail falls through
         // to the No-Data state instead of freezing.
-        let restScoreLocal = Self.freshRestScore(
-            todayValue: restByDay[selectedDayKey], lastDay: restSeries.last?.day,
-            lastValue: restSeries.last?.value, isTodaySelected: selectedDayOffset == 0,
-            todayKey: selectedDayKey)
+        let restScoreLocal = Self.restScoreForDay(restSeries, day: selectedDayKey, isToday: selectedDayOffset == 0)
         restScore = restScoreLocal
 
         // Resolve the displayed score row, then map computed rows through durable input provenance so the
@@ -5607,16 +5610,6 @@ private struct RecordingStatusLight: View {
     let selectedDayOffset: Int
     let onTap: () -> Void
 
-    /// Drives the syncing pulse; toggled in `.task` while an offload runs (never during body eval).
-    @State private var pulsing = false
-
-    /// This `repeatForever` ring had NO motion gate of any kind — it pulsed under system Reduce
-    /// Motion too, which was already a bug (the Android twin's ConnectionDot had the same one, fixed
-    /// in #911). It also ran precisely while the strap was offloading history, i.e. while the app was
-    /// already busy. Gated on all three quiet signals now.
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ObservedObject private var motion = NoopMotionState.shared
-
     /// Colour for the light: green recording, amber last-synced, red not recording, accent for
     /// experimental history. Mirrors the prior `TodayView.recordingHue` semantics verbatim.
     private func hue(_ state: RecordingState) -> Color {
@@ -5645,12 +5638,8 @@ private struct RecordingStatusLight: View {
                 .frame(width: 36, height: 36)
                 .overlay {
                     if syncing {
-                        // Expanding, fading accent ring behind a steady accent dot — a "pulling data" beat.
-                        Circle()
-                            .stroke(StrandPalette.accent, lineWidth: 2)
-                            .frame(width: 10, height: 10)
-                            .scaleEffect(pulsing ? 2.6 : 1.0)
-                            .opacity(pulsing ? 0.0 : 0.9)
+                        Circle().stroke(StrandPalette.accent, lineWidth: 1.5)
+                            .frame(width: 18, height: 18)
                         Circle().fill(StrandPalette.accent).frame(width: 10, height: 10)
                     } else {
                         Circle()
@@ -5664,14 +5653,6 @@ private struct RecordingStatusLight: View {
         .disabled(state == nil && !syncing)
         .accessibilityLabel(syncing ? syncingAccessibilityLabel
             : (state?.accessibilityText ?? String(localized: "Recording status, not shown for a past day")))
-        // Run the repeating pulse only while syncing AND nothing is asking for quiet motion; the
-        // `.task(id:)` auto-cancels when the flag flips, so there is no timer left running once the
-        // offload ends (or Today goes away). Without the pulse the steady accent dot still says
-        // "syncing" — the information survives, only the loop stops.
-        .task(id: syncing) {
-            guard syncing, !motion.poseStill(reduceMotion) else { pulsing = false; return }
-            withAnimation(.easeOut(duration: 1.1).repeatForever(autoreverses: false)) { pulsing = true }
-        }
     }
 
     /// VoiceOver read-out while offloading: names the running chunk count so it matches the Live badge.
