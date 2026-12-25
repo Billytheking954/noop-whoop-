@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 env:
-  NOOP_UPSTREAM_V12_SHA: '7acce06c3d22cb5dfe959f2c4a43902472d21332'
+  NOOP_UPSTREAM_V12_SHA: '7acce06c3d22cb5dfe959f2c4a43902471d21332'
   NOOP_BUNDLE_PREFIX: com.noopapp
 
 # Validate the isolated candidate; archive only after all required jobs pass. No release publishing.
