@@ -23,6 +23,17 @@ final class WidgetPublishTests: XCTestCase {
         XCTAssertNil(WidgetSnapshot.roundedReading(.greatestFiniteMagnitude))
     }
 
+    func testRespiratoryCarrySkipsMissingNightsAndExpiresAfterSevenDays() {
+        let first = DailyMetric(day: "2026-12-01", totalSleepMin: nil, efficiency: nil, deepMin: nil,
+                                remMin: nil, lightMin: nil, disturbances: nil, restingHr: nil,
+                                avgHrv: nil, recovery: nil, strain: nil, exerciseCount: nil, respRateBpm: 14)
+        let next = DailyMetric(day: "2026-12-02", totalSleepMin: nil, efficiency: nil, deepMin: nil,
+                               remMin: nil, lightMin: nil, disturbances: nil, restingHr: 57,
+                               avgHrv: nil, recovery: 75, strain: nil, exerciseCount: nil)
+        XCTAssertEqual(Repository.lastRespDay(days: [first, next], todayKey: "2026-12-08")?.respRateBpm, 14)
+        XCTAssertNil(Repository.lastRespDay(days: [first, next], todayKey: "2026-12-09"))
+    }
+
     func testRestRejectsFutureAndStaleNights() {
         let series = [("2026-12-01", 67.0), ("2026-12-06", 90.0)]
         XCTAssertEqual(TodayView.restScoreForDay(series, day: "2026-12-03", isToday: true), 67)

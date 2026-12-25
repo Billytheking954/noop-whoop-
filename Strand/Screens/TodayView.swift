@@ -3035,27 +3035,12 @@ struct TodayView: View {
         #endif
     }
 
-    /// Screen-4 "metric card": HRV / Resting HR / Respiratory as a stack of labelled metric rows
-    /// inside one frosted card, the three vitals that feed recovery. HRV reads teal (its biometric
-    /// hue), Resting HR burnt-orange, Respiratory gold. Values come straight from the selected day's
-    /// `DailyMetric` (respiratory falls back to the loaded sparkline tail, as the tile does).
-    ///
-    /// When today isn't scored yet (the post-rollover state, #543), the recovery side carries over the
-    /// last scored day's vitals, labelled with ONE card-level "Last night · <date>" footnote so the
-    /// whole recovery side reads consistently with the carried Charge ring, never blanking to ", " while
-    /// live HR ticks. Each row still falls through to ", " for a metric the carried row genuinely lacks
-    /// (e.g. a BLE-only night with no SpO₂), and today's own value always wins the instant it lands.
+    /// Use the same per-field source as the tiles, including the respiratory age limit.
     @ViewBuilder
     private func recoveryVitalsCard(_ d: DailyMetric?) -> some View {
-        // PER-FIELD, today-first carry (not a whole-row swap): each vital reads today's own value, else
-        // falls back to the last night that recorded THAT vital (`lastVitalsDay`, recovery-INDEPENDENT — a
-        // night with real HRV/RHR but a null recovery is a valid source, which the old `lastScoredRecoveryDay`
-        // row-swap skipped). Today's own value always wins the instant it lands.
-        // ...and PER FIELD means per field: `lastVitalsDay`'s predicate is an OR across the three, so it
-        // resolves the freshest row with ANY of them and blanks a vital that row happens to lack (#1842).
         let hd = lastHrvDay
         let rd = lastRestingHrDay
-        let vd = lastVitalsDay
+        let vd = lastRespDay
         let hrv = d?.avgHrv ?? hd?.avgHrv
         let rhr = d?.restingHr ?? rd?.restingHr
         let resp = d?.respRateBpm ?? vd?.respRateBpm
@@ -3090,10 +3075,7 @@ struct TodayView: View {
                           tint: StrandPalette.metricRose, route: .metric("rhr"))
                 Divider().overlay(StrandPalette.hairline)
                 metricRow(icon: "lungs.fill", label: "Respiratory",
-                          // Today's own respiratory, else the carried night's; a non-carrying today keeps the
-                          // sparkline-tail fallback so a sparse-but-recent value still reads.
-                          value: resp.map { String(format: "%.1f", locale: AppLanguage.activeLocale, $0) }
-                              ?? (vd == nil ? latestString("resp_rate", decimals: 1) : "—"),
+                          value: resp.map { String(format: "%.1f", locale: AppLanguage.activeLocale, $0) } ?? "—",
                           unit: "rpm",
                           tint: StrandPalette.accent, route: .metric("resp_rate"))
                 // ONE provenance footnote when a shown vital is a carried prior-day read (not today's),
@@ -3976,27 +3958,15 @@ struct TodayView: View {
                             : String(localized: "Show all metrics, \(hidden) more"))
     }
 
-    /// A carried recovery-vital tile's (value, caption): today's own value wins (with the metric's
-    /// static unit caption); otherwise, when we're carrying the last scored day (#543), the PRIOR row's
-    /// value with a "Last night · <date>" caption so the whole recovery side stays consistent rather than
-    /// blanking to ", " at the rollover. A metric the carried row genuinely lacks (e.g. SpO₂ on a BLE-only
-    /// night) still falls through to ", " with its unit caption, we never fabricate the new day's value.
-    /// `format` renders the stored Double; `today`/`prior` pull the metric off a row (Int metrics map up).
+    /// Stamp the source of this reading, independently of when Recovery last scored.
     private func carriedVital(
         unit: String,
         today: Double?,
         prior: (DailyMetric) -> Double?,
-        perField: DailyMetric? = nil,
+        perField: DailyMetric?,
         format: (Double) -> String
     ) -> (value: String, caption: String?) {
         if let v = today { return (format(v), unit) }
-        if let p = lastScoredRecoveryDay, let v = prior(p) {
-            return (format(v), carriedCaption(p))
-        }
-        // PER-FIELD carry: the whole-row carry above (`lastScoredRecoveryDay`) can land on a row whose field
-        // is nil (the engine writes spo2Pct = nil on computed "-noop" rows), so fall through to the freshest
-        // strictly-prior row that HAS this field, stamped with its OWN carried date. Tried after the whole-row
-        // carry so a genuine last-scored-night reading keeps its caption. Mirrors the Android per-field carry.
         if let pf = perField, let v = prior(pf) {
             return (format(v), carriedCaption(pf))
         }
@@ -4083,10 +4053,8 @@ struct TodayView: View {
                 accessory: { scoreInfoButton(.rest) }
             )
         case .hrv:
-            // Carry the last scored night's HRV at the rollover (#543), today's wins, the carried value
-            // is stamped "Last night · <date>", and a never-scored metric still shows ", ".
             let hrv = carriedVital(unit: "ms", today: d?.avgHrv,
-                                   prior: { $0.avgHrv }, format: { "\(Int($0.rounded()))" })
+                                   prior: { $0.avgHrv }, perField: lastHrvDay, format: { "\(Int($0.rounded()))" })
             StatTile(
                 label: "HRV",
                 value: hrv.value,
@@ -4097,7 +4065,7 @@ struct TodayView: View {
             )
         case .restingHr:
             let rhr = carriedVital(unit: "bpm", today: d?.restingHr.map(Double.init),
-                                   prior: { $0.restingHr.map(Double.init) }, format: { "\(Int($0.rounded()))" })
+                                   prior: { $0.restingHr.map(Double.init) }, perField: lastRestingHrDay, format: { "\(Int($0.rounded()))" })
             StatTile(
                 label: "Resting HR",
                 value: rhr.value,
@@ -4120,20 +4088,14 @@ struct TodayView: View {
                 sparkColor: StrandPalette.metricCyan
             )
         case .respiratory:
-            // Respiratory keeps its sparkline-tail fallback for a NON-carrying today (a sparse-but-recent
-            // value still reads); when carrying, the prior scored night's respiratory is shown + stamped.
-            let respCarry = carriedVital(unit: "rpm", today: d?.respRateBpm,
-                                         prior: { $0.respRateBpm }, format: { String(format: "%.1f", locale: AppLanguage.activeLocale, $0) })
-            let respValue = respCarry.value == "—" && lastScoredRecoveryDay == nil
-                ? latestString("resp_rate", decimals: 1) : respCarry.value
+            let resp = carriedVital(unit: "rpm", today: d?.respRateBpm,
+                                    prior: { $0.respRateBpm }, perField: lastRespDay,
+                                    format: { String(format: "%.1f", locale: AppLanguage.activeLocale, $0) })
             StatTile(
                 label: "Respiratory",
-                value: respValue,
-                // When the sparkline-tail fallback surfaces a real value (respValue ≠ ", " while respCarry
-                // was empty), use the plain "rpm" caption, not carriedVital's empty "After tonight's sleep"
-                // state, so the caption matches the shown number (H10 mustn't mislabel a real value).
-                caption: (respValue != "—" && respCarry.value == "—") ? "rpm" : respCarry.caption,
-                accent: respValue == "—" ? StrandPalette.textPrimary : StrandPalette.accent,
+                value: resp.value,
+                caption: resp.caption,
+                accent: resp.value == "—" ? StrandPalette.textPrimary : StrandPalette.accent,
                 sparkline: sparks["resp_rate"],
                 sparkColor: StrandPalette.accent
             )
