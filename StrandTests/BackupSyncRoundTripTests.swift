@@ -357,6 +357,27 @@ final class BackupSyncRoundTripTests: XCTestCase {
                        "Rejected attempt must not change the first restored database")
     }
 
+    func testOverlappingRestoreCannotStageEvenBeforeWriteBarrierCloses() throws {
+        let source = tmp.appendingPathComponent("staging-source.sqlite")
+        try makeNoopDatabase(at: source, deviceRows: ["winner"])
+        let live = tmp.appendingPathComponent("staging-live.sqlite")
+        var attempted = false
+        let result = DataBackup.restore(from: source, toDatabaseAt: live.path, stageCopyItem: { from, to in
+            XCTAssertFalse(StoreWriteBarrier.isSuspended)
+            attempted = true
+            let overlap = DataBackup.restore(from: source, toDatabaseAt: live.path, stageCopyItem: { _, _ in
+                XCTFail("Overlapping restore reached staging")
+                throw CocoaError(.fileLocking)
+            })
+            guard case .failure = overlap else { return XCTFail("Overlapping restore admitted") }
+            try FileManager.default.copyItem(at: from, to: to)
+        })
+        XCTAssertTrue(attempted)
+        guard case .imported = result else { return XCTFail("First restore failed: \(result)") }
+        XCTAssertEqual(try deviceRows(in: live), ["winner"])
+        XCTAssertTrue(StoreWriteBarrier.isSuspended)
+    }
+
     func testConcurrentFullRestoreRejectsLoserBeforeItTouchesDatabasePath() throws {
         let winnerSource = tmp.appendingPathComponent("concurrent-winner-source.sqlite")
         try makeNoopDatabase(at: winnerSource, deviceRows: ["winner"])

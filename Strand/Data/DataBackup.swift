@@ -443,6 +443,10 @@ enum DataBackup {
         } catch { return .failure(error.localizedDescription) }
     }
 
+    // Only one restore may stage an archive. Normal writers remain free until the
+    // validated restore acquires the separate StoreWriteBarrier before replacement.
+    private static let restoreAttempt = NSLock()
+
     /// The hardened restore core, with the destination database path injected so it is unit-testable
     /// against a throwaway DB (real file I/O, never the user's live store). Behaviour is identical to
     /// the previous `runImport` body; only the picker and path-resolution moved out to the callers.
@@ -461,6 +465,15 @@ enum DataBackup {
                         copyItem: (URL, URL) throws -> Void = { source, destination in
                             try FileManager.default.copyItem(at: source, to: destination)
                         }) -> BackupResult {
+        guard restoreAttempt.try() else {
+            return .failure(CocoaError(.fileLocking).localizedDescription)
+        }
+        defer { restoreAttempt.unlock() }
+        // A previous replacement requires relaunch. Check early to avoid decoding a
+        // second archive, then still acquire the atomic write barrier at swap time.
+        guard !StoreWriteBarrier.isSuspended else {
+            return .failure(String(localized: "Your data has been restored. Quit and reopen NOOP for it to take effect."))
+        }
         // Explicit-path callers are isolated by default; production passes .standard above.
         let scratchSuite = "noop-restore-test-\(UUID().uuidString)"
         let settingsDefaults = settingsDefaults ?? UserDefaults(suiteName: scratchSuite)!
