@@ -367,7 +367,7 @@ jobs:
               'spo2_summary_decoder':'unverified research; NOT production scoring',
               'physical_device_validated':False,
               'experimental_jet_lag':True,
-              'previous_build_sha':'f9096094196d87e5ba3d34dcbf3941e18ef1770c',
+              'previous_build_sha':'71cbc39b08f33317c29aaadfd80cb57ac5182b81',
               'physical_fallback_sha':'2826926b9bc65e1f07c3525efb27d96f62b9c75f',
               'stability_checkpoint':'a1969937639a79115bae3eee25ed4506c797e569'
           }, sort_keys=True, indent=2)+'\n')
@@ -437,7 +437,7 @@ jobs:
               'safe_for_in_place_data_migration':False,
               'physical_device_validated':False,
               'experimental_jet_lag':True,
-              'previous_build_sha':'f9096094196d87e5ba3d34dcbf3941e18ef1770c',
+              'previous_build_sha':provenance['previous_build_sha'],
               'physical_fallback_sha':'2826926b9bc65e1f07c3525efb27d96f62b9c75f',
               'stability_checkpoint':'a1969937639a79115bae3eee25ed4506c797e569'
           },sort_keys=True,indent=2)+'\n')
