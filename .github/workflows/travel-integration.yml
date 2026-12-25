@@ -92,9 +92,9 @@ jobs:
         run: |
           set -euo pipefail
           python3 Tools/doc_comment_lint.py
-          # Pin the reviewed live event filter, sync floors, sleep rescore and store changes.
+          # Pin the reviewed live event filter, sync floors, sleep rescore, store and restore admission changes.
           # Keep the entire protected path list; no path exceptions.
-          git diff --exit-code 9a3aca35949a66a7081dc6de1c74a8793ccdbb45 -- \
+          git diff --exit-code 16838dd80fdfe273375fc8c8afd79edd0974138d -- \
             Strand/BLE Strand/Collect Strand/Data Packages/WhoopStore Packages/WhoopProtocol \
             Config
           # The scoring orchestrator permits reviewed cache-key invalidation and disturbance reconciliation.
